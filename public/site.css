@@ -268,7 +268,7 @@ textarea {
 }
 
 .sender {
-	color: var(--ink);
+	margin: 0 0 0.25rem;
 	font-weight: 700;
 }
 
@@ -282,10 +282,6 @@ summary {
 
 details[open] > summary {
 	margin-block-end: 0.5rem;
-}
-
-blockquote {
-	margin-inline: 0;
 }
 
 .sent {

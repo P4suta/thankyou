@@ -21,7 +21,7 @@ A project's page has three states: no note yet, notes, and a paused project.
 Sign-in has three results: signed in, refused by the maker at GitHub, and no answer from GitHub.
 Each state keeps the facts for its decision on the page.
 The send form names the project and the GitHub login that receives the note before the first field.
-The introduction says that sign-in reads only the public GitHub profile and that only the maker reads notes.
+The introduction says that sign-in reads only the public GitHub profile and that notes appear only to their maker.
 An empty state names the next action and shows no sample data.
 A note that the screening flags reaches the maker folded behind one line, and the maker opens it by choice.
 No page describes how the service works inside.
@@ -29,8 +29,8 @@ No page describes how the service works inside.
 ## Titles and headings
 
 Every page has a `title` that describes its purpose, as [success criterion 2.4.2](https://www.w3.org/TR/WCAG22/#page-titled) requires.
-No two states share a title.
-A response to an invalid form starts its title with `Error:`, following the [notification tutorial](https://www.w3.org/WAI/tutorials/forms/notifications/#using-the-page-title).
+No two pages share a title, and a refused form says so at the start of its title.
+That start is `Error:`, following the [notification tutorial](https://www.w3.org/WAI/tutorials/forms/notifications/#using-the-page-title).
 Headings describe their content, as [success criterion 2.4.6](https://www.w3.org/TR/WCAG22/#headings-and-labels) requires.
 A heading level never rises by more than one, as the [HTML Standard](https://html.spec.whatwg.org/multipage/sections.html#headings-and-outlines-2) requires.
 Each page has one `h1` that names the task or the content without repeating the service name, which is project policy.

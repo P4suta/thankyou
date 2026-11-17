@@ -54,10 +54,8 @@ await run([
 const dev: ChildProcess = spawn(
 	"pnpm",
 	["exec", "cf", "dev", "--mode", "e2e"],
-	{
-		env,
-		stdio: "inherit",
-	},
+	// The dev server stays in this process's group: a terminal's interrupt and Playwright's shutdown both signal the whole group.
+	{ env, stdio: "inherit" },
 );
 
 console.info(
@@ -71,8 +69,8 @@ console.info(
 );
 
 function stop(): void {
-	dev.kill("SIGTERM");
 	standIn.close();
+	dev.kill("SIGTERM");
 }
 
 process.on("SIGINT", stop);

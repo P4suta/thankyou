@@ -959,6 +959,31 @@ describe("a project's notes", () => {
 		expect(text).not.toMatch(/<details open/u);
 	});
 
+	it("lets the maker erase a flagged note without opening it", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies);
+		app.ports.screeningAnswer = "flagged";
+		await app.post("/to/yomydev", noteFields({ text: "Buy now" }));
+		const [note] = await rows<{ id: string }>("SELECT id FROM notes");
+
+		const page = await app.get("/projects/yomydev", cookies);
+		const confirmation = await app.get(
+			`/projects/yomydev/notes/${note?.id}/erase`,
+			cookies,
+		);
+
+		const erase = `href="/projects/yomydev/notes/${note?.id}/erase"`;
+		const folded = /<details>(.*?)<\/details>/su.exec(page.text)?.[1] ?? "";
+		expect(page.text).toContain(erase);
+		expect(folded).not.toContain(erase);
+		const confirmFold =
+			/<details>(.*?)<\/details>/su.exec(confirmation.text)?.[1] ?? "";
+		expect(confirmFold).toContain("Buy now");
+		expect(confirmation.text.replace(confirmFold, "")).not.toContain("Buy now");
+		expect(confirmation.text).toContain(COPY.erase.confirm);
+	});
+
 	it("pages to older notes", async () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);

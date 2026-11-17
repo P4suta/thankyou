@@ -7,7 +7,6 @@
 	"type": "module",
 	"scripts": {
 		"test": "vitest run",
-		"dev": "cf dev",
 		"types": "cf workers types",
 		"typecheck": "cf workers types && tsc -p tsconfig.json && tsc -p tsconfig.node.json && tsc -p e2e/tsconfig.json",
 		"lint": "biome check .",

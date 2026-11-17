@@ -23,6 +23,7 @@ It's a persistent identifier of a person who never agreed to one.
 ## Consequences
 
 Nobody can tell whether two notes share a sender, and a maker can't block one.
+With a screening key, a note's text also reaches the screening processor.
 Cloudflare still processes addresses to serve requests, and Turnstile processes the browser signals it needs.
 
 ## Confirmation

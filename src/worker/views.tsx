@@ -361,7 +361,26 @@ function shortDate(iso: string): string {
 	return `${iso.slice(0, MINUTE_PRECISION).replace("T", " ")} UTC`;
 }
 
-const NoteBody = ({
+/** What the sender wrote: the text and the name, folded when the screening flagged the note, so a maker reads neither by accident. */
+const NoteWords = ({ note }: { readonly note: Note }) => {
+	const words = (
+		<>
+			<p class="note-text">{note.text}</p>
+			<p class="sender">{note.senderName ?? COPY.project.anonymous}</p>
+		</>
+	);
+	return note.screening === "flagged" ? (
+		<details>
+			<summary>{COPY.project.flagged}</summary>
+			{words}
+		</details>
+	) : (
+		words
+	);
+};
+
+/** The time and the way to erase stay outside any fold, so a maker can erase a flagged note unread. */
+const NoteActions = ({
 	note,
 	slug,
 }: {
@@ -370,16 +389,12 @@ const NoteBody = ({
 }) => {
 	const iso = new Date(note.createdAt).toISOString();
 	return (
-		<>
-			<p class="note-text">{note.text}</p>
-			<p class="note-meta">
-				<span class="sender">{note.senderName ?? COPY.project.anonymous}</span>
-				<time datetime={iso}>{shortDate(iso)}</time>
-				<a href={`/projects/${slug}/notes/${note.id}/erase`}>
-					{COPY.project.erase}
-				</a>
-			</p>
-		</>
+		<p class="note-meta">
+			<time datetime={iso}>{shortDate(iso)}</time>
+			<a href={`/projects/${slug}/notes/${note.id}/erase`}>
+				{COPY.project.erase}
+			</a>
+		</p>
 	);
 };
 
@@ -433,14 +448,8 @@ export const ProjectPage = ({
 			<ol class="notes">
 				{notes.map((note) => (
 					<li class="note">
-						{note.screening === "flagged" ? (
-							<details>
-								<summary>{COPY.project.flagged}</summary>
-								<NoteBody note={note} slug={project.slug} />
-							</details>
-						) : (
-							<NoteBody note={note} slug={project.slug} />
-						)}
+						<NoteWords note={note} />
+						<NoteActions note={note} slug={project.slug} />
 					</li>
 				))}
 			</ol>
@@ -465,7 +474,9 @@ export const ErasePage = ({
 	readonly note: Note;
 }) => (
 	<Page title={COPY.erase.title} heading={COPY.erase.heading}>
-		<blockquote class="panel note-text">{note.text}</blockquote>
+		<div class="panel">
+			<NoteWords note={note} />
+		</div>
 		<p>{COPY.erase.line}</p>
 		<form method="post" action={`/projects/${slug}/notes/${note.id}/erase`}>
 			<p class="actions">

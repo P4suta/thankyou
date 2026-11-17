@@ -23,7 +23,7 @@ export const COPY = {
 		lines: [
 			"Register a project, share its link, and read the notes people leave you.",
 			"Signing in reads only your public GitHub profile.",
-			"Only you can read the notes for your projects.",
+			"Notes for your projects appear only to you.",
 		],
 		signIn: "Sign in with GitHub",
 		toProjects: "Go to your projects",
@@ -32,7 +32,7 @@ export const COPY = {
 		title: (project: string) => `Say thanks for ${project}`,
 		heading: (project: string) => `Say thanks for ${project}`,
 		receiver: (login: string) =>
-			`Your note goes to ${login} on GitHub, who made it. Nobody else can read it.`,
+			`Your note goes to ${login} on GitHub, who made it. It never appears in public.`,
 		textLabel: "Your note (required)",
 		textHint: "Up to 1,000 characters.",
 		nameLabel: "Your name (optional)",

@@ -21,7 +21,7 @@ No page mentions the screening.
 ## Alternatives
 
 Refusing a flagged note would lose every genuine note the model misjudges.
-A daily cap on screening calls would bound the bill, and the maintainer declined it.
+A daily cap on screening calls would bound the bill, and this change adds none.
 
 ## Consequences
 
