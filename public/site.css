@@ -23,9 +23,8 @@ html {
 	min-block-size: 100%;
 	background: linear-gradient(160deg, var(--paper-from), var(--paper-to));
 	color: var(--ink);
-	font-family:
-		ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", system-ui,
-		sans-serif;
+	/* A rounded system face where the platform has one, and never a face that lacks a bold weight. */
+	font-family: ui-rounded, system-ui, sans-serif;
 	font-size: 112.5%;
 	line-height: 1.75;
 	overflow-wrap: anywhere;
@@ -273,10 +272,10 @@ textarea {
 	font-weight: 700;
 }
 
+/* The browser's own marker stays, so a reader can tell that the line opens. */
 summary {
-	display: flex;
-	align-items: center;
 	min-block-size: 3rem;
+	padding-block: 0.5rem;
 	font-weight: 700;
 	cursor: pointer;
 }

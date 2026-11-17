@@ -37,8 +37,9 @@ export function probabilitiesFrom(
 ): Probabilities | null {
 	const probabilities: Partial<Record<ScreeningQuestion, number>> = {};
 	for (const id of SCREENING_QUESTION_IDS) {
-		const value = answers[id];
-		if (value === undefined || !(value >= 0 && value <= 1)) {
+		// A skipped question reads as a number outside every range, so one comparison refuses both faults.
+		const value = answers[id] ?? Number.NaN;
+		if (!(value >= 0 && value <= 1)) {
 			return null;
 		}
 		probabilities[id] = value;

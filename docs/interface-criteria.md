@@ -23,6 +23,8 @@ Each state keeps the facts for its decision on the page.
 The send form names the project and the GitHub login that receives the note before the first field.
 The introduction says that sign-in reads only the public GitHub profile and that only the maker reads notes.
 An empty state names the next action and shows no sample data.
+A note that the screening flags reaches the maker folded behind one line, and the maker opens it by choice.
+No page describes how the service works inside.
 
 ## Titles and headings
 
@@ -58,7 +60,7 @@ A confirmation page shows the note and offers one button to erase it and one lin
 Pausing is reversible and needs no confirmation.
 Sign-in is one control named `Sign in with GitHub`, and no page of the service asks for a password or a code.
 [Success criterion 3.3.8](https://www.w3.org/TR/WCAG22/#accessible-authentication-minimum) accepts that delegation.
-The send form says why the bot check exists, and a `noscript` element says that a note needs JavaScript.
+A `noscript` element says that a note needs JavaScript.
 The widget keeps its automatic refresh, because its token expires after 300 seconds.
 A post with an expired or missing token returns the form with the typed values.
 
@@ -77,7 +79,6 @@ Project policy sets 48 by 48 CSS pixels for every link, button, and field outsid
 
 Each page is one column no wider than 65 characters, near the 75 that the [British government layout guidance](https://design-system.service.gov.uk/styles/layout/) names as usual.
 Body text and action labels use 18 CSS pixels through a relative unit, with a line height of 1.75, which is project policy.
-Paragraphs stand one and a half line boxes apart.
 The look is light and translucent: pale panels over a soft background, near-black text, and one accent color.
 Text keeps a contrast of at least 4.5 to 1 for [success criterion 1.4.3](https://www.w3.org/TR/WCAG22/#contrast-minimum).
 The boundary of each field and button keeps at least 3 to 1 for [success criterion 1.4.11](https://www.w3.org/TR/WCAG22/#non-text-contrast).
@@ -108,5 +109,6 @@ Route tests read titles, headings, labels, error wiring, typed values, status co
 Browser tests drive the whole loop at desktop and narrow widths.
 They check reflow at 320 CSS pixels, enlarged text, the spacing values, focus outlines, target sizes, and keyboard order.
 An axe scan runs on every state, and it proves only what its rules cover.
+It can't judge contrast on a translucent panel, so the unit test carries that criterion.
 A unit test computes the contrast of every text and boundary color with each background it can meet, and it fails below the two ratios.
 Direct review covers wording and whether each action says its real result.

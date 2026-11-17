@@ -1,8 +1,10 @@
 ---
 date: 2026-11-18
-status: accepted
+status: superseded
 ---
 # Deliver notes unmoderated and let the maker erase and pause
+
+Superseded by [the screening record](screen-notes-with-a-decision-model-and-fold-what-it-flags.md).
 
 ## Context
 
