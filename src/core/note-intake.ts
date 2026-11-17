@@ -5,6 +5,16 @@ import type {
 	SenderNameResult,
 } from "./note-text.ts";
 import type { ProjectStatus } from "./project-status.ts";
+import type { Brand } from "./types.ts";
+
+/** The value one rendering of the send form carries, so a repeated post of that form stays one note. */
+export type Submission = Brand<string, "Submission">;
+
+const SUBMISSION_SHAPE = /^[0-9a-f]{64}$/u;
+
+export function submission(raw: string): Submission | null {
+	return SUBMISSION_SHAPE.test(raw) ? (raw as Submission) : null;
+}
 
 /** Whether one client stayed within its allowance of posts to one project. */
 export type Burst = "within" | "exceeded";
@@ -20,11 +30,14 @@ export type IntakeFacts = {
 	readonly burst: Burst | null;
 	readonly botCheck: BotCheck | null;
 	readonly stored: StoreOutcome | null;
+	/** Nothing when the form carried no usable value, as a form built by hand would. */
+	readonly submission: Submission | null;
 };
 
 export type IntakeRefusal =
 	| "not-accepting"
 	| "too-many-from-client"
+	| "form-stale"
 	| "text-empty"
 	| "text-too-long"
 	| "name-too-long"
@@ -38,6 +51,7 @@ export type IntakeStep =
 			readonly kind: "store";
 			readonly text: NoteText;
 			readonly name: SenderName | null;
+			readonly submission: Submission;
 	  }
 	| {
 			readonly kind: "accepted";
@@ -64,6 +78,9 @@ export function nextIntakeStep(facts: IntakeFacts): IntakeStep {
 	if (facts.burst === "exceeded") {
 		return refused("too-many-from-client");
 	}
+	if (facts.submission === null) {
+		return refused("form-stale");
+	}
 	if (!facts.text.ok) {
 		return refused(
 			facts.text.reason === "empty" ? "text-empty" : "text-too-long",
@@ -83,7 +100,12 @@ export function nextIntakeStep(facts: IntakeFacts): IntakeStep {
 		);
 	}
 	if (facts.stored === null) {
-		return { kind: "store", text: facts.text.text, name: facts.name.name };
+		return {
+			kind: "store",
+			text: facts.text.text,
+			name: facts.name.name,
+			submission: facts.submission,
+		};
 	}
 	if (facts.stored === "project-full") {
 		return refused("project-full");

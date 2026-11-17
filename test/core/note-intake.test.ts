@@ -6,6 +6,7 @@ import {
 	type IntakeStep,
 	nextIntakeStep,
 	type StoreOutcome,
+	submission,
 } from "../../src/core/note-intake.ts";
 import {
 	type NoteTextResult,
@@ -39,6 +40,8 @@ const STORE_OUTCOMES: readonly (StoreOutcome | null)[] = [
 	"project-full",
 ];
 
+const SUBMISSION = "5".repeat(64);
+
 const READY: IntakeFacts = {
 	status: "accepting",
 	text: noteText("Thank you!"),
@@ -46,7 +49,27 @@ const READY: IntakeFacts = {
 	burst: "within",
 	botCheck: "passed",
 	stored: null,
+	submission: submission(SUBMISSION),
 };
+
+describe("submission", () => {
+	it("accepts the value a form carries", () => {
+		expect(submission(SUBMISSION)).toBe(SUBMISSION);
+	});
+
+	it.each([
+		"",
+		"tampered",
+		"5".repeat(63),
+		"5".repeat(65),
+		"A".repeat(64),
+		"g".repeat(64),
+		` ${"5".repeat(63)}`,
+		`${"5".repeat(64)}\n`,
+	])("refuses %j", (raw) => {
+		expect(submission(raw)).toBeNull();
+	});
+});
 
 function everyFacts(): IntakeFacts[] {
 	const all: IntakeFacts[] = [];
@@ -56,7 +79,17 @@ function everyFacts(): IntakeFacts[] {
 				for (const burst of BURSTS) {
 					for (const botCheck of BOT_CHECKS) {
 						for (const stored of STORE_OUTCOMES) {
-							all.push({ status, text, name, burst, botCheck, stored });
+							for (const form of [submission(SUBMISSION), null]) {
+								all.push({
+									status,
+									text,
+									name,
+									burst,
+									botCheck,
+									stored,
+									submission: form,
+								});
+							}
 						}
 					}
 				}
@@ -72,7 +105,8 @@ function admissible(facts: IntakeFacts): boolean {
 		facts.burst === "within" &&
 		facts.text.ok &&
 		facts.name.ok &&
-		facts.botCheck === "passed"
+		facts.botCheck === "passed" &&
+		facts.submission !== null
 	);
 }
 
@@ -96,6 +130,7 @@ describe("nextIntakeStep", () => {
 			kind: "store",
 			text: "Thank you!",
 			name: "Aiko",
+			submission: SUBMISSION,
 		});
 	});
 
@@ -104,6 +139,7 @@ describe("nextIntakeStep", () => {
 			kind: "store",
 			text: "Thank you!",
 			name: null,
+			submission: SUBMISSION,
 		});
 	});
 
@@ -128,6 +164,7 @@ describe("nextIntakeStep", () => {
 		[{ text: { ok: false, reason: "empty" } }, "text-empty"],
 		[{ text: { ok: false, reason: "too-long" } }, "text-too-long"],
 		[{ name: { ok: false, reason: "too-long" } }, "name-too-long"],
+		[{ submission: null }, "form-stale"],
 		[{ botCheck: "failed" }, "bot-check-failed"],
 		[{ botCheck: "unavailable" }, "bot-check-unavailable"],
 		[{ stored: "project-full" }, "project-full"],
