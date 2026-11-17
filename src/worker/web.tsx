@@ -1,0 +1,581 @@
+import { type Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { csrf } from "hono/csrf";
+import { html } from "hono/html";
+import type { Child } from "hono/jsx";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { burstKey } from "../core/burst-key.ts";
+import { decodeCursor } from "../core/note-cursor.ts";
+import {
+	type IntakeFacts,
+	nextIntakeStep,
+	submission,
+} from "../core/note-intake.ts";
+import { type NoteText, noteText, senderName } from "../core/note-text.ts";
+import { projectName } from "../core/project-name.ts";
+import { type ProjectSlug, projectSlug } from "../core/project-slug.ts";
+import { type MakerAction, statusAfter } from "../core/project-status.ts";
+import { isLive, sessionExpiry } from "../core/session.ts";
+import {
+	decideCallback,
+	decodePending,
+	encodePending,
+	pendingSignIn,
+	SIGN_IN_LIFETIME_MS,
+} from "../core/sign-in.ts";
+import { makerId, type NoteId, noteId, projectId } from "../core/types.ts";
+import { COPY, type RegistrationError, type SendError } from "./copy.ts";
+import { pkceChallenge, sha256Hex } from "./crypto.ts";
+import { type Config, cookieNames, readConfig } from "./env.ts";
+import { authorizeUrl } from "./github.ts";
+import { type Ports, productionPorts } from "./ports.ts";
+import {
+	changeStatus,
+	closeSession,
+	eraseNote,
+	type Maker,
+	noteOf,
+	notesOf,
+	openSession,
+	type ProjectForSender,
+	projectForSender,
+	projectOf,
+	projectsOf,
+	recordScreening,
+	registerProject,
+	sessionMaker,
+	signIn,
+	storeNote,
+} from "./repository.ts";
+import {
+	ClosedPage,
+	ErasePage,
+	IntroPage,
+	NO_REGISTRATION_ERRORS,
+	NotFoundPage,
+	ProjectPage,
+	ProjectsPage,
+	type RegistrationErrors,
+	SendPage,
+	SentPage,
+	SignInFailedPage,
+	SuspendedPage,
+} from "./views.tsx";
+
+export type PortsFor = (env: Env, config: Config) => Ports;
+
+type AppEnv = {
+	Bindings: Env;
+	Variables: {
+		config: Config;
+		ports: Ports;
+		maker: Maker | null;
+	};
+};
+
+type AppContext = Context<AppEnv>;
+
+const MS_PER_S = 1000;
+/** No form of the service comes near this size, so a larger body is not one of its forms. */
+const BODY_LIMIT_BYTES = 16_384;
+const FORM_TYPE = "application/x-www-form-urlencoded";
+const HSTS = "max-age=31536000";
+/** More turns than the intake decision can ever take, so a fault in it ends in an error and never in a loop. */
+const INTAKE_TURNS = 8;
+const BURST_RETRY_S = 60;
+const PROJECT_RETRY_S = 3600;
+
+const SEND_STATUS: Record<SendError, ContentfulStatusCode> = {
+	"text-empty": 422,
+	"text-too-long": 422,
+	"name-too-long": 422,
+	"form-stale": 422,
+	"bot-check-failed": 403,
+	"bot-check-unavailable": 503,
+	"too-many-from-client": 429,
+	"project-full": 429,
+};
+
+const RETRY_AFTER_S: Partial<Record<SendError, number>> = {
+	"too-many-from-client": BURST_RETRY_S,
+	"project-full": PROJECT_RETRY_S,
+};
+
+/** A value this service generated and a constructor then refused is a fault of the service, never of a visitor. */
+function generated<T>(value: T | null, what: string): T {
+	if (value === null) {
+		throw new Error(`the service generated an invalid ${what}`);
+	}
+	return value;
+}
+
+function page(c: AppContext, node: Child, status: ContentfulStatusCode = 200) {
+	return c.html(html`<!DOCTYPE html>${node}`, status);
+}
+
+const notFound = (c: AppContext) => page(c, <NotFoundPage />, 404);
+
+/** Only the widget's own origin may run script or open a frame; everything else stays on this origin or nowhere. */
+function contentSecurityPolicy(config: Config): string {
+	const widget = new URL(config.TURNSTILE_SCRIPT_URL).origin;
+	return [
+		"default-src 'none'",
+		"style-src 'self'",
+		"img-src 'self'",
+		`script-src ${widget}`,
+		`frame-src ${widget}`,
+		"connect-src 'self'",
+		"form-action 'self'",
+		"base-uri 'none'",
+		"frame-ancestors 'none'",
+	].join("; ");
+}
+
+/** A text field of a posted form; an absent field or an uploaded file reads as empty text. */
+function field(body: Readonly<Record<string, unknown>>, name: string): string {
+	const value = body[name];
+	return typeof value === "string" ? value : "";
+}
+
+function cookieOptions(config: Config, maxAgeMs: number) {
+	return {
+		httpOnly: true,
+		secure: cookieNames(config).secure,
+		sameSite: "Lax",
+		path: "/",
+		maxAge: maxAgeMs / MS_PER_S,
+	} as const;
+}
+
+function forgetCookie(c: AppContext, name: string): void {
+	const config = c.get("config");
+	deleteCookie(c, name, { path: "/", secure: cookieNames(config).secure });
+}
+
+export function createApp(portsFor: PortsFor = productionPorts) {
+	const app = new Hono<AppEnv>();
+
+	app.use(async (c, next) => {
+		const config = readConfig(c.env);
+		c.set("config", config);
+		c.set("ports", portsFor(c.env, config));
+		c.set("maker", null);
+		await next();
+		c.header("Content-Security-Policy", contentSecurityPolicy(config));
+		c.header("X-Frame-Options", "DENY");
+		c.header("X-Content-Type-Options", "nosniff");
+		c.header("Referrer-Policy", "same-origin");
+		c.header("Cache-Control", "no-store");
+		if (cookieNames(config).secure) {
+			c.header("Strict-Transport-Security", HSTS);
+		}
+	});
+
+	app.use(
+		bodyLimit({
+			maxSize: BODY_LIMIT_BYTES,
+			onError: (c) => c.text("Payload Too Large", 413),
+		}),
+	);
+
+	// The origin check below covers form posts only, so any other body is refused before it.
+	app.use(async (c, next) => {
+		if (
+			c.req.method === "POST" &&
+			!(c.req.header("content-type") ?? "").startsWith(FORM_TYPE)
+		) {
+			return c.text("Unsupported Media Type", 415);
+		}
+		return next();
+	});
+
+	app.use(
+		csrf({
+			origin: (origin, c: AppContext) =>
+				origin === c.get("config").PUBLIC_ORIGIN,
+		}),
+	);
+
+	app.use(async (c, next) => {
+		const config = c.get("config");
+		const id = getCookie(c, cookieNames(config).session);
+		if (id !== undefined) {
+			const session = await sessionMaker(c.env.DB, await sha256Hex(id));
+			if (session !== null && isLive(session.expiresAt, c.get("ports").now())) {
+				c.set("maker", session.maker);
+			}
+		}
+		return next();
+	});
+
+	app.notFound(notFound);
+
+	app.get("/", (c) =>
+		page(c, <IntroPage signedIn={c.get("maker") !== null} />),
+	);
+
+	app.get("/sign-in", async (c) => {
+		const config = c.get("config");
+		const ports = c.get("ports");
+		const pending = generated(
+			pendingSignIn(ports.token(), ports.token(), ports.now()),
+			"pending sign-in",
+		);
+		setCookie(
+			c,
+			cookieNames(config).signIn,
+			encodePending(pending),
+			cookieOptions(config, SIGN_IN_LIFETIME_MS),
+		);
+		return c.redirect(
+			authorizeUrl(
+				config,
+				pending.state,
+				await pkceChallenge(pending.verifier),
+			),
+			302,
+		);
+	});
+
+	app.get("/sign-in/callback", async (c) => {
+		const config = c.get("config");
+		const ports = c.get("ports");
+		const names = cookieNames(config);
+		const cookie = getCookie(c, names.signIn);
+		const now = ports.now();
+		const decision = decideCallback(
+			cookie === undefined ? null : decodePending(cookie),
+			{
+				code: c.req.query("code") ?? null,
+				state: c.req.query("state") ?? null,
+				error: c.req.query("error") ?? null,
+			},
+			now,
+		);
+		forgetCookie(c, names.signIn);
+		if (decision.kind === "refused") {
+			return page(
+				c,
+				<SignInFailedPage
+					reason={decision.reason === "denied" ? "declined" : "retry"}
+				/>,
+				400,
+			);
+		}
+		const identity = await ports.identify(decision.code, decision.verifier);
+		if (identity === null) {
+			return page(c, <SignInFailedPage reason="unavailable" />, 502);
+		}
+		const maker = await signIn(c.env.DB, {
+			id: generated(makerId(ports.generateId()), "maker id"),
+			githubUserId: identity.userId,
+			githubLogin: identity.login,
+			now,
+		});
+		const session = ports.token();
+		const expiresAt = generated(sessionExpiry(now), "session expiry");
+		await openSession(c.env.DB, {
+			idHash: await sha256Hex(session),
+			makerId: maker.id,
+			now,
+			expiresAt,
+		});
+		setCookie(
+			c,
+			names.session,
+			session,
+			cookieOptions(config, expiresAt - now),
+		);
+		return c.redirect("/projects", 303);
+	});
+
+	app.post("/sign-out", async (c) => {
+		const names = cookieNames(c.get("config"));
+		const id = getCookie(c, names.session);
+		if (id !== undefined) {
+			await closeSession(c.env.DB, await sha256Hex(id));
+		}
+		forgetCookie(c, names.session);
+		return c.redirect("/", 303);
+	});
+
+	async function intake(
+		c: AppContext,
+		project: ProjectForSender,
+	): Promise<Response> {
+		const config = c.get("config");
+		const ports = c.get("ports");
+		const body = await c.req.parseBody();
+		const form = {
+			text: field(body, "text"),
+			name: field(body, "name"),
+			submission: field(body, "submission"),
+			token: field(body, "cf-turnstile-response"),
+		};
+		let facts: IntakeFacts = {
+			status: project.status,
+			text: noteText(form.text),
+			name: senderName(form.name),
+			submission: submission(form.submission),
+			burst: null,
+			botCheck: null,
+			stored: null,
+		};
+		let stored: { readonly id: NoteId; readonly text: NoteText } | null = null;
+		for (let turn = 0; turn < INTAKE_TURNS; turn += 1) {
+			const step = nextIntakeStep(facts);
+			if (step.kind === "ask" && step.fact === "burst") {
+				const key = burstKey(
+					project.slug,
+					c.req.header("cf-connecting-ip") ?? null,
+				);
+				facts = { ...facts, burst: await ports.burst(key) };
+			} else if (step.kind === "ask") {
+				facts = {
+					...facts,
+					botCheck: await ports.botCheck(form.token),
+				};
+			} else if (step.kind === "store") {
+				const id = generated(noteId(ports.generateId()), "note id");
+				const outcome = await storeNote(c.env.DB, {
+					id,
+					projectId: project.id,
+					text: step.text,
+					senderName: step.name,
+					submission: step.submission,
+					now: ports.now(),
+				});
+				stored = { id, text: step.text };
+				facts = { ...facts, stored: outcome };
+			} else if (step.kind === "accepted") {
+				if (step.screening === "needed" && stored !== null) {
+					const { id, text } = stored;
+					// The sender has their answer already; what the screening finds only changes how the maker's page shows the note.
+					c.executionCtx.waitUntil(
+						ports
+							.screen(text)
+							.then((found) => recordScreening(c.env.DB, id, found)),
+					);
+				}
+				return c.redirect(`/to/${project.slug}/sent`, 303);
+			} else if (step.reason === "not-accepting") {
+				return page(c, <ClosedPage project={project} />, 409);
+			} else {
+				const retryAfter = RETRY_AFTER_S[step.reason];
+				if (retryAfter !== undefined) {
+					c.header("Retry-After", String(retryAfter));
+				}
+				return page(
+					c,
+					<SendPage
+						project={project}
+						form={{
+							text: form.text,
+							name: form.name,
+							submission: facts.submission ?? ports.token(),
+						}}
+						error={step.reason}
+						siteKey={config.TURNSTILE_SITE_KEY}
+						scriptUrl={config.TURNSTILE_SCRIPT_URL}
+					/>,
+					SEND_STATUS[step.reason],
+				);
+			}
+		}
+		throw new Error("the intake decision did not reach an answer");
+	}
+
+	async function projectFromPath(
+		c: AppContext,
+	): Promise<ProjectForSender | null> {
+		const slug = projectSlug(c.req.param("slug") ?? "");
+		return slug === null ? null : projectForSender(c.env.DB, slug);
+	}
+
+	app.get("/to/:slug", async (c) => {
+		const project = await projectFromPath(c);
+		if (project === null) {
+			return notFound(c);
+		}
+		if (project.status !== "accepting") {
+			return page(c, <ClosedPage project={project} />);
+		}
+		const config = c.get("config");
+		return page(
+			c,
+			<SendPage
+				project={project}
+				form={{ text: "", name: "", submission: c.get("ports").token() }}
+				error={null}
+				siteKey={config.TURNSTILE_SITE_KEY}
+				scriptUrl={config.TURNSTILE_SCRIPT_URL}
+			/>,
+		);
+	});
+
+	app.post("/to/:slug", async (c) => {
+		const project = await projectFromPath(c);
+		return project === null ? notFound(c) : intake(c, project);
+	});
+
+	app.get("/to/:slug/sent", async (c) => {
+		const project = await projectFromPath(c);
+		return project === null
+			? notFound(c)
+			: page(c, <SentPage project={project} />);
+	});
+
+	// Everything under /projects belongs to a signed-in maker; a visitor without a session starts at the introduction.
+	app.use("/projects/*", async (c, next) =>
+		c.get("maker") === null ? c.redirect("/", 303) : next(),
+	);
+	app.use("/projects", async (c, next) =>
+		c.get("maker") === null ? c.redirect("/", 303) : next(),
+	);
+
+	/** The signed-in maker, whom the guard above already required. */
+	function signedIn(c: AppContext): Maker {
+		return generated(c.get("maker"), "maker for a guarded route");
+	}
+
+	async function projectsPage(
+		c: AppContext,
+		form: { readonly name: string; readonly slug: string },
+		errors: RegistrationErrors,
+		status: ContentfulStatusCode,
+	) {
+		const maker = signedIn(c);
+		return page(
+			c,
+			<ProjectsPage
+				login={maker.githubLogin}
+				origin={c.get("config").PUBLIC_ORIGIN}
+				projects={await projectsOf(c.env.DB, maker.id)}
+				form={form}
+				errors={errors}
+			/>,
+			status,
+		);
+	}
+
+	app.get("/projects", (c) =>
+		projectsPage(c, { name: "", slug: "" }, NO_REGISTRATION_ERRORS, 200),
+	);
+
+	app.post("/projects", async (c) => {
+		const maker = signedIn(c);
+		const ports = c.get("ports");
+		const body = await c.req.parseBody();
+		const form = { name: field(body, "name"), slug: field(body, "slug") };
+		const name = projectName(form.name);
+		const slug = projectSlug(form.slug);
+		const refuse = (errors: Partial<RegistrationErrors>) =>
+			projectsPage(c, form, { ...NO_REGISTRATION_ERRORS, ...errors }, 422);
+		if (!name.ok || slug === null) {
+			const nameError: RegistrationError | null = name.ok
+				? null
+				: name.reason === "empty"
+					? "name-empty"
+					: "name-too-long";
+			return refuse({
+				name: nameError,
+				slug: slug === null ? "slug-invalid" : null,
+			});
+		}
+		const outcome = await registerProject(c.env.DB, {
+			id: generated(projectId(ports.generateId()), "project id"),
+			makerId: maker.id,
+			slug,
+			name: name.name,
+			now: ports.now(),
+		});
+		if (outcome === "slug-taken") {
+			return refuse({ slug: "slug-taken" });
+		}
+		if (outcome === "maker-full") {
+			return refuse({ form: "maker-full" });
+		}
+		return c.redirect(`/projects/${slug}`, 303);
+	});
+
+	function slugFromPath(c: AppContext): ProjectSlug | null {
+		return projectSlug(c.req.param("slug") ?? "");
+	}
+
+	app.get("/projects/:slug", async (c) => {
+		const maker = signedIn(c);
+		const slug = slugFromPath(c);
+		const project =
+			slug === null ? null : await projectOf(c.env.DB, maker.id, slug);
+		if (project === null) {
+			return notFound(c);
+		}
+		const before = decodeCursor(c.req.query("before") ?? "");
+		const { notes, next } = await notesOf(
+			c.env.DB,
+			maker.id,
+			project.id,
+			before,
+		);
+		return page(
+			c,
+			<ProjectPage
+				project={project}
+				origin={c.get("config").PUBLIC_ORIGIN}
+				notes={notes}
+				next={next}
+			/>,
+		);
+	});
+
+	async function changeByMaker(
+		c: AppContext,
+		action: MakerAction,
+	): Promise<Response> {
+		const maker = signedIn(c);
+		const slug = slugFromPath(c);
+		const project =
+			slug === null ? null : await projectOf(c.env.DB, maker.id, slug);
+		if (slug === null || project === null) {
+			return notFound(c);
+		}
+		const after = statusAfter(project.status, action);
+		if (after === null) {
+			return page(c, <SuspendedPage />, 409);
+		}
+		await changeStatus(c.env.DB, maker.id, slug, after);
+		return c.redirect(`/projects/${slug}`, 303);
+	}
+
+	app.post("/projects/:slug/pause", (c) => changeByMaker(c, "pause"));
+	app.post("/projects/:slug/resume", (c) => changeByMaker(c, "resume"));
+
+	app.get("/projects/:slug/notes/:id/erase", async (c) => {
+		const maker = signedIn(c);
+		const slug = slugFromPath(c);
+		const id = noteId(c.req.param("id") ?? "");
+		const note =
+			slug === null || id === null
+				? null
+				: await noteOf(c.env.DB, maker.id, slug, id);
+		return slug === null || note === null
+			? notFound(c)
+			: page(c, <ErasePage slug={slug} note={note} />);
+	});
+
+	app.post("/projects/:slug/notes/:id/erase", async (c) => {
+		const maker = signedIn(c);
+		const slug = slugFromPath(c);
+		const id = noteId(c.req.param("id") ?? "");
+		const erased =
+			slug !== null &&
+			id !== null &&
+			(await eraseNote(c.env.DB, maker.id, slug, id, c.get("ports").now()));
+		return erased ? c.redirect(`/projects/${slug}`, 303) : notFound(c);
+	});
+
+	return app;
+}
+
+export { COPY };

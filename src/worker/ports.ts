@@ -1,0 +1,45 @@
+import type { BurstKey } from "../core/burst-key.ts";
+import type { BotCheck, Burst } from "../core/note-intake.ts";
+import type { NoteText } from "../core/note-text.ts";
+import type { Screening } from "../core/screening.ts";
+import { type Instant, instant } from "../core/types.ts";
+import { randomToken } from "./crypto.ts";
+import type { Config } from "./env.ts";
+import { type GithubIdentity, identifyWithGithub } from "./github.ts";
+import { screenWithJev } from "./screening.ts";
+import { checkWithTurnstile } from "./turnstile.ts";
+
+/** The effects the handlers need, so a test can replace the clock, randomness, GitHub, the bot check, the limiter, and the screening. */
+export type Ports = {
+	readonly now: () => Instant;
+	readonly generateId: () => string;
+	readonly token: () => string;
+	readonly identify: (
+		code: string,
+		verifier: string,
+	) => Promise<GithubIdentity | null>;
+	readonly botCheck: (token: string) => Promise<BotCheck>;
+	readonly burst: (key: BurstKey) => Promise<Burst>;
+	readonly screen: (text: NoteText) => Promise<Screening>;
+};
+
+function now(): Instant {
+	const at = instant(Date.now());
+	if (at === null) {
+		throw new Error("the clock returned an invalid instant");
+	}
+	return at;
+}
+
+export function productionPorts(env: Env, config: Config): Ports {
+	return {
+		now,
+		generateId: () => crypto.randomUUID(),
+		token: randomToken,
+		identify: (code, verifier) => identifyWithGithub(config, code, verifier),
+		botCheck: (token) => checkWithTurnstile(config, token),
+		burst: async (key) =>
+			(await env.BURST_LIMITER.limit({ key })).success ? "within" : "exceeded",
+		screen: (text) => screenWithJev(config, text),
+	};
+}

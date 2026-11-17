@@ -1,3 +1,3 @@
-import { Hono } from "hono";
+import { createApp } from "./web.tsx";
 
-export default new Hono<{ Bindings: Env }>();
+export default createApp();
