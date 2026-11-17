@@ -1,0 +1,223 @@
+import { describe, expect, it } from "vitest";
+import {
+	type BotCheck,
+	type Burst,
+	type IntakeFacts,
+	type IntakeStep,
+	nextIntakeStep,
+	type StoreOutcome,
+} from "../../src/core/note-intake.ts";
+import {
+	type NoteTextResult,
+	noteText,
+	type SenderNameResult,
+	senderName,
+} from "../../src/core/note-text.ts";
+import { PROJECT_STATUSES } from "../../src/core/project-status.ts";
+
+const TEXTS: readonly NoteTextResult[] = [
+	noteText("Thank you!"),
+	{ ok: false, reason: "empty" },
+	{ ok: false, reason: "too-long" },
+];
+const NAMES: readonly SenderNameResult[] = [
+	senderName("Aiko"),
+	senderName(""),
+	{ ok: false, reason: "too-long" },
+];
+const BURSTS: readonly (Burst | null)[] = [null, "within", "exceeded"];
+const BOT_CHECKS: readonly (BotCheck | null)[] = [
+	null,
+	"passed",
+	"failed",
+	"unavailable",
+];
+const STORE_OUTCOMES: readonly (StoreOutcome | null)[] = [
+	null,
+	"stored",
+	"duplicate",
+	"project-full",
+];
+
+const READY: IntakeFacts = {
+	status: "accepting",
+	text: noteText("Thank you!"),
+	name: senderName("Aiko"),
+	burst: "within",
+	botCheck: "passed",
+	stored: null,
+};
+
+function everyFacts(): IntakeFacts[] {
+	const all: IntakeFacts[] = [];
+	for (const status of PROJECT_STATUSES) {
+		for (const text of TEXTS) {
+			for (const name of NAMES) {
+				for (const burst of BURSTS) {
+					for (const botCheck of BOT_CHECKS) {
+						for (const stored of STORE_OUTCOMES) {
+							all.push({ status, text, name, burst, botCheck, stored });
+						}
+					}
+				}
+			}
+		}
+	}
+	return all;
+}
+
+function admissible(facts: IntakeFacts): boolean {
+	return (
+		facts.status === "accepting" &&
+		facts.burst === "within" &&
+		facts.text.ok &&
+		facts.name.ok &&
+		facts.botCheck === "passed"
+	);
+}
+
+describe("nextIntakeStep", () => {
+	it("asks for the burst count before anything else about an accepting project", () => {
+		expect(nextIntakeStep({ ...READY, burst: null, botCheck: null })).toEqual({
+			kind: "ask",
+			fact: "burst",
+		});
+	});
+
+	it("asks for the bot check once the client is within the burst and the text is valid", () => {
+		expect(nextIntakeStep({ ...READY, botCheck: null })).toEqual({
+			kind: "ask",
+			fact: "botCheck",
+		});
+	});
+
+	it("stores the cleaned text and name once every check passed", () => {
+		expect(nextIntakeStep(READY)).toEqual({
+			kind: "store",
+			text: "Thank you!",
+			name: "Aiko",
+		});
+	});
+
+	it("stores a note without a name", () => {
+		expect(nextIntakeStep({ ...READY, name: senderName("") })).toEqual({
+			kind: "store",
+			text: "Thank you!",
+			name: null,
+		});
+	});
+
+	it.each(["stored", "duplicate"] as const)(
+		"accepts once the note is %s",
+		(stored) => {
+			expect(nextIntakeStep({ ...READY, stored })).toEqual({
+				kind: "accepted",
+			});
+		},
+	);
+
+	it.each([
+		[{ status: "paused" }, "not-accepting"],
+		[{ status: "suspended" }, "not-accepting"],
+		[{ burst: "exceeded" }, "too-many-from-client"],
+		[{ text: { ok: false, reason: "empty" } }, "text-empty"],
+		[{ text: { ok: false, reason: "too-long" } }, "text-too-long"],
+		[{ name: { ok: false, reason: "too-long" } }, "name-too-long"],
+		[{ botCheck: "failed" }, "bot-check-failed"],
+		[{ botCheck: "unavailable" }, "bot-check-unavailable"],
+		[{ stored: "project-full" }, "project-full"],
+	] as const)("refuses %j as %s", (change, reason) => {
+		expect(nextIntakeStep({ ...READY, ...change })).toEqual({
+			kind: "refused",
+			reason,
+		});
+	});
+
+	it("refuses a paused project before asking for anything", () => {
+		expect(
+			nextIntakeStep({
+				...READY,
+				status: "paused",
+				burst: null,
+				botCheck: null,
+			}),
+		).toEqual({ kind: "refused", reason: "not-accepting" });
+	});
+
+	it("refuses a flooding client before reading its text or spending a bot check", () => {
+		expect(
+			nextIntakeStep({
+				...READY,
+				burst: "exceeded",
+				text: { ok: false, reason: "empty" },
+				botCheck: null,
+			}),
+		).toEqual({ kind: "refused", reason: "too-many-from-client" });
+	});
+
+	it("refuses invalid text before spending a bot check", () => {
+		expect(
+			nextIntakeStep({
+				...READY,
+				text: { ok: false, reason: "empty" },
+				botCheck: null,
+			}),
+		).toEqual({ kind: "refused", reason: "text-empty" });
+	});
+
+	it("stores or accepts only what passed every check, for every combination of facts", () => {
+		for (const facts of everyFacts()) {
+			const step = nextIntakeStep(facts);
+			if (step.kind === "store" || step.kind === "accepted") {
+				expect(admissible(facts)).toBe(true);
+			}
+			if (step.kind === "store") {
+				expect(facts.stored).toBeNull();
+			}
+			if (step.kind === "accepted") {
+				expect(["stored", "duplicate"]).toContain(facts.stored);
+			}
+		}
+	});
+
+	it("never asks for a fact it already holds", () => {
+		for (const facts of everyFacts()) {
+			const step = nextIntakeStep(facts);
+			if (step.kind === "ask") {
+				expect(facts[step.fact]).toBeNull();
+			}
+		}
+	});
+
+	it("reaches an answer within three more facts, whatever those facts are", () => {
+		const maxSteps = 4;
+		for (const start of everyFacts()) {
+			for (const burst of ["within", "exceeded"] as const) {
+				for (const botCheck of ["passed", "failed", "unavailable"] as const) {
+					for (const stored of [
+						"stored",
+						"duplicate",
+						"project-full",
+					] as const) {
+						let facts: IntakeFacts = start;
+						let step: IntakeStep = nextIntakeStep(facts);
+						let steps = 1;
+						while (step.kind === "ask" || step.kind === "store") {
+							expect(steps).toBeLessThan(maxSteps);
+							if (step.kind === "store") {
+								facts = { ...facts, stored };
+							} else if (step.fact === "burst") {
+								facts = { ...facts, burst };
+							} else {
+								facts = { ...facts, botCheck };
+							}
+							step = nextIntakeStep(facts);
+							steps += 1;
+						}
+						expect(["accepted", "refused"]).toContain(step.kind);
+					}
+				}
+			}
+		}
+	});
+});

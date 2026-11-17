@@ -1,0 +1,88 @@
+import type {
+	NoteText,
+	NoteTextResult,
+	SenderName,
+	SenderNameResult,
+} from "./note-text.ts";
+import type { ProjectStatus } from "./project-status.ts";
+
+/** Whether one client stayed within its allowance of posts to one project. */
+export type Burst = "within" | "exceeded";
+export type BotCheck = "passed" | "failed" | "unavailable";
+/** What the conditional insert did: `project-full` means the project already holds its hourly cap. */
+export type StoreOutcome = "stored" | "duplicate" | "project-full";
+
+/** What is known about one post so far; `null` marks a fact nobody has gathered yet. */
+export type IntakeFacts = {
+	readonly status: ProjectStatus;
+	readonly text: NoteTextResult;
+	readonly name: SenderNameResult;
+	readonly burst: Burst | null;
+	readonly botCheck: BotCheck | null;
+	readonly stored: StoreOutcome | null;
+};
+
+export type IntakeRefusal =
+	| "not-accepting"
+	| "too-many-from-client"
+	| "text-empty"
+	| "text-too-long"
+	| "name-too-long"
+	| "bot-check-failed"
+	| "bot-check-unavailable"
+	| "project-full";
+
+export type IntakeStep =
+	| { readonly kind: "ask"; readonly fact: "burst" | "botCheck" }
+	| {
+			readonly kind: "store";
+			readonly text: NoteText;
+			readonly name: SenderName | null;
+	  }
+	| { readonly kind: "accepted" }
+	| { readonly kind: "refused"; readonly reason: IntakeRefusal };
+
+function refused(reason: IntakeRefusal): IntakeStep {
+	return { kind: "refused", reason };
+}
+
+/**
+ * The next thing to do with a post: gather one more fact, store the note, or answer.
+ * The order keeps cost and exposure low: a closed project asks nothing, a flooding client spends no bot check, and only a note that passed every check reaches storage.
+ * A repeated submission counts as accepted, because the sender's note is already stored.
+ */
+export function nextIntakeStep(facts: IntakeFacts): IntakeStep {
+	if (facts.status !== "accepting") {
+		return refused("not-accepting");
+	}
+	if (facts.burst === null) {
+		return { kind: "ask", fact: "burst" };
+	}
+	if (facts.burst === "exceeded") {
+		return refused("too-many-from-client");
+	}
+	if (!facts.text.ok) {
+		return refused(
+			facts.text.reason === "empty" ? "text-empty" : "text-too-long",
+		);
+	}
+	if (!facts.name.ok) {
+		return refused("name-too-long");
+	}
+	if (facts.botCheck === null) {
+		return { kind: "ask", fact: "botCheck" };
+	}
+	if (facts.botCheck !== "passed") {
+		return refused(
+			facts.botCheck === "failed"
+				? "bot-check-failed"
+				: "bot-check-unavailable",
+		);
+	}
+	if (facts.stored === null) {
+		return { kind: "store", text: facts.text.text, name: facts.name.name };
+	}
+	return facts.stored === "project-full"
+		? refused("project-full")
+		: { kind: "accepted" };
+}
