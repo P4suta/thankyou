@@ -1,0 +1,41 @@
+set positional-arguments
+
+pnpm := "mise x -- pnpm"
+
+# List the available recipes.
+default:
+    @just --list
+
+# Install dependencies from the lockfile.
+install:
+    {{ pnpm }} install --frozen-lockfile
+
+# Run the Vitest projects, passing extra arguments to Vitest.
+test *args:
+    {{ pnpm }} run test "$@"
+
+# Check TypeScript.
+typecheck:
+    {{ pnpm }} run typecheck
+
+# Lint and verify formatting with Biome.
+lint:
+    {{ pnpm }} run lint
+
+# Apply Biome formatting and safe lint fixes.
+fix:
+    {{ pnpm }} run fix
+
+# Scan history, staged files, and modified tracked files for credentials.
+secrets-check directory=".":
+    mise x -- gitleaks git --redact --no-banner --no-color --ignore-gitleaks-allow --log-opts=--all -- "$1"
+    mise x -- gitleaks git --redact --no-banner --no-color --ignore-gitleaks-allow --pre-commit --staged -- "$1"
+    mise x -- gitleaks git --redact --no-banner --no-color --ignore-gitleaks-allow --pre-commit -- "$1"
+
+# Check workflow syntax and workflow security.
+workflow-check:
+    mise x -- actionlint
+    mise x -- zizmor --offline --pedantic .github/workflows
+
+# Run the full local gate: Biome also refuses an import from src/core to anything outside it and any import cycle.
+check: secrets-check workflow-check lint typecheck test

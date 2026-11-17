@@ -1,0 +1,12 @@
+node_modules/
+.cloudflare/
+.stryker-tmp/
+stryker-setup-*.js
+reports/
+.dev.vars
+.dev.vars.*
+dist/
+coverage/
+test-results/
+playwright-report/
+.DS_Store

@@ -1,0 +1,58 @@
+# The fast gate on every change: the same `just check` a developer runs, on one pinned Linux runner.
+# One summary job is the required check.
+name: check
+
+on:
+  pull_request:
+  merge_group:
+
+# Read source without granting publication credentials to checks.
+permissions:
+  contents: read # Check out source without publication authority.
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: lint, typecheck, and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Download pinned mise through the release API
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2026.10.24 --repo jdx/mise --pattern mise-v2026.10.24-linux-x64 --dir "$RUNNER_TEMP/mise-bootstrap"
+          install -D -m 755 "$RUNNER_TEMP/mise-bootstrap/mise-v2026.10.24-linux-x64" "$RUNNER_TEMP/mise/bin/mise"
+      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+        with:
+          version: v2026.10.24
+          mise_dir: ${{ runner.temp }}/mise
+          sha256: be97dbac1c0b1fe08bd8c0cf01690f4273ea9aa02ad766b98d4e20c43eb9059d
+      - name: Restore dependency downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pnpm-store
+          key: ${{ runner.os }}-downloads-${{ hashFiles('.mise.toml', 'pnpm-lock.yaml') }}
+      - run: pnpm config set store-dir "$RUNNER_TEMP/pnpm-store" --global
+      - run: just install
+      - run: just check
+
+  summary:
+    name: summary
+    needs: verify
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require the verify job to have passed
+        env:
+          RESULT: ${{ needs.verify.result }}
+        run: test "$RESULT" = success

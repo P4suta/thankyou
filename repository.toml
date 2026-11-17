@@ -1,0 +1,9 @@
+name = "`thankyou`"
+summary = "Give each thing you make one link where anyone can thank you for it without an account"
+install = "mise install\nmise x -- just install"
+usage = '''
+mise x -- just check
+# `just --list` shows the other recipes.
+# docs/adr/ records the decisions behind the service.'''
+copyright = "Yasunobu"
+license = "MIT OR Apache-2.0"

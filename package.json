@@ -1,0 +1,40 @@
+{
+	"name": "thankyou",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Give each thing you make one link where anyone can thank you for it without an account",
+	"license": "MIT OR Apache-2.0",
+	"type": "module",
+	"scripts": {
+		"test": "vitest run",
+		"typecheck": "tsc -p tsconfig.json",
+		"lint": "biome check .",
+		"fix": "biome check --write ."
+	},
+	"engines": {
+		"node": ">=26"
+	},
+	"devEngines": {
+		"packageManager": {
+			"name": "pnpm",
+			"version": "12.15.0",
+			"onFail": "download"
+		}
+	},
+	"packageManager": "pnpm@12.15.0",
+	"dependencies": {
+		"hono": "^4.13.14",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2.6.3",
+		"@cloudflare/vite-plugin": "^2.0.0-beta.v.4",
+		"@cloudflare/vitest-plugin": "^1.4.7",
+		"@types/node": "^26.6.5",
+		"cf": "1.0.0-beta.21",
+		"fast-check": "^4.10.2",
+		"typescript": "^7.0.2",
+		"vite": "^8.3.5",
+		"vitest": "^5.0.5"
+	}
+}
