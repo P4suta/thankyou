@@ -29,9 +29,11 @@
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
+		"@axe-core/playwright": "4.14.0",
 		"@biomejs/biome": "^2.6.3",
 		"@cloudflare/vite-plugin": "^2.0.0-beta.v.4",
 		"@cloudflare/vitest-plugin": "^1.4.7",
+		"@playwright/test": "1.65.0",
 		"@types/node": "^26.6.5",
 		"cf": "1.0.0-beta.21",
 		"fast-check": "^4.10.2",
