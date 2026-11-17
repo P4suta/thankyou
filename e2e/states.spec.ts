@@ -1,0 +1,174 @@
+import { expect, test } from "@playwright/test";
+import { COPY } from "../src/worker/copy.ts";
+import { FLAG_MARKER } from "../tools/stand-in.ts";
+import { audit, expectVisibleFocus } from "./audit.ts";
+import {
+	freshSlug,
+	registerProject,
+	senderPage,
+	sendNote,
+	signIn,
+} from "./journey.ts";
+
+/** One more post than the burst limiter admits within a minute. */
+const POSTS_PAST_THE_BURST = 6;
+
+test("every state a reader can meet satisfies the interface criteria", async ({
+	page,
+	browser,
+}) => {
+	const titles = new Map<string, string>();
+	const slug = freshSlug();
+
+	await page.goto("/");
+	await audit(page, titles);
+	await expectVisibleFocus(page);
+
+	await page.goto("/nowhere");
+	await audit(page, titles);
+
+	await page.goto("/");
+	await page.getByRole("link", { name: COPY.intro.signIn }).click();
+	await page.getByRole("link", { name: "Decline" }).click();
+	await expect(page.getByText(COPY.signInFailed.declined)).toBeVisible();
+	await audit(page, titles);
+
+	await signIn(page);
+	await audit(page, titles);
+
+	await page.getByLabel(COPY.projects.nameLabel).fill("States project");
+	await page.getByLabel(COPY.projects.slugLabel).fill("Not A Slug");
+	await page.getByRole("button", { name: COPY.projects.submit }).click();
+	await expect(
+		page.getByText(COPY.projects.errors["slug-invalid"]),
+	).toBeVisible();
+	await expect(page.getByLabel(COPY.projects.slugLabel)).toBeFocused();
+	await expect(page.getByLabel(COPY.projects.nameLabel)).toHaveValue(
+		"States project",
+	);
+	await audit(page, titles);
+
+	await registerProject(page, "States project", slug);
+	await audit(page, titles);
+
+	const sender = await senderPage(browser);
+	await sender.goto(`/to/${slug}`);
+	await audit(sender, titles);
+	await expectVisibleFocus(sender);
+
+	await sendNote(sender, slug, "   ", "Aiko");
+	await expect(sender.getByText(COPY.send.errors["text-empty"])).toBeVisible();
+	await expect(sender.getByLabel(COPY.send.textLabel)).toBeFocused();
+	await expect(sender.getByLabel(COPY.send.textLabel)).toHaveAttribute(
+		"aria-invalid",
+		"true",
+	);
+	await expect(sender.getByLabel(COPY.send.nameLabel)).toHaveValue("Aiko");
+	await audit(sender, titles);
+
+	await sendNote(
+		sender,
+		slug,
+		`A long word: ${"thankyou".repeat(40)}\nAnd a link https://example.com/${"a".repeat(120)}`,
+		"A".repeat(50),
+	);
+	await audit(sender, titles);
+	await sendNote(sender, slug, `Buy my course ${FLAG_MARKER}`);
+
+	await expect(async () => {
+		await page.reload();
+		await expect(page.getByText(COPY.project.flagged)).toBeVisible();
+	}).toPass();
+	await expect(page.getByRole("link", { name: /example\.com/u })).toHaveCount(
+		0,
+	);
+	await audit(page, titles);
+
+	await page.getByRole("link", { name: COPY.project.erase }).first().click();
+	await audit(page, titles);
+	await page.getByRole("link", { name: COPY.erase.keep }).click();
+
+	await page.getByRole("button", { name: COPY.project.pause }).click();
+	await audit(page, titles);
+	await sender.goto(`/to/${slug}`);
+	await audit(sender, titles);
+});
+
+test("a sender completes the form with the keyboard alone", async ({
+	page,
+	browser,
+}) => {
+	const slug = freshSlug();
+	await signIn(page);
+	await registerProject(page, "Keyboard project", slug);
+	const sender = await senderPage(browser);
+	await sender.goto(`/to/${slug}`);
+
+	await sender.keyboard.press("Tab");
+	await expect(
+		sender.getByRole("link", { name: COPY.serviceName }),
+	).toBeFocused();
+	await sender.keyboard.press("Tab");
+	await expect(sender.getByLabel(COPY.send.textLabel)).toBeFocused();
+	await sender.keyboard.type("Typed without a mouse.");
+	await sender.keyboard.press("Tab");
+	await expect(sender.getByLabel(COPY.send.nameLabel)).toBeFocused();
+	await sender.keyboard.press("Tab");
+	await expect(
+		sender.getByRole("button", { name: COPY.send.submit }),
+	).toBeFocused();
+	await sender.keyboard.press("Enter");
+
+	await expect(
+		sender.getByRole("heading", { level: 1, name: COPY.sent.heading }),
+	).toBeVisible();
+});
+
+test("a post without the bot check's token returns the form with the typed note", async ({
+	page,
+	browser,
+}) => {
+	const slug = freshSlug();
+	await signIn(page);
+	await registerProject(page, "Token project", slug);
+	const sender = await senderPage(browser);
+	await sender.goto(`/to/${slug}`);
+	await sender.getByLabel(COPY.send.textLabel).fill("Kept after the refusal.");
+	await sender
+		.locator('input[name="cf-turnstile-response"]')
+		.evaluate((input) => input.remove());
+
+	await sender.getByRole("button", { name: COPY.send.submit }).click();
+
+	await expect(
+		sender.getByText(COPY.send.errors["bot-check-failed"]),
+	).toBeVisible();
+	await expect(sender.getByLabel(COPY.send.textLabel)).toHaveValue(
+		"Kept after the refusal.",
+	);
+});
+
+test("the burst limiter refuses a client that keeps posting to one project", async ({
+	page,
+	browser,
+}) => {
+	const slug = freshSlug();
+	await signIn(page);
+	await registerProject(page, "Burst project", slug);
+	const sender = await senderPage(browser);
+
+	for (let post = 1; post < POSTS_PAST_THE_BURST; post += 1) {
+		await sendNote(sender, slug, `Note ${post}`);
+		await expect(
+			sender.getByRole("heading", { level: 1, name: COPY.sent.heading }),
+		).toBeVisible();
+	}
+	await sendNote(sender, slug, "One too many");
+
+	await expect(
+		sender.getByText(COPY.send.errors["too-many-from-client"]),
+	).toBeVisible();
+	await expect(sender.getByLabel(COPY.send.textLabel)).toHaveValue(
+		"One too many",
+	);
+});

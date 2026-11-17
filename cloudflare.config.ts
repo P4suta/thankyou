@@ -8,32 +8,84 @@ const LIVE_MODES: ReadonlySet<string | undefined> = new Set(["production"]);
 const BURST_NAMESPACE = "1001";
 const BURST_LIMIT = 5;
 const BURST_PERIOD_S = 60;
+// The public origin and the GitHub client id of the live service; a production build refuses to start while either is empty.
+const LIVE_ORIGIN: string = "";
+const LIVE_GITHUB_CLIENT_ID: string = "";
+const LOCAL_ORIGIN = "http://localhost:5173";
+// The stand-in that `tools/stand-in.ts` runs on this machine in place of GitHub, Turnstile, and the screening model.
+const STAND_IN_ORIGIN = "http://127.0.0.1:5198";
+const STAND_IN_PUBLIC_ORIGIN = "http://localhost:5199";
+// Cloudflare's published site key that always passes, for local work outside the stand-in.
+const TURNSTILE_TEST_SITE_KEY = "1x00000000000000000000AA";
+const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 
-export default defineConfig(({ mode }) => ({
-	worker: {
-		name: "thankyou",
-		compatibilityDate: "2026-10-24",
-		// Without this flag, a fetch to a host in the Worker's own zone would skip the front door and reach that zone's origin past its WAF rules.
-		compatibilityFlags: ["global_fetch_strictly_public"],
-		entrypoint: "./src/worker/index.ts",
-		observability: {
-			enabled: false,
-			redactQueryString: true,
-			issues: { enabled: false },
-			logs: { enabled: false, invocationLogs: false, persist: false },
-			traces: { enabled: false },
+export default defineConfig(({ mode }) => {
+	const live = LIVE_MODES.has(mode);
+	const standIn = mode === "e2e";
+	if (live && (LIVE_ORIGIN === "" || LIVE_GITHUB_CLIENT_ID === "")) {
+		throw new Error(
+			"Production build refused; record the public origin and the GitHub client id in cloudflare.config.ts first.",
+		);
+	}
+	const turnstileOrigin = standIn ? STAND_IN_ORIGIN : TURNSTILE_ORIGIN;
+	return {
+		worker: {
+			name: "thankyou",
+			compatibilityDate: "2026-10-24",
+			// Without this flag, a fetch to a host in the Worker's own zone would skip the front door and reach that zone's origin past its WAF rules.
+			compatibilityFlags: ["global_fetch_strictly_public"],
+			entrypoint: "./src/worker/index.ts",
+			observability: {
+				enabled: false,
+				redactQueryString: true,
+				issues: { enabled: false },
+				logs: { enabled: false, invocationLogs: false, persist: false },
+				traces: { enabled: false },
+			},
+			env: {
+				PUBLIC_ORIGIN: bindings.text(
+					live ? LIVE_ORIGIN : standIn ? STAND_IN_PUBLIC_ORIGIN : LOCAL_ORIGIN,
+				),
+				LIVE: bindings.text(live ? "true" : "false"),
+				GITHUB_CLIENT_ID: bindings.text(
+					live ? LIVE_GITHUB_CLIENT_ID : "local-client-id",
+				),
+				GITHUB_CLIENT_SECRET: bindings.secret(),
+				GITHUB_WEB_ORIGIN: bindings.text(
+					standIn ? STAND_IN_ORIGIN : "https://github.com",
+				),
+				GITHUB_API_ORIGIN: bindings.text(
+					standIn ? STAND_IN_ORIGIN : "https://api.github.com",
+				),
+				TURNSTILE_SITE_KEY: bindings.text(
+					standIn ? "stand-in-site-key" : TURNSTILE_TEST_SITE_KEY,
+				),
+				TURNSTILE_SECRET_KEY: bindings.secret(),
+				TURNSTILE_VERIFY_URL: bindings.text(
+					`${turnstileOrigin}/turnstile/v0/siteverify`,
+				),
+				TURNSTILE_SCRIPT_URL: bindings.text(
+					`${turnstileOrigin}/turnstile/v0/api.js`,
+				),
+				SCREENING_ENDPOINT: bindings.text(
+					standIn
+						? `${STAND_IN_ORIGIN}/v1/systemone`
+						: "https://api.typesafe.ai/v1/systemone",
+				),
+				SCREENING_MODEL: bindings.text("jev-latest"),
+				// Optional: without it no note is screened.
+				TYPESAFE_API_KEY: bindings.secret(),
+				// Makers, projects, notes, and sessions.
+				DB: bindings.d1(
+					live
+						? { name: "thankyou" }
+						: { name: "thankyou", id: LOCAL_DATABASE_ID },
+				),
+				BURST_LIMITER: bindings.rateLimit({
+					namespace: BURST_NAMESPACE,
+					simple: { limit: BURST_LIMIT, period: BURST_PERIOD_S },
+				}),
+			},
 		},
-		env: {
-			// Makers, projects, notes, and sessions.
-			DB: bindings.d1(
-				LIVE_MODES.has(mode)
-					? { name: "thankyou" }
-					: { name: "thankyou", id: LOCAL_DATABASE_ID },
-			),
-			BURST_LIMITER: bindings.rateLimit({
-				namespace: BURST_NAMESPACE,
-				simple: { limit: BURST_LIMIT, period: BURST_PERIOD_S },
-			}),
-		},
-	},
-}));
+	};
+});

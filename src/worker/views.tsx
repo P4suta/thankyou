@@ -209,7 +209,9 @@ export const SentPage = ({
 }) => (
 	<Page title={COPY.sent.title} heading={COPY.sent.heading}>
 		<p class="sent">
-			<Heart />
+			<span class="sent-heart" aria-hidden="true">
+				♥
+			</span>
 			{COPY.sent.line(project.makerLogin)}
 		</p>
 		<p>

@@ -1,0 +1,52 @@
+import { defineConfig, devices } from "@playwright/test";
+
+/** The origin `cloudflare.config.ts` gives the `e2e` mode, which `tools/preview.ts` serves. */
+const ORIGIN = "http://localhost:5199";
+const DESKTOP_VIEWPORT = { width: 1280, height: 800 } as const;
+const NARROW_VIEWPORT = { width: 360, height: 740 } as const;
+const SERVER_START_TIMEOUT_MS = 180_000;
+const BROWSER_WORKERS = 4;
+/** The whole loop also runs in the other two engines; the layout checks stay in one engine at two widths. */
+const LOOP_ONLY = /loop\.spec\.ts/u;
+const { CI } = process.env;
+
+export default defineConfig({
+	testDir: "e2e",
+	fullyParallel: true,
+	workers: BROWSER_WORKERS,
+	forbidOnly: Boolean(CI),
+	reporter: CI ? "github" : "list",
+	use: {
+		baseURL: ORIGIN,
+		locale: "en-US",
+		trace: "retain-on-failure",
+		screenshot: "only-on-failure",
+	},
+	projects: [
+		{
+			name: "desktop",
+			use: { ...devices["Desktop Chrome"], viewport: DESKTOP_VIEWPORT },
+		},
+		{
+			name: "narrow",
+			use: { ...devices["Pixel 7"], viewport: NARROW_VIEWPORT },
+		},
+		{
+			name: "firefox",
+			testMatch: LOOP_ONLY,
+			use: { ...devices["Desktop Firefox"] },
+		},
+		{
+			name: "webkit",
+			testMatch: LOOP_ONLY,
+			use: { ...devices["Desktop Safari"] },
+		},
+	],
+	// The preview starts the Worker in the `e2e` mode with stand-ins for GitHub, the bot check, and the screening model.
+	webServer: {
+		command: "node tools/preview.ts --fresh --state .cloudflare/e2e-state",
+		url: `${ORIGIN}/`,
+		reuseExistingServer: !CI,
+		timeout: SERVER_START_TIMEOUT_MS,
+	},
+});

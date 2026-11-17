@@ -1,0 +1,213 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import {
+	createServer,
+	type IncomingMessage,
+	type Server,
+	type ServerResponse,
+} from "node:http";
+
+export const STAND_IN_HOST = "127.0.0.1";
+export const STAND_IN_PORT = 5198;
+/** The secrets `cf dev --mode e2e` runs with; they open nothing outside this machine. */
+export const STAND_IN_SECRETS = {
+	GITHUB_CLIENT_SECRET: "stand-in-client-secret",
+	TURNSTILE_SECRET_KEY: "stand-in-turnstile-secret",
+	TYPESAFE_API_KEY: "stand-in-screening-key",
+} as const;
+/** The accounts a person may sign in as on the stand-in's GitHub page, with ids that stay the same across restarts. */
+const NAMED_ACCOUNTS: ReadonlyMap<string, number> = new Map([
+	["maker-one", 1001],
+	["maker-two", 1002],
+]);
+/** The link that signs in as an account nobody used before, so each browser test gets a maker of its own. */
+export const NEW_ACCOUNT_LINK = "Sign in as a new maker";
+const FIRST_NEW_ACCOUNT_ID = 2000;
+const NEW_LOGIN_BYTES = 4;
+/** The token the stand-in widget puts into a form, and the only one its verification passes. */
+export const PASSING_TOKEN = "stand-in-pass";
+/** A note that holds this word is judged as selling by the stand-in screening model. */
+export const FLAG_MARKER = "SELLSELL";
+
+const SELLING_PROBABILITY = 0.95;
+const QUIET_PROBABILITY = 0.05;
+const TOKEN_PREFIX = "stand-in-token-";
+
+type Grant = { readonly login: string; readonly challenge: string };
+
+function readBody(request: IncomingMessage): Promise<string> {
+	return new Promise((resolve, reject) => {
+		let body = "";
+		request.on("data", (chunk: Buffer) => {
+			body += chunk.toString("utf8");
+		});
+		request.on("end", () => resolve(body));
+		request.on("error", reject);
+	});
+}
+
+function send(
+	response: ServerResponse,
+	status: number,
+	type: string,
+	body: string,
+): void {
+	response.writeHead(status, { "content-type": type }).end(body);
+}
+
+const json = (response: ServerResponse, body: unknown, status = 200) =>
+	send(response, status, "application/json", JSON.stringify(body));
+
+function escapeHtml(text: string): string {
+	return text
+		.replaceAll("&", "&amp;")
+		.replaceAll("<", "&lt;")
+		.replaceAll('"', "&quot;");
+}
+
+/** The page that stands where GitHub asks a person to approve a sign-in: one link per account, and one to decline. */
+function authorizePage(url: URL, grants: Map<string, Grant>): string {
+	const redirect = url.searchParams.get("redirect_uri") ?? "";
+	const state = url.searchParams.get("state") ?? "";
+	const challenge = url.searchParams.get("code_challenge") ?? "";
+	const choices: readonly (readonly [string, string])[] = [
+		...[...NAMED_ACCOUNTS.keys()].map(
+			(login) => [login, `Sign in as ${login}`] as const,
+		),
+		[`maker-${randomBytes(NEW_LOGIN_BYTES).toString("hex")}`, NEW_ACCOUNT_LINK],
+	];
+	const links = choices.map(([login, label]) => {
+		const code = randomUUID();
+		grants.set(code, { login, challenge });
+		const target = new URL(redirect);
+		target.search = new URLSearchParams({ code, state }).toString();
+		return `<li><a href="${escapeHtml(target.toString())}">${label}</a></li>`;
+	});
+	const declined = new URL(redirect);
+	declined.search = new URLSearchParams({
+		error: "access_denied",
+		state,
+	}).toString();
+	return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Stand-in for GitHub</title></head><body><h1>Stand-in for GitHub</h1><p>This page runs on your machine in place of GitHub.</p><ul>${links.join("")}<li><a href="${escapeHtml(declined.toString())}">Decline</a></li></ul></body></html>`;
+}
+
+/** Checks the secret, the single use of the code, and the PKCE verifier the way GitHub's exchange does. */
+function exchange(form: URLSearchParams, grants: Map<string, Grant>): unknown {
+	const code = form.get("code") ?? "";
+	const grant = grants.get(code);
+	grants.delete(code);
+	const challenge = createHash("sha256")
+		.update(form.get("code_verifier") ?? "")
+		.digest("base64url");
+	if (
+		grant === undefined ||
+		form.get("client_secret") !== STAND_IN_SECRETS.GITHUB_CLIENT_SECRET ||
+		challenge !== grant.challenge
+	) {
+		return { error: "bad_verification_code" };
+	}
+	return {
+		access_token: `${TOKEN_PREFIX}${grant.login}`,
+		token_type: "bearer",
+		scope: "",
+	};
+}
+
+/** The script that stands where Turnstile's widget loads: it gives every widget box the passing token and a visible mark. */
+const WIDGET_SCRIPT = `(() => {
+	const fill = () => {
+		for (const box of document.querySelectorAll(".cf-turnstile")) {
+			const input = document.createElement("input");
+			input.type = "hidden";
+			input.name = "cf-turnstile-response";
+			input.value = ${JSON.stringify(PASSING_TOKEN)};
+			box.append(input, "Stand-in check passed.");
+		}
+	};
+	if (document.readyState === "loading") {
+		document.addEventListener("DOMContentLoaded", fill);
+	} else {
+		fill();
+	}
+})();`;
+
+function screening(body: string): unknown {
+	const parsed = JSON.parse(body) as {
+		state?: unknown;
+		questions?: Record<string, unknown>;
+	};
+	const flagged =
+		typeof parsed.state === "string" && parsed.state.includes(FLAG_MARKER);
+	return {
+		model: "stand-in",
+		answers: Object.fromEntries(
+			Object.keys(parsed.questions ?? {}).map((id) => [
+				id,
+				{
+					type: "noul",
+					noul:
+						flagged && id === "sells" ? SELLING_PROBABILITY : QUIET_PROBABILITY,
+				},
+			]),
+		),
+	};
+}
+
+async function answer(
+	request: IncomingMessage,
+	response: ServerResponse,
+	grants: Map<string, Grant>,
+	ids: Map<string, number>,
+): Promise<void> {
+	const url = new URL(request.url ?? "/", `http://${STAND_IN_HOST}`);
+	const route = `${request.method} ${url.pathname}`;
+	if (route === "GET /login/oauth/authorize") {
+		send(response, 200, "text/html; charset=utf-8", authorizePage(url, grants));
+	} else if (route === "POST /login/oauth/access_token") {
+		const form = new URLSearchParams(await readBody(request));
+		json(response, exchange(form, grants));
+	} else if (route === "GET /user") {
+		const bearer = `Bearer ${TOKEN_PREFIX}`;
+		const authorization = request.headers.authorization ?? "";
+		if (authorization.startsWith(bearer)) {
+			const login = authorization.slice(bearer.length);
+			const id = ids.get(login) ?? FIRST_NEW_ACCOUNT_ID + ids.size;
+			ids.set(login, id);
+			json(response, { id, login });
+		} else {
+			json(response, { message: "Bad credentials" }, 401);
+		}
+	} else if (route === "GET /turnstile/v0/api.js") {
+		send(response, 200, "text/javascript; charset=utf-8", WIDGET_SCRIPT);
+	} else if (route === "POST /turnstile/v0/siteverify") {
+		const body = JSON.parse(await readBody(request)) as {
+			secret?: unknown;
+			response?: unknown;
+		};
+		json(response, {
+			success:
+				body.secret === STAND_IN_SECRETS.TURNSTILE_SECRET_KEY &&
+				body.response === PASSING_TOKEN,
+			hostname: "localhost",
+		});
+	} else if (route === "POST /v1/systemone") {
+		json(response, screening(await readBody(request)));
+	} else {
+		send(response, 404, "text/plain", "Not found");
+	}
+}
+
+/** Starts the stand-in for GitHub, Turnstile, and the screening model that `cloudflare.config.ts` points the `e2e` mode at. */
+export function startStandIn(): Promise<Server> {
+	const grants = new Map<string, Grant>();
+	const ids = new Map(NAMED_ACCOUNTS);
+	const server = createServer((request, response) => {
+		answer(request, response, grants, ids).catch((error: unknown) => {
+			console.error("the stand-in failed", error);
+			send(response, 500, "text/plain", "Stand-in error");
+		});
+	});
+	return new Promise((resolve, reject) => {
+		server.once("error", reject);
+		server.listen(STAND_IN_PORT, STAND_IN_HOST, () => resolve(server));
+	});
+}

@@ -1,0 +1,324 @@
+/* Every color lives here once; test/style/contrast.test.ts checks each pairing a reader can meet. */
+:root {
+	--ink: #2a2233;
+	--ink-soft: #5d5368;
+	--accent: #c2255c;
+	--accent-ink: #ffffff;
+	--line: #7a6f85;
+	--paper-from: #fdf3f7;
+	--paper-to: #eef4fd;
+	--panel: rgb(255 255 255 / 0.7);
+	--field: #ffffff;
+	--shadow: rgb(42 34 51 / 0.08);
+	--blur: 14px;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	min-block-size: 100%;
+	background: linear-gradient(160deg, var(--paper-from), var(--paper-to));
+	color: var(--ink);
+	font-family:
+		ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", system-ui,
+		sans-serif;
+	font-size: 112.5%;
+	line-height: 1.75;
+	overflow-wrap: anywhere;
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+}
+
+body {
+	margin: 0;
+}
+
+.site-header,
+main {
+	max-inline-size: 65ch;
+	margin-inline: auto;
+	padding-inline: 1.25rem;
+}
+
+.site-header {
+	padding-block-start: 1rem;
+}
+
+main {
+	padding-block: 0.5rem 4rem;
+}
+
+h1 {
+	margin-block: 0.5rem 1.25rem;
+	font-size: 1.75rem;
+	line-height: 1.35;
+}
+
+h2 {
+	margin-block: 2rem 0.75rem;
+	font-size: 1.25rem;
+	line-height: 1.4;
+}
+
+p {
+	margin-block: 0 1rem;
+}
+
+/* No link sits inside a sentence, so each one is a target of its own and takes the full target height. */
+a {
+	display: inline-flex;
+	align-items: center;
+	min-block-size: 3rem;
+	min-inline-size: 3rem;
+	color: var(--accent);
+	text-decoration: underline;
+	text-decoration-thickness: 0.09em;
+	text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+	outline: 3px solid var(--ink);
+	outline-offset: 3px;
+}
+
+.brand {
+	gap: 0.35rem;
+	color: var(--ink);
+	font-weight: 800;
+	text-decoration: none;
+}
+
+.heart {
+	color: var(--accent);
+}
+
+.panel,
+.project,
+.note {
+	margin-block: 0 1rem;
+	padding: 1.25rem;
+	border: 1px solid var(--field);
+	border-radius: 1.25rem;
+	background: var(--panel);
+	box-shadow: 0 0.5rem 2rem var(--shadow);
+	-webkit-backdrop-filter: blur(var(--blur));
+	backdrop-filter: blur(var(--blur));
+}
+
+/* Without a blur a translucent panel would let the background compete with the text. */
+@supports not (
+		(backdrop-filter: blur(1px)) or
+		(-webkit-backdrop-filter: blur(1px))
+	) {
+	.panel,
+	.project,
+	.note {
+		background: var(--field);
+	}
+}
+
+.panel > h2:first-child {
+	margin-block-start: 0;
+}
+
+.field {
+	margin-block-end: 1.25rem;
+}
+
+label {
+	display: block;
+	font-weight: 700;
+}
+
+.hint {
+	margin-block: 0 0.35rem;
+	color: var(--ink-soft);
+}
+
+.error,
+.notice {
+	margin-block: 0 0.5rem;
+	padding-inline-start: 0.75rem;
+	border-inline-start: 4px solid var(--accent);
+	font-weight: 700;
+}
+
+.error {
+	color: var(--accent);
+}
+
+input[type="text"],
+textarea {
+	display: block;
+	inline-size: 100%;
+	min-block-size: 3rem;
+	padding: 0.5rem 0.75rem;
+	border: 2px solid var(--line);
+	border-radius: 0.9rem;
+	background: var(--field);
+	color: var(--ink);
+	font: inherit;
+}
+
+textarea {
+	resize: vertical;
+}
+
+[aria-invalid="true"] {
+	border-color: var(--accent);
+	border-width: 3px;
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 1.25rem;
+	margin-block: 1.25rem 0;
+}
+
+.button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	min-block-size: 3rem;
+	min-inline-size: 3rem;
+	padding: 0.5rem 1.4rem;
+	border: 2px solid var(--line);
+	border-radius: 999px;
+	background: var(--field);
+	color: var(--ink);
+	font: inherit;
+	font-weight: 700;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.button.primary {
+	border-color: var(--accent);
+	background: var(--accent);
+	color: var(--accent-ink);
+}
+
+.button.primary .heart {
+	color: inherit;
+}
+
+.button.danger {
+	border-color: var(--accent);
+	color: var(--accent);
+}
+
+.account {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem 1rem;
+	margin-block-end: 1rem;
+}
+
+.account p {
+	margin: 0;
+}
+
+.projects,
+.notes {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.project {
+	display: grid;
+	gap: 0.15rem;
+}
+
+.project-name {
+	font-size: 1.15rem;
+	font-weight: 700;
+}
+
+.url {
+	font-family: ui-monospace, "SF Mono", Menlo, monospace;
+	font-size: 0.95rem;
+	user-select: all;
+}
+
+.count,
+.note-meta {
+	color: var(--ink-soft);
+}
+
+.note-text {
+	margin: 0 0 0.5rem;
+	white-space: pre-wrap;
+}
+
+.note-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 1rem;
+	margin: 0;
+}
+
+.sender {
+	color: var(--ink);
+	font-weight: 700;
+}
+
+summary {
+	display: flex;
+	align-items: center;
+	min-block-size: 3rem;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+details[open] > summary {
+	margin-block-end: 0.5rem;
+}
+
+blockquote {
+	margin-inline: 0;
+}
+
+.sent {
+	display: grid;
+	gap: 0.25rem;
+}
+
+.sent-heart {
+	color: var(--accent);
+	/* The box is only as wide as the heart, so growing it never pushes the page sideways. */
+	justify-self: start;
+	font-size: 3rem;
+	line-height: 1;
+	animation: heart-pop 0.6s ease-out;
+}
+
+@keyframes heart-pop {
+	0% {
+		transform: scale(0.4);
+	}
+
+	60% {
+		transform: scale(1.25);
+	}
+
+	100% {
+		transform: scale(1);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sent-heart {
+		animation: none;
+	}
+}
