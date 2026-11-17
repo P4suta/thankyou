@@ -6,13 +6,16 @@ export type ProjectSlug = Brand<string, "ProjectSlug">;
 export const SLUG_MIN_LENGTH = 3;
 export const SLUG_MAX_LENGTH = 40;
 
-const EDGE_COUNT = 2;
-const SLUG_SHAPE = new RegExp(
-	`^[a-z0-9][a-z0-9-]{${SLUG_MIN_LENGTH - EDGE_COUNT},${SLUG_MAX_LENGTH - EDGE_COUNT}}[a-z0-9]$`,
-	"u",
-);
+const SLUG_ALPHABET = /^[a-z0-9-]*$/u;
+const HYPHEN = "-";
 
 /** Accepts lowercase ASCII letters, digits, and inner hyphens, and changes nothing, so a URL shows exactly what the maker typed. */
 export function projectSlug(raw: string): ProjectSlug | null {
-	return SLUG_SHAPE.test(raw) ? (raw as ProjectSlug) : null;
+	return raw.length >= SLUG_MIN_LENGTH &&
+		raw.length <= SLUG_MAX_LENGTH &&
+		SLUG_ALPHABET.test(raw) &&
+		!raw.startsWith(HYPHEN) &&
+		!raw.endsWith(HYPHEN)
+		? (raw as ProjectSlug)
+		: null;
 }

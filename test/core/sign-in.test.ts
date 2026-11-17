@@ -54,12 +54,28 @@ describe("pendingSignIn", () => {
 		["A".repeat(64), VERIFIER],
 		[STATE, "g".repeat(64)],
 		[`${"a".repeat(63)}.`, VERIFIER],
+		["a".repeat(65), VERIFIER],
+		[STATE, "b".repeat(63)],
 	])("refuses state %j with verifier %j", (state, verifier) => {
 		expect(pendingSignIn(state, verifier, START)).toBeNull();
 	});
 });
 
+describe("pendingSignIn at the end of time", () => {
+	it("refuses a start whose expiry leaves the safe integers", () => {
+		expect(
+			pendingSignIn(STATE, VERIFIER, at(Number.MAX_SAFE_INTEGER)),
+		).toBeNull();
+	});
+});
+
 describe("encodePending and decodePending", () => {
+	it("writes the expiry, the state, and the verifier in that order", () => {
+		expect(encodePending(pending(START))).toBe(
+			`${START + SIGN_IN_LIFETIME_MS}.${STATE}.${VERIFIER}`,
+		);
+	});
+
 	it("round-trips every pending sign-in", () => {
 		fc.assert(
 			fc.property(token, token, fc.nat(), (state, verifier, ms) => {
@@ -83,6 +99,16 @@ describe("encodePending and decodePending", () => {
 		`1.${STATE}.${VERIFIER}.extra`,
 		`1.${STATE}.short`,
 		` 1.${STATE}.${VERIFIER}`,
+		`1.${STATE}.${VERIFIER}\n`,
+		`9007199254740992.${STATE}.${VERIFIER}`,
+		`1.${"a".repeat(63)}.${VERIFIER}`,
+		`1.${"a".repeat(65)}.${VERIFIER}`,
+		`1.${STATE}.${"b".repeat(63)}`,
+		`1.${STATE}.${"b".repeat(65)}`,
+		`1.${"A".repeat(64)}.${VERIFIER}`,
+		`1.${STATE}.${"g".repeat(64)}`,
+		`1${STATE}.${VERIFIER}`,
+		`1.${STATE}${VERIFIER}`,
 	])("refuses %j", (raw) => {
 		expect(decodePending(raw)).toBeNull();
 	});

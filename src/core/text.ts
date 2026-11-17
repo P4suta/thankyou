@@ -19,7 +19,7 @@ export function cleanText(raw: string): string {
 
 /** One line as a reader should see it: single spaces, composed, nothing hidden, and trimmed. */
 export function cleanLine(raw: string): string {
-	return withoutHiddenCharacters(raw.toWellFormed().replace(/\s+/gu, " "))
+	return withoutHiddenCharacters(raw.toWellFormed().replace(/\s/gu, " "))
 		.normalize("NFC")
 		.replace(/\s+/gu, " ")
 		.trim();

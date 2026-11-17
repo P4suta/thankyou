@@ -12,9 +12,10 @@ export type PendingSignIn = {
 
 /** The shape of the random tokens this service issues: 256 bits in lowercase hexadecimal. */
 const TOKEN_SHAPE = /^[0-9a-f]{64}$/u;
-const CANONICAL_INTEGER = /^(?:0|[1-9][0-9]*)$/u;
+const TOKEN_LENGTH = 64;
 const SEPARATOR = ".";
-const ENCODED_PARTS = 3;
+/** A canonical expiry, the state, and the verifier, so exactly one text encodes each pending sign-in. */
+const ENCODED_SHAPE = /^(?:0|[1-9][0-9]*)\.[0-9a-f]{64}\.[0-9a-f]{64}$/u;
 
 export function pendingSignIn(
 	state: string,
@@ -37,22 +38,24 @@ export function encodePending(pending: PendingSignIn): string {
 	return [pending.expiresAt, pending.state, pending.verifier].join(SEPARATOR);
 }
 
+/** Both tokens have a fixed length, so the three parts sit at known distances from the end. */
 export function decodePending(raw: string): PendingSignIn | null {
-	const parts = raw.split(SEPARATOR);
-	const [expiry, state, verifier] = parts;
-	if (
-		parts.length !== ENCODED_PARTS ||
-		expiry === undefined ||
-		state === undefined ||
-		verifier === undefined ||
-		!CANONICAL_INTEGER.test(expiry) ||
-		!TOKEN_SHAPE.test(state) ||
-		!TOKEN_SHAPE.test(verifier)
-	) {
+	if (!ENCODED_SHAPE.test(raw)) {
 		return null;
 	}
-	const expiresAt = instant(Number(expiry));
-	return expiresAt === null ? null : { state, verifier, expiresAt };
+	const verifierStart = raw.length - TOKEN_LENGTH;
+	const stateEnd = verifierStart - SEPARATOR.length;
+	const stateStart = stateEnd - TOKEN_LENGTH;
+	const expiresAt = instant(
+		Number(raw.slice(0, stateStart - SEPARATOR.length)),
+	);
+	return expiresAt === null
+		? null
+		: {
+				state: raw.slice(stateStart, stateEnd),
+				verifier: raw.slice(verifierStart),
+				expiresAt,
+			};
 }
 
 /** What GitHub appended to the callback URL; each part is absent when GitHub sent none. */

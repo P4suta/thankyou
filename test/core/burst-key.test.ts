@@ -44,6 +44,20 @@ describe("burstKey", () => {
 		);
 	});
 
+	it("keeps IPv6 networks apart when their groups run together to the same digits", () => {
+		expect(burstKey(YOMYDEV, "1:23::1")).not.toBe(burstKey(YOMYDEV, "12:3::1"));
+	});
+
+	it("reads an address as IPv4-mapped only behind eighty zero bits and the marker", () => {
+		expect(burstKey(YOMYDEV, "::1")).not.toBe(burstKey(YOMYDEV, "0.0.0.1"));
+		expect(burstKey(YOMYDEV, "1::ffff:cb00:7107")).not.toBe(
+			burstKey(YOMYDEV, "203.0.113.7"),
+		);
+		expect(burstKey(YOMYDEV, "::1:0:ffff:cb00:7107")).not.toBe(
+			burstKey(YOMYDEV, "203.0.113.7"),
+		);
+	});
+
 	it("keeps two IPv6 /64 networks apart", () => {
 		expect(burstKey(YOMYDEV, "2001:db8:1:2::1")).not.toBe(
 			burstKey(YOMYDEV, "2001:db8:1:3::1"),
@@ -79,6 +93,12 @@ describe("burstKey", () => {
 		" 203.0.113.7",
 		"203.0.113.7\n",
 		"1:2:3:4:5:6:7:1.2.3.4",
+		"1:2:3:4::5:6:7:8",
+		"1:2:3:4:5::6:7:8:9",
+		"1.2.3.4::1",
+		"::1.2.3.4:5",
+		":::",
+		"1:::2",
 	])("puts the unreadable address %j in the project's shared bucket", (raw) => {
 		expect(burstKey(YOMYDEV, raw)).toBe(burstKey(YOMYDEV, null));
 		expect(burstKey(YOMYDEV, raw)).not.toBe(burstKey(YOMYDEV, "203.0.113.7"));

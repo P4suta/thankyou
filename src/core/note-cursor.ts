@@ -15,16 +15,14 @@ export function encodeCursor(cursor: NoteCursor): string {
 	return `${cursor.createdAt}${SEPARATOR}${cursor.id}`;
 }
 
+/**
+ * Splits at the first separator, since a time holds none.
+ * Text without a separator fails on its own: it would have to be an id whose every character but the last is a digit.
+ */
 export function decodeCursor(raw: string): NoteCursor | null {
 	const cut = raw.indexOf(SEPARATOR);
-	if (cut < 0) {
-		return null;
-	}
 	const time = raw.slice(0, cut);
-	if (!CANONICAL_INTEGER.test(time)) {
-		return null;
-	}
-	const createdAt = instant(Number(time));
+	const createdAt = CANONICAL_INTEGER.test(time) ? instant(Number(time)) : null;
 	const id = noteId(raw.slice(cut + SEPARATOR.length));
 	return createdAt === null || id === null ? null : { createdAt, id };
 }

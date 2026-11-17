@@ -57,18 +57,16 @@ function parseGroups(side: string, tailAllowed: boolean): number[] | null {
 	return groups;
 }
 
+/** A second `::` leaves an empty group on the later side, which no group shape accepts. */
 function parseIpv6(raw: string): readonly number[] | null {
-	const sides = raw.toLowerCase().split(COMPRESSION);
-	const [head, tail] = sides;
-	if (head === undefined || sides.length > 2) {
-		return null;
-	}
-	if (tail === undefined) {
-		const groups = parseGroups(head, true);
+	const address = raw.toLowerCase();
+	const cut = address.indexOf(COMPRESSION);
+	if (cut < 0) {
+		const groups = parseGroups(address, true);
 		return groups?.length === IPV6_HEXTETS ? groups : null;
 	}
-	const before = parseGroups(head, false);
-	const after = parseGroups(tail, true);
+	const before = parseGroups(address.slice(0, cut), false);
+	const after = parseGroups(address.slice(cut + COMPRESSION.length), true);
 	if (before === null || after === null) {
 		return null;
 	}
@@ -82,13 +80,8 @@ function parseIpv6(raw: string): readonly number[] | null {
 /** The IPv4 address that an IPv4-mapped IPv6 address carries, so one client has one key in both notations. */
 function mappedIpv4(hextets: readonly number[]): string | null {
 	const zeros = hextets.slice(0, MAPPED_ZERO_HEXTETS);
-	const [marker, high, low] = hextets.slice(MAPPED_ZERO_HEXTETS);
-	if (
-		zeros.some((hextet) => hextet !== 0) ||
-		marker !== MAPPED_MARKER ||
-		high === undefined ||
-		low === undefined
-	) {
+	const [marker = 0, high = 0, low = 0] = hextets.slice(MAPPED_ZERO_HEXTETS);
+	if (zeros.some((hextet) => hextet !== 0) || marker !== MAPPED_MARKER) {
 		return null;
 	}
 	return [
