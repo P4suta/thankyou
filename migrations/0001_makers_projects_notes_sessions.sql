@@ -8,3 +8,44 @@ CREATE TABLE makers (
   login_checked_at INTEGER NOT NULL,
   created_at INTEGER NOT NULL
 );
+
+-- A project is what a sender thanks its maker for; `suspended` is the operator's stop.
+-- The pair (id, maker_id) is unique so that a note can name both and can't name a maker other than the project's.
+CREATE TABLE projects (
+  id TEXT PRIMARY KEY,
+  maker_id TEXT NOT NULL REFERENCES makers(id) ON DELETE CASCADE,
+  slug TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('accepting', 'paused', 'suspended')),
+  created_at INTEGER NOT NULL,
+  UNIQUE (id, maker_id)
+);
+
+CREATE INDEX projects_maker ON projects (maker_id, created_at);
+
+-- A note holds nothing about its sender beyond the text and the name the sender chose to type.
+-- `submission` is the value its form carried, so a repeated post stays one note.
+-- Erasing empties `text` and sets `erased_at`; the row stays and still counts toward the project's hourly cap.
+CREATE TABLE notes (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  maker_id TEXT NOT NULL,
+  text TEXT NOT NULL,
+  sender_name TEXT,
+  submission TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL,
+  erased_at INTEGER,
+  FOREIGN KEY (project_id, maker_id) REFERENCES projects(id, maker_id) ON DELETE CASCADE
+);
+
+CREATE INDEX notes_by_project ON notes (project_id, created_at DESC, id DESC);
+
+-- The cookie carries a random id, and `id_hash` holds only its SHA-256 digest.
+CREATE TABLE sessions (
+  id_hash TEXT PRIMARY KEY,
+  maker_id TEXT NOT NULL REFERENCES makers(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+
+CREATE INDEX sessions_maker ON sessions (maker_id);
