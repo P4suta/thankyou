@@ -39,7 +39,10 @@ export type IntakeStep =
 			readonly text: NoteText;
 			readonly name: SenderName | null;
 	  }
-	| { readonly kind: "accepted" }
+	| {
+			readonly kind: "accepted";
+			readonly screening: "needed" | "not-needed";
+	  }
 	| { readonly kind: "refused"; readonly reason: IntakeRefusal };
 
 function refused(reason: IntakeRefusal): IntakeStep {
@@ -49,7 +52,7 @@ function refused(reason: IntakeRefusal): IntakeStep {
 /**
  * The next thing to do with a post: gather one more fact, store the note, or answer.
  * The order keeps cost and exposure low: a closed project asks nothing, a flooding client spends no bot check, and only a note that passed every check reaches storage.
- * A repeated submission counts as accepted, because the sender's note is already stored.
+ * A repeated submission counts as accepted, because the sender's note is already stored and screened once.
  */
 export function nextIntakeStep(facts: IntakeFacts): IntakeStep {
 	if (facts.status !== "accepting") {
@@ -82,7 +85,11 @@ export function nextIntakeStep(facts: IntakeFacts): IntakeStep {
 	if (facts.stored === null) {
 		return { kind: "store", text: facts.text.text, name: facts.name.name };
 	}
-	return facts.stored === "project-full"
-		? refused("project-full")
-		: { kind: "accepted" };
+	if (facts.stored === "project-full") {
+		return refused("project-full");
+	}
+	return {
+		kind: "accepted",
+		screening: facts.stored === "stored" ? "needed" : "not-needed",
+	};
 }

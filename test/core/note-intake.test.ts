@@ -107,14 +107,19 @@ describe("nextIntakeStep", () => {
 		});
 	});
 
-	it.each(["stored", "duplicate"] as const)(
-		"accepts once the note is %s",
-		(stored) => {
-			expect(nextIntakeStep({ ...READY, stored })).toEqual({
-				kind: "accepted",
-			});
-		},
-	);
+	it("accepts a stored note and sends it to screening", () => {
+		expect(nextIntakeStep({ ...READY, stored: "stored" })).toEqual({
+			kind: "accepted",
+			screening: "needed",
+		});
+	});
+
+	it("accepts a repeated post without screening the note twice", () => {
+		expect(nextIntakeStep({ ...READY, stored: "duplicate" })).toEqual({
+			kind: "accepted",
+			screening: "not-needed",
+		});
+	});
 
 	it.each([
 		[{ status: "paused" }, "not-accepting"],
