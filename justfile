@@ -14,6 +14,10 @@ install:
 test *args:
     {{ pnpm }} run test "$@"
 
+# Mutate src/core and check that the core tests notice; the release gate reads the thresholds in stryker.config.mjs.
+mutation:
+    {{ pnpm }} exec stryker run
+
 # Check TypeScript.
 typecheck:
     {{ pnpm }} run typecheck
@@ -39,3 +43,6 @@ workflow-check:
 
 # Run the full local gate: Biome also refuses an import from src/core to anything outside it and any import cycle.
 check: secrets-check workflow-check lint typecheck test
+
+# The release gate: the fast gate, then the mutation campaign.
+release-gate: check mutation

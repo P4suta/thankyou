@@ -1,0 +1,45 @@
+# The release gate: the heavy check that gates a release candidate and never a commit or a pull request.
+# Run it by hand on the candidate commit; every step must pass before a deploy.
+name: release gate
+
+on:
+  workflow_dispatch:
+
+# Read source without granting publication credentials to checks.
+permissions:
+  contents: read # Check out source without publication authority.
+
+concurrency:
+  group: release-gate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: fast gate and mutation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Download pinned mise through the release API
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2026.10.24 --repo jdx/mise --pattern mise-v2026.10.24-linux-x64 --dir "$RUNNER_TEMP/mise-bootstrap"
+          install -D -m 755 "$RUNNER_TEMP/mise-bootstrap/mise-v2026.10.24-linux-x64" "$RUNNER_TEMP/mise/bin/mise"
+      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+        with:
+          version: v2026.10.24
+          mise_dir: ${{ runner.temp }}/mise
+          sha256: be97dbac1c0b1fe08bd8c0cf01690f4273ea9aa02ad766b98d4e20c43eb9059d
+      - name: Restore dependency downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pnpm-store
+          key: ${{ runner.os }}-downloads-${{ hashFiles('.mise.toml', 'pnpm-lock.yaml') }}
+      - run: pnpm config set store-dir "$RUNNER_TEMP/pnpm-store" --global
+      - run: just install
+      - run: just check
+      - run: just mutation
