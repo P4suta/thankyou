@@ -23,7 +23,6 @@
 	},
 	"include": [
 		".cloudflare/types/index.d.ts",
-		"cloudflare.config.ts",
 		"vitest.config.ts",
 		"vitest.stryker.config.ts",
 		"src/**/*.ts",

@@ -3,5 +3,10 @@
 	"compilerOptions": {
 		"types": ["node"]
 	},
-	"include": ["vite.config.ts", "tools/**/*.ts", "test/style/**/*.ts"]
+	"include": [
+		"cloudflare.config.ts",
+		"vite.config.ts",
+		"tools/**/*.ts",
+		"test/style/**/*.ts"
+	]
 }

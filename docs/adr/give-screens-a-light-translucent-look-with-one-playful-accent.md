@@ -1,6 +1,6 @@
 ---
 date: 2026-11-18
-status: proposed
+status: accepted
 ---
 # Give screens a light translucent look with one playful accent
 
@@ -29,5 +29,5 @@ A panel turns opaque where the browser can't blur.
 
 ## Confirmation
 
-The record stays proposed until a review of the screens.
+A review of the screens accepted the look on 2026-11-18.
 A unit test computes each color pair's contrast, and an axe scan runs on every state.

@@ -7,7 +7,6 @@ import {
 } from "node:http";
 
 export const STAND_IN_HOST = "127.0.0.1";
-export const STAND_IN_PORT = 5198;
 /** The secrets `cf dev --mode e2e` runs with; they open nothing outside this machine. */
 export const STAND_IN_SECRETS = {
 	GITHUB_CLIENT_SECRET: "stand-in-client-secret",
@@ -197,7 +196,7 @@ async function answer(
 }
 
 /** Starts the stand-in for GitHub, Turnstile, and the screening model that `cloudflare.config.ts` points the `e2e` mode at. */
-export function startStandIn(): Promise<Server> {
+export function startStandIn(port: number): Promise<Server> {
 	const grants = new Map<string, Grant>();
 	const ids = new Map(NAMED_ACCOUNTS);
 	const server = createServer((request, response) => {
@@ -208,6 +207,6 @@ export function startStandIn(): Promise<Server> {
 	});
 	return new Promise((resolve, reject) => {
 		server.once("error", reject);
-		server.listen(STAND_IN_PORT, STAND_IN_HOST, () => resolve(server));
+		server.listen(port, STAND_IN_HOST, () => resolve(server));
 	});
 }

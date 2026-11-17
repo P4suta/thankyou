@@ -15,7 +15,7 @@ A check that needs an account or the network can't gate every change.
 The `e2e` mode points GitHub's hosts, the verification endpoint, the widget's script origin, and the screening endpoint at a local stand-in server.
 The content security policy takes the widget's origin from configuration.
 A live mode refuses any configured host that's a loopback address or isn't `https`.
-`just preview` runs the same mode for a person.
+`just preview` runs the same mode for a person, on ports the tests never use.
 
 ## Alternatives
 

@@ -1,4 +1,5 @@
 import { bindings, defineConfig } from "cf/config";
+import { PREVIEW_PORTS, standInOrigin, workerOrigin } from "./tools/ports.ts";
 
 // `cf dev` keys its local D1 database by this id, and `just migrate-local` applies ./migrations to the same id.
 // A live mode omits the id, so the first deploy provisions the database by name.
@@ -13,8 +14,14 @@ const LIVE_ORIGIN: string = "";
 const LIVE_GITHUB_CLIENT_ID: string = "";
 const LOCAL_ORIGIN = "http://localhost:5173";
 // The stand-in that `tools/stand-in.ts` runs on this machine in place of GitHub, Turnstile, and the screening model.
-const STAND_IN_ORIGIN = "http://127.0.0.1:5198";
-const STAND_IN_PUBLIC_ORIGIN = "http://localhost:5199";
+// The launcher names the ports: a person's preview takes the defaults, and the browser tests pass ports of their own.
+const { THANKYOU_DEV_PORT, THANKYOU_STAND_IN_PORT } = process.env;
+const STAND_IN_ORIGIN = standInOrigin(
+	THANKYOU_STAND_IN_PORT ?? PREVIEW_PORTS.standIn,
+);
+const STAND_IN_PUBLIC_ORIGIN = workerOrigin(
+	THANKYOU_DEV_PORT ?? PREVIEW_PORTS.worker,
+);
 // Cloudflare's published site key that always passes, for local work outside the stand-in.
 const TURNSTILE_TEST_SITE_KEY = "1x00000000000000000000AA";
 const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";

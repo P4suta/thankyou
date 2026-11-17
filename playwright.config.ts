@@ -1,7 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
+import { BROWSER_TEST_PORTS, workerOrigin } from "./tools/ports.ts";
 
-/** The origin `cloudflare.config.ts` gives the `e2e` mode, which `tools/preview.ts` serves. */
-const ORIGIN = "http://localhost:5199";
+/** The browser tests' own origin, which `tools/preview.ts` serves on the ports the command passes. */
+const ORIGIN = workerOrigin(BROWSER_TEST_PORTS.worker);
 const DESKTOP_VIEWPORT = { width: 1280, height: 800 } as const;
 const NARROW_VIEWPORT = { width: 360, height: 740 } as const;
 const SERVER_START_TIMEOUT_MS = 180_000;
@@ -44,9 +45,10 @@ export default defineConfig({
 	],
 	// The preview starts the Worker in the `e2e` mode with stand-ins for GitHub, the bot check, and the screening model.
 	webServer: {
-		command: "node tools/preview.ts --fresh --state .cloudflare/e2e-state",
+		command: `node tools/preview.ts --fresh --state .cloudflare/e2e-state --port ${BROWSER_TEST_PORTS.worker} --stand-in-port ${BROWSER_TEST_PORTS.standIn}`,
 		url: `${ORIGIN}/`,
-		reuseExistingServer: !CI,
+		// Every run starts its own server on an empty database, so no earlier run and no person's preview can answer for it.
+		reuseExistingServer: false,
 		timeout: SERVER_START_TIMEOUT_MS,
 	},
 });

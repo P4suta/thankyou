@@ -14,6 +14,10 @@ install:
 preview *args:
     mise x -- node tools/preview.ts "$@"
 
+# Put the sample makers, projects, and notes into the running preview; `just preview --seed` starts one that already holds them.
+seed:
+    mise x -- node tools/seed.ts
+
 # Run the browser tests against the preview server at desktop and narrow widths, passing extra arguments to Playwright.
 e2e *args:
     {{ pnpm }} exec playwright test "$@"
