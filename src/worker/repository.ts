@@ -1,0 +1,438 @@
+import { z } from "zod";
+import {
+	NOTES_PER_WINDOW,
+	noteWindowStart,
+	PROJECTS_PER_MAKER,
+} from "../core/caps.ts";
+import { NOTES_PER_PAGE, type NoteCursor } from "../core/note-cursor.ts";
+import type { StoreOutcome } from "../core/note-intake.ts";
+import {
+	type NoteText,
+	noteText,
+	type SenderName,
+	senderName,
+} from "../core/note-text.ts";
+import { type ProjectName, projectName } from "../core/project-name.ts";
+import { type ProjectSlug, projectSlug } from "../core/project-slug.ts";
+import { type ProjectStatus, projectStatus } from "../core/project-status.ts";
+import { type Screening, screeningFromText } from "../core/screening.ts";
+import {
+	type GithubLogin,
+	type GithubUserId,
+	githubLogin,
+	type Instant,
+	instant,
+	type MakerId,
+	makerId,
+	type NoteId,
+	noteId,
+	type ProjectId,
+	projectId,
+} from "../core/types.ts";
+
+export type Maker = {
+	readonly id: MakerId;
+	readonly githubLogin: GithubLogin;
+};
+
+export type Project = {
+	readonly id: ProjectId;
+	readonly slug: ProjectSlug;
+	readonly name: ProjectName;
+	readonly status: ProjectStatus;
+};
+
+export type ProjectSummary = Project & { readonly noteCount: number };
+export type ProjectForSender = Project & { readonly makerLogin: GithubLogin };
+
+export type Note = {
+	readonly id: NoteId;
+	readonly text: NoteText;
+	readonly senderName: SenderName | null;
+	readonly createdAt: Instant;
+	readonly screening: Screening;
+};
+
+export type NotePage = {
+	readonly notes: readonly Note[];
+	readonly next: NoteCursor | null;
+};
+
+export type Registration = "registered" | "slug-taken" | "maker-full";
+
+/** A stored row that no longer passes the rule it was written under is a fault of storage, never a refusal a visitor could cause. */
+function stored<T>(value: T | null, column: string): T {
+	if (value === null) {
+		throw new Error(`a stored ${column} is invalid`);
+	}
+	return value;
+}
+
+const MakerRow = z.object({ id: z.string(), github_login: z.string() });
+
+function makerFrom(row: unknown): Maker {
+	const { id, github_login } = MakerRow.parse(row);
+	return {
+		id: stored(makerId(id), "maker id"),
+		githubLogin: stored(githubLogin(github_login), "GitHub login"),
+	};
+}
+
+const ProjectRow = z.object({
+	id: z.string(),
+	slug: z.string(),
+	name: z.string(),
+	status: z.string(),
+});
+
+function projectFrom(row: unknown): Project {
+	const { id, slug, name, status } = ProjectRow.parse(row);
+	const named = projectName(name);
+	return {
+		id: stored(projectId(id), "project id"),
+		slug: stored(projectSlug(slug), "slug"),
+		name: stored(named.ok ? named.name : null, "project name"),
+		status: stored(projectStatus(status), "project status"),
+	};
+}
+
+const NoteRow = z.object({
+	id: z.string(),
+	text: z.string(),
+	sender_name: z.string().nullable(),
+	created_at: z.number(),
+	screening: z.string(),
+});
+
+function noteFrom(row: unknown): Note {
+	const { id, text, sender_name, created_at, screening } = NoteRow.parse(row);
+	const cleaned = noteText(text);
+	const named = senderName(sender_name ?? "");
+	return {
+		id: stored(noteId(id), "note id"),
+		text: stored(cleaned.ok ? cleaned.text : null, "note text"),
+		senderName: stored(named.ok ? { name: named.name } : null, "sender name")
+			.name,
+		createdAt: stored(instant(created_at), "note time"),
+		screening: stored(screeningFromText(screening), "screening"),
+	};
+}
+
+/** Creates the maker on the first sign-in, and on later ones keeps the id and takes the login GitHub reports now. */
+export async function signIn(
+	db: D1Database,
+	input: {
+		readonly id: MakerId;
+		readonly githubUserId: GithubUserId;
+		readonly githubLogin: GithubLogin;
+		readonly now: Instant;
+	},
+): Promise<Maker> {
+	const row = await db
+		.prepare(
+			`INSERT INTO makers (id, github_user_id, github_login, login_checked_at, created_at)
+			VALUES (?1, ?2, ?3, ?4, ?4)
+			ON CONFLICT (github_user_id) DO UPDATE SET
+				github_login = excluded.github_login,
+				login_checked_at = excluded.login_checked_at
+			RETURNING id, github_login`,
+		)
+		.bind(input.id, input.githubUserId, input.githubLogin, input.now)
+		.first();
+	return makerFrom(row);
+}
+
+export async function openSession(
+	db: D1Database,
+	input: {
+		readonly idHash: string;
+		readonly makerId: MakerId;
+		readonly now: Instant;
+		readonly expiresAt: Instant;
+	},
+): Promise<void> {
+	await db
+		.prepare(
+			"INSERT INTO sessions (id_hash, maker_id, created_at, expires_at) VALUES (?1, ?2, ?3, ?4)",
+		)
+		.bind(input.idHash, input.makerId, input.now, input.expiresAt)
+		.run();
+}
+
+const SessionRow = MakerRow.extend({ expires_at: z.number() });
+
+/** The maker a session belongs to with its expiry; the caller decides whether the session is still live. */
+export async function sessionMaker(
+	db: D1Database,
+	idHash: string,
+): Promise<{ readonly maker: Maker; readonly expiresAt: Instant } | null> {
+	const row = await db
+		.prepare(
+			`SELECT m.id, m.github_login, s.expires_at
+			FROM sessions s JOIN makers m ON m.id = s.maker_id
+			WHERE s.id_hash = ?1`,
+		)
+		.bind(idHash)
+		.first();
+	if (row === null) {
+		return null;
+	}
+	return {
+		maker: makerFrom(row),
+		expiresAt: stored(
+			instant(SessionRow.parse(row).expires_at),
+			"session expiry",
+		),
+	};
+}
+
+export async function closeSession(
+	db: D1Database,
+	idHash: string,
+): Promise<void> {
+	await db
+		.prepare("DELETE FROM sessions WHERE id_hash = ?1")
+		.bind(idHash)
+		.run();
+}
+
+/** One statement checks the maker's cap and the slug together, so two registrations at once can't pass a count they both read. */
+export async function registerProject(
+	db: D1Database,
+	input: {
+		readonly id: ProjectId;
+		readonly makerId: MakerId;
+		readonly slug: ProjectSlug;
+		readonly name: ProjectName;
+		readonly now: Instant;
+	},
+): Promise<Registration> {
+	const result = await db
+		.prepare(
+			`INSERT INTO projects (id, maker_id, slug, name, status, created_at)
+			SELECT ?1, ?2, ?3, ?4, 'accepting', ?5
+			WHERE (SELECT COUNT(*) FROM projects WHERE maker_id = ?2) < ?6
+			ON CONFLICT (slug) DO NOTHING`,
+		)
+		.bind(
+			input.id,
+			input.makerId,
+			input.slug,
+			input.name,
+			input.now,
+			PROJECTS_PER_MAKER,
+		)
+		.run();
+	if (result.meta.changes === 1) {
+		return "registered";
+	}
+	const holder = await db
+		.prepare("SELECT 1 FROM projects WHERE slug = ?1")
+		.bind(input.slug)
+		.first();
+	return holder === null ? "maker-full" : "slug-taken";
+}
+
+const SummaryRow = ProjectRow.extend({ note_count: z.number() });
+
+export async function projectsOf(
+	db: D1Database,
+	maker: MakerId,
+): Promise<ProjectSummary[]> {
+	const { results } = await db
+		.prepare(
+			`SELECT p.id, p.slug, p.name, p.status,
+				(SELECT COUNT(*) FROM notes n WHERE n.project_id = p.id AND n.erased_at IS NULL) AS note_count
+			FROM projects p
+			WHERE p.maker_id = ?1
+			ORDER BY p.created_at, p.id`,
+		)
+		.bind(maker)
+		.all();
+	return results.map((row) => ({
+		...projectFrom(row),
+		noteCount: SummaryRow.parse(row).note_count,
+	}));
+}
+
+export async function projectForSender(
+	db: D1Database,
+	slug: ProjectSlug,
+): Promise<ProjectForSender | null> {
+	const row = await db
+		.prepare(
+			`SELECT p.id, p.slug, p.name, p.status, m.github_login
+			FROM projects p JOIN makers m ON m.id = p.maker_id
+			WHERE p.slug = ?1`,
+		)
+		.bind(slug)
+		.first();
+	if (row === null) {
+		return null;
+	}
+	const { github_login } = z.object({ github_login: z.string() }).parse(row);
+	return {
+		...projectFrom(row),
+		makerLogin: stored(githubLogin(github_login), "GitHub login"),
+	};
+}
+
+export async function projectOf(
+	db: D1Database,
+	maker: MakerId,
+	slug: ProjectSlug,
+): Promise<Project | null> {
+	const row = await db
+		.prepare(
+			"SELECT id, slug, name, status FROM projects WHERE maker_id = ?1 AND slug = ?2",
+		)
+		.bind(maker, slug)
+		.first();
+	return row === null ? null : projectFrom(row);
+}
+
+/** Whether the maker holds the project and it now has the status. */
+export async function changeStatus(
+	db: D1Database,
+	maker: MakerId,
+	slug: ProjectSlug,
+	status: ProjectStatus,
+): Promise<boolean> {
+	const result = await db
+		.prepare(
+			"UPDATE projects SET status = ?1 WHERE maker_id = ?2 AND slug = ?3",
+		)
+		.bind(status, maker, slug)
+		.run();
+	return result.meta.changes === 1;
+}
+
+/**
+ * Stores a note only while its project holds fewer notes from the last hour than the cap.
+ * The count and the insert are one statement, so notes that arrive together can't pass a count they both read.
+ * An erased note keeps its row, so it still counts.
+ */
+export async function storeNote(
+	db: D1Database,
+	input: {
+		readonly id: NoteId;
+		readonly projectId: ProjectId;
+		readonly text: NoteText;
+		readonly senderName: SenderName | null;
+		readonly submission: string;
+		readonly now: Instant;
+	},
+): Promise<StoreOutcome> {
+	const result = await db
+		.prepare(
+			`INSERT INTO notes (id, project_id, maker_id, text, sender_name, submission, created_at)
+			SELECT ?1, p.id, p.maker_id, ?2, ?3, ?4, ?5
+			FROM projects p
+			WHERE p.id = ?6
+				AND (SELECT COUNT(*) FROM notes n WHERE n.project_id = p.id AND n.created_at >= ?7) < ?8
+			ON CONFLICT (submission) DO NOTHING`,
+		)
+		.bind(
+			input.id,
+			input.text,
+			input.senderName,
+			input.submission,
+			input.now,
+			input.projectId,
+			noteWindowStart(input.now),
+			NOTES_PER_WINDOW,
+		)
+		.run();
+	if (result.meta.changes === 1) {
+		return "stored";
+	}
+	const earlier = await db
+		.prepare("SELECT 1 FROM notes WHERE submission = ?1")
+		.bind(input.submission)
+		.first();
+	return earlier === null ? "project-full" : "duplicate";
+}
+
+export async function recordScreening(
+	db: D1Database,
+	note: NoteId,
+	screening: Screening,
+): Promise<void> {
+	await db
+		.prepare("UPDATE notes SET screening = ?1 WHERE id = ?2")
+		.bind(screening, note)
+		.run();
+}
+
+const NOTE_COLUMNS = "n.id, n.text, n.sender_name, n.created_at, n.screening";
+
+/** One page of the notes a maker can still read, most recent first, and the cursor of the next page when one exists. */
+export async function notesOf(
+	db: D1Database,
+	maker: MakerId,
+	project: ProjectId,
+	before: NoteCursor | null,
+): Promise<NotePage> {
+	const { results } = await db
+		.prepare(
+			`SELECT ${NOTE_COLUMNS}
+			FROM notes n
+			WHERE n.project_id = ?1 AND n.maker_id = ?2 AND n.erased_at IS NULL
+				AND (?3 IS NULL OR n.created_at < ?3 OR (n.created_at = ?3 AND n.id < ?4))
+			ORDER BY n.created_at DESC, n.id DESC
+			LIMIT ?5`,
+		)
+		.bind(
+			project,
+			maker,
+			before?.createdAt ?? null,
+			before?.id ?? null,
+			NOTES_PER_PAGE + 1,
+		)
+		.all();
+	const notes = results.slice(0, NOTES_PER_PAGE).map(noteFrom);
+	const last = notes.at(-1);
+	return {
+		notes,
+		next:
+			results.length > NOTES_PER_PAGE && last !== undefined
+				? { createdAt: last.createdAt, id: last.id }
+				: null,
+	};
+}
+
+export async function noteOf(
+	db: D1Database,
+	maker: MakerId,
+	slug: ProjectSlug,
+	note: NoteId,
+): Promise<Note | null> {
+	const row = await db
+		.prepare(
+			`SELECT ${NOTE_COLUMNS}
+			FROM notes n JOIN projects p ON p.id = n.project_id
+			WHERE n.id = ?1 AND n.maker_id = ?2 AND p.slug = ?3 AND n.erased_at IS NULL`,
+		)
+		.bind(note, maker, slug)
+		.first();
+	return row === null ? null : noteFrom(row);
+}
+
+/** Empties the text and the name and keeps the row; whether this call erased a note of the maker's project. */
+export async function eraseNote(
+	db: D1Database,
+	maker: MakerId,
+	slug: ProjectSlug,
+	note: NoteId,
+	now: Instant,
+): Promise<boolean> {
+	const result = await db
+		.prepare(
+			`UPDATE notes SET text = '', sender_name = NULL, erased_at = ?1
+			WHERE id = ?2 AND maker_id = ?3 AND erased_at IS NULL
+				AND project_id = (SELECT id FROM projects WHERE slug = ?4 AND maker_id = ?3)`,
+		)
+		.bind(now, note, maker, slug)
+		.run();
+	return result.meta.changes === 1;
+}

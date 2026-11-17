@@ -1,0 +1,577 @@
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import {
+	NOTE_WINDOW_MS,
+	NOTES_PER_WINDOW,
+	PROJECTS_PER_MAKER,
+} from "../../src/core/caps.ts";
+import { NOTES_PER_PAGE } from "../../src/core/note-cursor.ts";
+import type { MakerId, ProjectId } from "../../src/core/types.ts";
+import {
+	changeStatus,
+	closeSession,
+	eraseNote,
+	noteOf,
+	notesOf,
+	openSession,
+	projectForSender,
+	projectOf,
+	projectsOf,
+	recordScreening,
+	registerProject,
+	sessionMaker,
+	signIn,
+	storeNote,
+} from "../../src/worker/repository.ts";
+import { useEmptyStorage } from "./d1.ts";
+import {
+	aGithubUserId,
+	aLogin,
+	aMakerId,
+	aName,
+	aNoteId,
+	aProjectId,
+	aSender,
+	aSlug,
+	aSubmission,
+	aText,
+	at,
+	START,
+} from "./support.ts";
+
+const db = () => env.DB;
+
+async function maker(n: number): Promise<MakerId> {
+	const signedIn = await signIn(db(), {
+		id: aMakerId(n),
+		githubUserId: aGithubUserId(n),
+		githubLogin: aLogin(`maker-${n}`),
+		now: START,
+	});
+	return signedIn.id;
+}
+
+async function project(
+	n: number,
+	makerId: MakerId,
+	slug: string,
+): Promise<ProjectId> {
+	const outcome = await registerProject(db(), {
+		id: aProjectId(n),
+		makerId,
+		slug: aSlug(slug),
+		name: aName(`Project ${n}`),
+		now: START,
+	});
+	expect(outcome).toBe("registered");
+	return aProjectId(n);
+}
+
+function note(n: number, projectId: ProjectId, ms: number = START) {
+	return storeNote(db(), {
+		id: aNoteId(n),
+		projectId,
+		text: aText(`Thank you ${n}`),
+		senderName: aSender(""),
+		submission: aSubmission(n),
+		now: at(ms),
+	});
+}
+
+describe("signIn", () => {
+	useEmptyStorage();
+
+	it("creates a maker on the first sign-in", async () => {
+		const signedIn = await signIn(db(), {
+			id: aMakerId(1),
+			githubUserId: aGithubUserId(7),
+			githubLogin: aLogin("octocat"),
+			now: START,
+		});
+
+		expect(signedIn).toEqual({ id: aMakerId(1), githubLogin: "octocat" });
+	});
+
+	it("keeps the maker and refreshes the login on a later sign-in", async () => {
+		await signIn(db(), {
+			id: aMakerId(1),
+			githubUserId: aGithubUserId(7),
+			githubLogin: aLogin("octocat"),
+			now: START,
+		});
+
+		const again = await signIn(db(), {
+			id: aMakerId(2),
+			githubUserId: aGithubUserId(7),
+			githubLogin: aLogin("renamed"),
+			now: at(START + 1),
+		});
+
+		expect(again).toEqual({ id: aMakerId(1), githubLogin: "renamed" });
+		const row = await db()
+			.prepare("SELECT login_checked_at, created_at FROM makers")
+			.first();
+		expect(row).toEqual({ login_checked_at: START + 1, created_at: START });
+	});
+});
+
+describe("sessions", () => {
+	useEmptyStorage();
+
+	it("finds the maker of an open session with its expiry", async () => {
+		const makerId = await maker(1);
+		await openSession(db(), {
+			idHash: "hash-1",
+			makerId,
+			now: START,
+			expiresAt: at(START + 1000),
+		});
+
+		expect(await sessionMaker(db(), "hash-1")).toEqual({
+			maker: { id: makerId, githubLogin: "maker-1" },
+			expiresAt: START + 1000,
+		});
+	});
+
+	it("finds nobody for an unknown session", async () => {
+		expect(await sessionMaker(db(), "hash-missing")).toBeNull();
+	});
+
+	it("finds nobody after the session closes, and leaves other sessions open", async () => {
+		const makerId = await maker(1);
+		const session = {
+			makerId,
+			now: START,
+			expiresAt: at(START + 1000),
+		};
+		await openSession(db(), { ...session, idHash: "hash-1" });
+		await openSession(db(), { ...session, idHash: "hash-2" });
+
+		await closeSession(db(), "hash-1");
+
+		expect(await sessionMaker(db(), "hash-1")).toBeNull();
+		expect(await sessionMaker(db(), "hash-2")).not.toBeNull();
+	});
+});
+
+describe("registerProject", () => {
+	useEmptyStorage();
+
+	it("registers a project that accepts notes", async () => {
+		const makerId = await maker(1);
+		await project(1, makerId, "yomydev");
+
+		expect(await projectOf(db(), makerId, aSlug("yomydev"))).toEqual({
+			id: aProjectId(1),
+			slug: "yomydev",
+			name: "Project 1",
+			status: "accepting",
+		});
+	});
+
+	it("refuses a slug that any maker already holds", async () => {
+		const first = await maker(1);
+		const second = await maker(2);
+		await project(1, first, "yomydev");
+
+		const outcome = await registerProject(db(), {
+			id: aProjectId(2),
+			makerId: second,
+			slug: aSlug("yomydev"),
+			name: aName("Other"),
+			now: START,
+		});
+
+		expect(outcome).toBe("slug-taken");
+		expect(await projectsOf(db(), second)).toEqual([]);
+	});
+
+	it("refuses one project more than a maker may hold, and leaves other makers room", async () => {
+		const full = await maker(1);
+		const other = await maker(2);
+		for (let n = 1; n <= PROJECTS_PER_MAKER; n += 1) {
+			await project(n, full, `project-${n}`);
+		}
+
+		const outcome = await registerProject(db(), {
+			id: aProjectId(100),
+			makerId: full,
+			slug: aSlug("one-too-many"),
+			name: aName("One too many"),
+			now: START,
+		});
+
+		expect(outcome).toBe("maker-full");
+		expect(await projectsOf(db(), full)).toHaveLength(PROJECTS_PER_MAKER);
+		await project(101, other, "room-for-others");
+	});
+});
+
+describe("projectsOf", () => {
+	useEmptyStorage();
+
+	it("lists a maker's projects with the notes a maker can still read, oldest project first", async () => {
+		const makerId = await maker(1);
+		const other = await maker(2);
+		await registerProject(db(), {
+			id: aProjectId(2),
+			makerId,
+			slug: aSlug("second"),
+			name: aName("Second"),
+			now: at(START + 2),
+		});
+		await registerProject(db(), {
+			id: aProjectId(1),
+			makerId,
+			slug: aSlug("first"),
+			name: aName("First"),
+			now: at(START + 1),
+		});
+		await project(3, other, "not-mine");
+		await note(1, aProjectId(1));
+		await note(2, aProjectId(1));
+		await note(3, aProjectId(3));
+		await eraseNote(db(), makerId, aSlug("first"), aNoteId(2), START);
+
+		expect(await projectsOf(db(), makerId)).toEqual([
+			{
+				id: aProjectId(1),
+				slug: "first",
+				name: "First",
+				status: "accepting",
+				noteCount: 1,
+			},
+			{
+				id: aProjectId(2),
+				slug: "second",
+				name: "Second",
+				status: "accepting",
+				noteCount: 0,
+			},
+		]);
+	});
+});
+
+describe("projectForSender", () => {
+	useEmptyStorage();
+
+	it("shows a sender the project's name, status, and maker's login", async () => {
+		const makerId = await maker(1);
+		await project(1, makerId, "yomydev");
+
+		expect(await projectForSender(db(), aSlug("yomydev"))).toEqual({
+			id: aProjectId(1),
+			slug: "yomydev",
+			name: "Project 1",
+			status: "accepting",
+			makerLogin: "maker-1",
+		});
+	});
+
+	it("finds nothing for an unknown slug", async () => {
+		expect(await projectForSender(db(), aSlug("missing"))).toBeNull();
+	});
+});
+
+describe("changeStatus", () => {
+	useEmptyStorage();
+
+	it("changes the status of the maker's own project", async () => {
+		const makerId = await maker(1);
+		await project(1, makerId, "yomydev");
+
+		expect(await changeStatus(db(), makerId, aSlug("yomydev"), "paused")).toBe(
+			true,
+		);
+
+		expect((await projectOf(db(), makerId, aSlug("yomydev")))?.status).toBe(
+			"paused",
+		);
+	});
+
+	it("changes nothing for another maker's project or an unknown slug", async () => {
+		const owner = await maker(1);
+		const other = await maker(2);
+		await project(1, owner, "yomydev");
+
+		expect(await changeStatus(db(), other, aSlug("yomydev"), "paused")).toBe(
+			false,
+		);
+		expect(await changeStatus(db(), owner, aSlug("missing"), "paused")).toBe(
+			false,
+		);
+
+		expect((await projectOf(db(), owner, aSlug("yomydev")))?.status).toBe(
+			"accepting",
+		);
+	});
+});
+
+describe("storeNote", () => {
+	useEmptyStorage();
+
+	it("stores a note with its sender name for the project's maker", async () => {
+		const makerId = await maker(1);
+		const projectId = await project(1, makerId, "yomydev");
+
+		const outcome = await storeNote(db(), {
+			id: aNoteId(1),
+			projectId,
+			text: aText("Thank you!"),
+			senderName: aSender("Aiko"),
+			submission: aSubmission(1),
+			now: START,
+		});
+
+		expect(outcome).toBe("stored");
+		expect(await notesOf(db(), makerId, projectId, null)).toEqual({
+			notes: [
+				{
+					id: aNoteId(1),
+					text: "Thank you!",
+					senderName: "Aiko",
+					createdAt: START,
+					screening: "unscreened",
+				},
+			],
+			next: null,
+		});
+	});
+
+	it("keeps one note when the same submission arrives twice", async () => {
+		const makerId = await maker(1);
+		const projectId = await project(1, makerId, "yomydev");
+		await note(1, projectId);
+
+		const outcome = await storeNote(db(), {
+			id: aNoteId(2),
+			projectId,
+			text: aText("Thank you 1"),
+			senderName: aSender(""),
+			submission: aSubmission(1),
+			now: at(START + 5),
+		});
+
+		expect(outcome).toBe("duplicate");
+		expect((await notesOf(db(), makerId, projectId, null)).notes).toHaveLength(
+			1,
+		);
+	});
+
+	it("stores nothing for a project that does not exist", async () => {
+		await maker(1);
+
+		expect(await note(1, aProjectId(9))).toBe("project-full");
+	});
+
+	it("never exceeds the hourly cap when many notes arrive at once", async () => {
+		const makerId = await maker(1);
+		const projectId = await project(1, makerId, "yomydev");
+		const extra = 15;
+
+		const outcomes = await Promise.all(
+			Array.from({ length: NOTES_PER_WINDOW + extra }, (_, index) =>
+				note(index + 1, projectId, START + index),
+			),
+		);
+
+		expect(outcomes.filter((outcome) => outcome === "stored")).toHaveLength(
+			NOTES_PER_WINDOW,
+		);
+		expect(
+			outcomes.filter((outcome) => outcome === "project-full"),
+		).toHaveLength(extra);
+		const row = await db()
+			.prepare("SELECT COUNT(*) AS n FROM notes")
+			.first<{ n: number }>();
+		expect(row?.n).toBe(NOTES_PER_WINDOW);
+	});
+
+	it("still counts an erased note toward the cap", async () => {
+		const makerId = await maker(1);
+		const projectId = await project(1, makerId, "yomydev");
+		for (let n = 1; n <= NOTES_PER_WINDOW; n += 1) {
+			await note(n, projectId);
+		}
+		await eraseNote(db(), makerId, aSlug("yomydev"), aNoteId(1), START);
+
+		expect(await note(1000, projectId)).toBe("project-full");
+	});
+
+	it("takes notes again once the hour has moved on, and keeps another project's room apart", async () => {
+		const makerId = await maker(1);
+		const projectId = await project(1, makerId, "yomydev");
+		const quiet = await project(2, makerId, "quiet");
+		for (let n = 1; n <= NOTES_PER_WINDOW; n += 1) {
+			await note(n, projectId);
+		}
+
+		expect(await note(1000, projectId, START + NOTE_WINDOW_MS)).toBe(
+			"project-full",
+		);
+		expect(await note(1001, quiet)).toBe("stored");
+		expect(await note(1002, projectId, START + NOTE_WINDOW_MS + 1)).toBe(
+			"stored",
+		);
+	});
+});
+
+describe("notesOf", () => {
+	useEmptyStorage();
+
+	it("pages through notes from the most recent, without gaps or repeats", async () => {
+		const makerId = await maker(1);
+		const projectId = await project(1, makerId, "yomydev");
+		const total = NOTES_PER_PAGE * 2 + 3;
+		for (let n = 1; n <= total; n += 1) {
+			// Pairs of notes share a timestamp, so the id must break the tie.
+			await note(n, projectId, START + Math.floor(n / 2));
+		}
+
+		const seen: string[] = [];
+		let cursor = null;
+		let pages = 0;
+		do {
+			const page = await notesOf(db(), makerId, projectId, cursor);
+			expect(page.notes.length).toBeLessThanOrEqual(NOTES_PER_PAGE);
+			seen.push(...page.notes.map((entry) => entry.id));
+			cursor = page.next;
+			pages += 1;
+		} while (cursor !== null);
+
+		expect(pages).toBe(3);
+		expect(seen).toHaveLength(total);
+		expect(new Set(seen).size).toBe(total);
+		expect(seen[0]).toBe(aNoteId(total));
+		expect(seen.at(-1)).toBe(aNoteId(1));
+	});
+
+	it("ends without a next page when the last page is exactly full", async () => {
+		const makerId = await maker(1);
+		const projectId = await project(1, makerId, "yomydev");
+		for (let n = 1; n <= NOTES_PER_PAGE; n += 1) {
+			await note(n, projectId, START + n);
+		}
+
+		const page = await notesOf(db(), makerId, projectId, null);
+
+		expect(page.notes).toHaveLength(NOTES_PER_PAGE);
+		expect(page.next).toBeNull();
+	});
+
+	it("shows nothing to a maker who does not hold the project", async () => {
+		const owner = await maker(1);
+		const other = await maker(2);
+		const projectId = await project(1, owner, "yomydev");
+		await note(1, projectId);
+
+		expect(await notesOf(db(), other, projectId, null)).toEqual({
+			notes: [],
+			next: null,
+		});
+	});
+});
+
+describe("recordScreening", () => {
+	useEmptyStorage();
+
+	it("records what the screening found", async () => {
+		const makerId = await maker(1);
+		const projectId = await project(1, makerId, "yomydev");
+		await note(1, projectId);
+		await note(2, projectId, START + 1);
+
+		await recordScreening(db(), aNoteId(1), "flagged");
+
+		const { notes } = await notesOf(db(), makerId, projectId, null);
+		expect(notes.map((entry) => [entry.id, entry.screening])).toEqual([
+			[aNoteId(2), "unscreened"],
+			[aNoteId(1), "flagged"],
+		]);
+	});
+});
+
+describe("noteOf and eraseNote", () => {
+	useEmptyStorage();
+
+	it("shows the maker one note of their project", async () => {
+		const makerId = await maker(1);
+		const projectId = await project(1, makerId, "yomydev");
+		await note(1, projectId);
+
+		expect(await noteOf(db(), makerId, aSlug("yomydev"), aNoteId(1))).toEqual({
+			id: aNoteId(1),
+			text: "Thank you 1",
+			senderName: null,
+			createdAt: START,
+			screening: "unscreened",
+		});
+	});
+
+	it("erases the text and the name, and hides the note from the maker", async () => {
+		const makerId = await maker(1);
+		const projectId = await project(1, makerId, "yomydev");
+		await storeNote(db(), {
+			id: aNoteId(1),
+			projectId,
+			text: aText("Thank you!"),
+			senderName: aSender("Aiko"),
+			submission: aSubmission(1),
+			now: START,
+		});
+
+		const erased = await eraseNote(
+			db(),
+			makerId,
+			aSlug("yomydev"),
+			aNoteId(1),
+			at(START + 9),
+		);
+
+		expect(erased).toBe(true);
+		expect((await notesOf(db(), makerId, projectId, null)).notes).toEqual([]);
+		expect(
+			await noteOf(db(), makerId, aSlug("yomydev"), aNoteId(1)),
+		).toBeNull();
+		const row = await db()
+			.prepare("SELECT text, sender_name, erased_at FROM notes")
+			.first();
+		expect(row).toEqual({ text: "", sender_name: null, erased_at: START + 9 });
+	});
+
+	it("erases nothing twice", async () => {
+		const makerId = await maker(1);
+		const projectId = await project(1, makerId, "yomydev");
+		await note(1, projectId);
+		await eraseNote(db(), makerId, aSlug("yomydev"), aNoteId(1), START);
+
+		expect(
+			await eraseNote(db(), makerId, aSlug("yomydev"), aNoteId(1), START),
+		).toBe(false);
+	});
+
+	it("shows and erases nothing for another maker, another project, or an unknown note", async () => {
+		const owner = await maker(1);
+		const other = await maker(2);
+		const projectId = await project(1, owner, "yomydev");
+		await project(2, owner, "second");
+		await project(3, other, "theirs");
+		await note(1, projectId);
+
+		expect(await noteOf(db(), other, aSlug("yomydev"), aNoteId(1))).toBeNull();
+		expect(await noteOf(db(), other, aSlug("theirs"), aNoteId(1))).toBeNull();
+		expect(await noteOf(db(), owner, aSlug("second"), aNoteId(1))).toBeNull();
+		expect(await noteOf(db(), owner, aSlug("yomydev"), aNoteId(2))).toBeNull();
+		expect(
+			await eraseNote(db(), other, aSlug("yomydev"), aNoteId(1), START),
+		).toBe(false);
+		expect(
+			await eraseNote(db(), other, aSlug("theirs"), aNoteId(1), START),
+		).toBe(false);
+		expect(
+			await eraseNote(db(), owner, aSlug("second"), aNoteId(1), START),
+		).toBe(false);
+
+		expect((await notesOf(db(), owner, projectId, null)).notes).toHaveLength(1);
+	});
+});

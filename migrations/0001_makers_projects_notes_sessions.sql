@@ -26,6 +26,7 @@ CREATE INDEX projects_maker ON projects (maker_id, created_at);
 -- A note holds nothing about its sender beyond the text and the name the sender chose to type.
 -- `submission` is the value its form carried, so a repeated post stays one note.
 -- Erasing empties `text` and sets `erased_at`; the row stays and still counts toward the project's hourly cap.
+-- `screening` holds what a decision model found; a flagged note still reaches its maker, folded.
 CREATE TABLE notes (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL,
@@ -35,6 +36,7 @@ CREATE TABLE notes (
   submission TEXT NOT NULL UNIQUE,
   created_at INTEGER NOT NULL,
   erased_at INTEGER,
+  screening TEXT NOT NULL DEFAULT 'unscreened' CHECK (screening IN ('unscreened', 'clean', 'flagged')),
   FOREIGN KEY (project_id, maker_id) REFERENCES projects(id, maker_id) ON DELETE CASCADE
 );
 

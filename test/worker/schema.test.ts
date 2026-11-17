@@ -134,7 +134,47 @@ describe("notes", () => {
 			"submission",
 			"created_at",
 			"erased_at",
+			"screening",
 		]);
+	});
+
+	it("starts a note as unscreened", async () => {
+		await insertMaker("maker-a", 1);
+		await insertProject("project-a", "maker-a", "yomydev");
+		await insertNote("note-1", "project-a", "maker-a");
+
+		const row = await env.DB.prepare("SELECT screening FROM notes WHERE id = ?")
+			.bind("note-1")
+			.first();
+
+		expect(row).toEqual({ screening: "unscreened" });
+	});
+
+	it.each(["clean", "flagged", "unscreened"])(
+		"accepts the screening %s",
+		async (screening) => {
+			await insertMaker("maker-a", 1);
+			await insertProject("project-a", "maker-a", "yomydev");
+			await insertNote("note-1", "project-a", "maker-a");
+
+			await env.DB.prepare("UPDATE notes SET screening = ? WHERE id = ?")
+				.bind(screening, "note-1")
+				.run();
+
+			expect(await count("notes")).toBe(1);
+		},
+	);
+
+	it("refuses an unknown screening", async () => {
+		await insertMaker("maker-a", 1);
+		await insertProject("project-a", "maker-a", "yomydev");
+		await insertNote("note-1", "project-a", "maker-a");
+
+		await expect(
+			env.DB.prepare("UPDATE notes SET screening = ? WHERE id = ?")
+				.bind("held", "note-1")
+				.run(),
+		).rejects.toThrow(/CHECK/u);
 	});
 
 	it("refuses a note whose maker is not the project's maker", async () => {
