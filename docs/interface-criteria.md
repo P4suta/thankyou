@@ -1,0 +1,112 @@
+# Interface acceptance criteria
+
+## Scope and evidence
+
+The contract covers the introduction, the send form and its results, and the not-found page.
+It also covers a maker's project list, one project's notes, the erase confirmation, and the sign-in results.
+The source review occurred on November 18, 2026.
+The success criteria of the Web Content Accessibility Guidelines (WCAG) 2.2 and the requirements of the HTML Standard are normative.
+Tutorials, Understanding documents, and design-system guidance are informative, and project policy makes the applicable ones completion criteria.
+GitHub's sign-in pages and the inside of the Turnstile widget belong to their providers, so no test of this service establishes their conformance.
+Text that a sender or a maker writes counts as uncontrolled content under [partial conformance](https://www.w3.org/TR/WCAG22/#conformance-partial), and the service doesn't mark its language.
+Nobody exercised a screen reader for this contract.
+
+## Tasks and states
+
+A sender writes one note for a named project and learns that the maker has it.
+A maker signs in, registers a project, copies its link, reads notes, erases a note, and pauses or resumes a project.
+The send page has seven states: the form, a validation error, a failed bot check, too many notes for now, the sent confirmation, a paused project, and an unknown project.
+The project list has three states: no project yet, one or more projects, and a registration error.
+A project's page has three states: no note yet, notes, and a paused project.
+Sign-in has three results: signed in, refused by the maker at GitHub, and no answer from GitHub.
+Each state keeps the facts for its decision on the page.
+The send form names the project and the GitHub login that receives the note before the first field.
+The introduction says that sign-in reads only the public GitHub profile and that only the maker reads notes.
+An empty state names the next action and shows no sample data.
+
+## Titles and headings
+
+Every page has a `title` that describes its purpose, as [success criterion 2.4.2](https://www.w3.org/TR/WCAG22/#page-titled) requires.
+No two states share a title.
+A response to an invalid form starts its title with `Error:`, following the [notification tutorial](https://www.w3.org/WAI/tutorials/forms/notifications/#using-the-page-title).
+Headings describe their content, as [success criterion 2.4.6](https://www.w3.org/TR/WCAG22/#headings-and-labels) requires.
+A heading level never rises by more than one, as the [HTML Standard](https://html.spec.whatwg.org/multipage/sections.html#headings-and-outlines-2) requires.
+Each page has one `h1` that names the task or the content without repeating the service name, which is project policy.
+
+## Forms
+
+Every field has a visible `label` element, following [success criterion 3.3.2](https://www.w3.org/TR/WCAG22/#labels-or-instructions) and the [labeling tutorial](https://www.w3.org/WAI/tutorials/forms/labels/#associating-labels-explicitly).
+A required field says `(required)` in its label and carries the `required` attribute, as the [validation tutorial](https://www.w3.org/WAI/tutorials/forms/validation/#validating-required-input) shows.
+An optional field says `(optional)` in its label, which is a judgment the [instructions tutorial](https://www.w3.org/WAI/tutorials/forms/instructions/) leaves open.
+Each length limit is visible before any input, and its field references it through `aria-describedby`.
+No placeholder stands in for a label.
+The name field carries `autocomplete="name"` for [success criterion 1.3.5](https://www.w3.org/TR/WCAG22/#identify-input-purpose).
+The browser counts `maxlength` in code units and the server counts characters, so the server accepts every note the browser lets a sender type.
+
+A refused form names the field and the fix in text beside the field, as criteria [3.3.1](https://www.w3.org/TR/WCAG22/#error-identification) and [3.3.3](https://www.w3.org/TR/WCAG22/#error-suggestion) require.
+The invalid field carries `aria-invalid="true"` and references its message, and no field carries `aria-invalid` on first display.
+The first invalid field takes `autofocus`, which this contract chose over a linked error summary because no form has more than two fields.
+Every refusal returns the typed values, as [success criterion 3.3.7](https://www.w3.org/TR/WCAG22/#redundant-entry) requires.
+A response for too many notes has status 429, says that nothing reached the maker, and says when to retry, following [RFC 6585](https://www.rfc-editor.org/rfc/rfc6585.html#section-4).
+
+## Actions
+
+Erasing, pausing, resuming, and signing out are `button` elements in forms that post.
+A safe request changes nothing, as [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#safe.methods) requires.
+Erasing deletes stored data, so [success criterion 3.3.4](https://www.w3.org/TR/WCAG22/#error-prevention-legal-financial-data) applies.
+A confirmation page shows the note and offers one button to erase it and one link to keep it.
+Pausing is reversible and needs no confirmation.
+Sign-in is one control named `Sign in with GitHub`, and no page of the service asks for a password or a code.
+[Success criterion 3.3.8](https://www.w3.org/TR/WCAG22/#accessible-authentication-minimum) accepts that delegation.
+The send form says why the bot check exists, and a `noscript` element says that a note needs JavaScript.
+The widget keeps its automatic refresh, because its token expires after 300 seconds.
+A post with an expired or missing token returns the form with the typed values.
+
+## Keyboard, focus, and targets
+
+The Tab key reaches every link, field, and button in document order, and no element has a positive `tabindex`.
+The service adds no script, so the keyboard behavior of each control is the browser's own.
+A focused element shows a solid outline at least 3 CSS pixels wide.
+[Success criterion 2.4.7](https://www.w3.org/TR/WCAG22/#focus-visible) requires a visible focus indicator.
+No authored element uses fixed or sticky positioning, so nothing hides a focused element.
+[Success criterion 2.4.11](https://www.w3.org/TR/WCAG22/#focus-not-obscured-minimum) requires that.
+[Success criterion 2.5.8](https://www.w3.org/TR/WCAG22/#target-size-minimum) requires targets of at least 24 by 24 CSS pixels.
+Project policy sets 48 by 48 CSS pixels for every link, button, and field outside a sentence.
+
+## Reading and layout
+
+Each page is one column no wider than 65 characters, near the 75 that the [British government layout guidance](https://design-system.service.gov.uk/styles/layout/) names as usual.
+Body text and action labels use 18 CSS pixels through a relative unit, with a line height of 1.75, which is project policy.
+Paragraphs stand one and a half line boxes apart.
+The look is light and translucent: pale panels over a soft background, near-black text, and one accent color.
+Text keeps a contrast of at least 4.5 to 1 for [success criterion 1.4.3](https://www.w3.org/TR/WCAG22/#contrast-minimum).
+The boundary of each field and button keeps at least 3 to 1 for [success criterion 1.4.11](https://www.w3.org/TR/WCAG22/#non-text-contrast).
+Both ratios hold over the palest and the darkest background that can sit behind a translucent panel.
+A panel turns opaque where the browser can't blur what lies behind it.
+Motion is a short transition that stops under the reduced-motion preference.
+Hierarchy comes from size, weight, and space, and color alone never carries a meaning.
+At a width of 320 CSS pixels no page scrolls sideways.
+[Success criterion 1.4.10](https://www.w3.org/TR/WCAG22/#reflow) requires that reflow.
+Text stays readable and every control works at 200 percent zoom.
+The same holds with the spacing values of [success criterion 1.4.12](https://www.w3.org/TR/WCAG22/#text-spacing).
+A note, a name, or a link without spaces wraps inside the column.
+
+## Links, lists, ornaments, and dates
+
+A link in running text keeps an underline in every state, so color is never its only cue, for [success criterion 1.4.1](https://www.w3.org/TR/WCAG22/#use-of-color).
+The text of each link states its destination within its sentence or list item, for [success criterion 2.4.4](https://www.w3.org/TR/WCAG22/#link-purpose-in-context).
+Projects and notes are items of one list each, and the notes run from the most recent.
+Every button and standalone link carries an icon and a visible label in one target.
+Assistive technology doesn't announce the icon.
+Each project in a list has a type icon beside its name.
+Every date is a `time` element with a machine-readable `datetime`.
+Every page declares `lang="en"`, for [success criterion 3.1.1](https://www.w3.org/TR/WCAG22/#language-of-page).
+
+## Verification
+
+Route tests read titles, headings, labels, error wiring, typed values, status codes, and the refusal of state changes over safe requests.
+Browser tests drive the whole loop at desktop and narrow widths.
+They check reflow at 320 CSS pixels, enlarged text, the spacing values, focus outlines, target sizes, and keyboard order.
+An axe scan runs on every state, and it proves only what its rules cover.
+A unit test computes the contrast of every text and boundary color with each background it can meet, and it fails below the two ratios.
+Direct review covers wording and whether each action says its real result.
