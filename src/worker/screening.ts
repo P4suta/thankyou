@@ -1,0 +1,75 @@
+import { z } from "zod";
+import type { NoteText } from "../core/note-text.ts";
+import {
+	probabilitiesFrom,
+	SCREENING_QUESTION_IDS,
+	SCREENING_QUESTIONS,
+	type Screening,
+	screeningFrom,
+} from "../core/screening.ts";
+import type { Config } from "./env.ts";
+import { type Fetch, upstreamInit } from "./upstream.ts";
+
+const AnswersSchema = z.object({
+	answers: z.record(
+		z.string(),
+		z.object({ type: z.literal("noul"), noul: z.number() }),
+	),
+});
+
+/** The request body TypeSafe's Jev accepts: one yes/no question per screening rule, answered with a probability. */
+function jevRequest(model: string, text: NoteText): Record<string, unknown> {
+	return {
+		model,
+		state: text,
+		questions: Object.fromEntries(
+			SCREENING_QUESTION_IDS.map((id) => [
+				id,
+				{ type: "noul", instructions: SCREENING_QUESTIONS[id] },
+			]),
+		),
+	};
+}
+
+/**
+ * One HTTPS call to a Jev-compatible endpoint, which returns probabilities instead of text.
+ * Without a key, during an outage, or after an unexpected answer the note stays unscreened, and its maker reads it like any other.
+ */
+export async function screenWithJev(
+	config: Config,
+	text: NoteText,
+	fetchImpl: Fetch = fetch,
+): Promise<Screening> {
+	if (config.TYPESAFE_API_KEY === undefined) {
+		return "unscreened";
+	}
+	try {
+		const response = await fetchImpl(
+			config.SCREENING_ENDPOINT,
+			upstreamInit({
+				method: "POST",
+				headers: {
+					Authorization: `Bearer ${config.TYPESAFE_API_KEY}`,
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify(jevRequest(config.SCREENING_MODEL, text)),
+			}),
+		);
+		if (!response.ok) {
+			throw new Error(`the screening model answered ${response.status}`);
+		}
+		const { answers } = AnswersSchema.parse(await response.json());
+		const probabilities = probabilitiesFrom(
+			Object.fromEntries(
+				Object.entries(answers).map(([id, answer]) => [id, answer.noul]),
+			),
+		);
+		return probabilities === null ? "unscreened" : screeningFrom(probabilities);
+	} catch (error) {
+		console.warn(
+			"screening is unavailable",
+			error instanceof Error ? error.name : typeof error,
+		);
+		return "unscreened";
+	}
+}
