@@ -1110,7 +1110,7 @@ const DocumentPage = ({
 }) => (
 	<Page title={title} heading={heading} description={description}>
 		{sections.map((section) => (
-			<section>
+			<section class="clause">
 				<h2>{section.heading}</h2>
 				{section.lines.map((line) => (
 					<p>{line}</p>
