@@ -5,6 +5,7 @@ import {
 	type Server,
 	type ServerResponse,
 } from "node:http";
+import { NAMED_ACCOUNTS, signInLink } from "./accounts.ts";
 
 export const STAND_IN_HOST = "127.0.0.1";
 /** The secrets `cf dev --mode e2e` runs with; they open nothing outside this machine. */
@@ -13,11 +14,6 @@ export const STAND_IN_SECRETS = {
 	TURNSTILE_SECRET_KEY: "stand-in-turnstile-secret",
 	TYPESAFE_API_KEY: "stand-in-screening-key",
 } as const;
-/** The accounts a person may sign in as on the stand-in's GitHub page, with ids that stay the same across restarts. */
-const NAMED_ACCOUNTS: ReadonlyMap<string, number> = new Map([
-	["maker-one", 1001],
-	["maker-two", 1002],
-]);
 /** The link that signs in as an account nobody used before, so each browser test gets a maker of its own. */
 export const NEW_ACCOUNT_LINK = "Sign in as a new maker";
 const FIRST_NEW_ACCOUNT_ID = 2000;
@@ -63,15 +59,20 @@ function escapeHtml(text: string): string {
 		.replaceAll('"', "&quot;");
 }
 
-/** The page that stands where GitHub asks a person to approve a sign-in: one link per account, and one to decline. */
-function authorizePage(url: URL, grants: Map<string, Grant>): string {
+/**
+ * The page that stands where GitHub asks a person to approve a sign-in.
+ * It lists the named accounts, every account that signed in since the stand-in started, one new account, and a way to decline.
+ */
+function authorizePage(
+	url: URL,
+	grants: Map<string, Grant>,
+	known: readonly string[],
+): string {
 	const redirect = url.searchParams.get("redirect_uri") ?? "";
 	const state = url.searchParams.get("state") ?? "";
 	const challenge = url.searchParams.get("code_challenge") ?? "";
 	const choices: readonly (readonly [string, string])[] = [
-		...[...NAMED_ACCOUNTS.keys()].map(
-			(login) => [login, `Sign in as ${login}`] as const,
-		),
+		...known.map((login) => [login, signInLink(login)] as const),
 		[`maker-${randomBytes(NEW_LOGIN_BYTES).toString("hex")}`, NEW_ACCOUNT_LINK],
 	];
 	const links = choices.map(([login, label]) => {
@@ -160,7 +161,12 @@ async function answer(
 	const url = new URL(request.url ?? "/", `http://${STAND_IN_HOST}`);
 	const route = `${request.method} ${url.pathname}`;
 	if (route === "GET /login/oauth/authorize") {
-		send(response, 200, "text/html; charset=utf-8", authorizePage(url, grants));
+		send(
+			response,
+			200,
+			"text/html; charset=utf-8",
+			authorizePage(url, grants, [...ids.keys()]),
+		);
 	} else if (route === "POST /login/oauth/access_token") {
 		const form = new URLSearchParams(await readBody(request));
 		json(response, exchange(form, grants));
@@ -198,7 +204,7 @@ async function answer(
 /** Starts the stand-in for GitHub, Turnstile, and the screening model that `cloudflare.config.ts` points the `e2e` mode at. */
 export function startStandIn(port: number): Promise<Server> {
 	const grants = new Map<string, Grant>();
-	const ids = new Map(NAMED_ACCOUNTS);
+	const ids = new Map<string, number>(Object.entries(NAMED_ACCOUNTS));
 	const server = createServer((request, response) => {
 		answer(request, response, grants, ids).catch((error: unknown) => {
 			console.error("the stand-in failed", error);

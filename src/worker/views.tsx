@@ -8,17 +8,27 @@ import { PROJECT_NAME_MAX_LENGTH } from "../core/project-name.ts";
 import { SLUG_MAX_LENGTH } from "../core/project-slug.ts";
 import { COPY, type RegistrationError, type SendError } from "./copy.ts";
 import type {
+	BlockedAccount,
+	MakerForOperator,
 	Note,
 	Project,
 	ProjectForSender,
 	ProjectSummary,
+	StoppedProject,
 } from "./repository.ts";
 
 /** What every page shows around its content, whichever page it is. */
-export type Frame = { readonly signedIn: boolean };
+export type Frame = {
+	readonly signedIn: boolean;
+	/** Whether the signed-in maker operates the service, which adds one link. */
+	readonly operator: boolean;
+};
 
 /** The route sets the frame once for the page it answers with, so no page passes it along. */
-export const FrameContext = createContext<Frame>({ signedIn: false });
+export const FrameContext = createContext<Frame>({
+	signedIn: false,
+	operator: false,
+});
 
 /** The path of a project's link: the maker's login as GitHub spells it, then the slug the maker chose. */
 export function sendPath(project: {
@@ -43,7 +53,7 @@ type PageProps = {
 
 /** The frame of every page: one title, one main heading, one column, and for a signed-in maker the same two links. */
 const Page = ({ title, heading, head, children }: PageProps) => {
-	const { signedIn } = useContext(FrameContext);
+	const { signedIn, operator } = useContext(FrameContext);
 	return (
 		<html lang="en">
 			<head>
@@ -63,6 +73,7 @@ const Page = ({ title, heading, head, children }: PageProps) => {
 						<nav aria-label={COPY.nav.label}>
 							<a href="/projects">{COPY.nav.projects}</a>
 							<a href="/account">{COPY.nav.account}</a>
+							{operator ? <a href="/operator">{COPY.nav.operator}</a> : null}
 						</nav>
 					) : null}
 				</header>
@@ -602,6 +613,209 @@ export const AccountDeletedPage = () => (
 		<p>{COPY.accountDeleted.line}</p>
 		<p>
 			<a href="/">{COPY.accountDeleted.home}</a>
+		</p>
+	</Page>
+);
+
+/** What an account reads when the operator stopped it and it tries to sign in. */
+export const BlockedPage = () => (
+	<Page title={COPY.blocked.title} heading={COPY.blocked.heading}>
+		<p>{COPY.blocked.line}</p>
+	</Page>
+);
+
+/** One button that posts an operator's decision; `login` brings the operator back to the maker's page. */
+const OperatorAction = ({
+	action,
+	label,
+	login,
+	danger,
+}: {
+	readonly action: string;
+	readonly label: string;
+	readonly login: string | null;
+	readonly danger: boolean;
+}) => (
+	<form method="post" action={action}>
+		{login === null ? null : <input type="hidden" name="login" value={login} />}
+		<button class={danger ? "button danger" : "button"} type="submit">
+			{label}
+		</button>
+	</form>
+);
+
+const ProjectStop = ({
+	project,
+	login,
+}: {
+	readonly project: Project;
+	readonly login: string | null;
+}) =>
+	project.status === "suspended" ? (
+		<OperatorAction
+			action={`/operator/projects/${project.id}/restore`}
+			label={COPY.operator.restore(project.name)}
+			login={login}
+			danger={false}
+		/>
+	) : (
+		<OperatorAction
+			action={`/operator/projects/${project.id}/suspend`}
+			label={COPY.operator.suspend(project.name)}
+			login={login}
+			danger
+		/>
+	);
+
+export const OperatorPage = ({
+	origin,
+	stopped,
+	blocked,
+}: {
+	readonly origin: string;
+	readonly stopped: readonly StoppedProject[];
+	readonly blocked: readonly BlockedAccount[];
+}) => (
+	<Page title={COPY.operator.title} heading={COPY.operator.heading}>
+		<h2>{COPY.operator.lookupHeading}</h2>
+		<form class="panel" method="get" action="/operator/makers">
+			<div class="field">
+				<label for="operator-login">{COPY.operator.lookupLabel}</label>
+				<input
+					id="operator-login"
+					name="login"
+					type="text"
+					required
+					autocapitalize="none"
+					spellcheck={false}
+				/>
+			</div>
+			<p class="actions">
+				<button class="button primary" type="submit">
+					{COPY.operator.lookup}
+				</button>
+			</p>
+		</form>
+		<h2>{COPY.operator.stoppedHeading}</h2>
+		{stopped.length === 0 ? (
+			<p>{COPY.operator.noStopped}</p>
+		) : (
+			<ul class="projects">
+				{stopped.map((project) => (
+					<li class="project">
+						<span class="project-name">{project.name}</span>
+						{project.makerLogin === null ? null : (
+							<span class="url">
+								{origin +
+									sendPath({
+										makerLogin: project.makerLogin,
+										slug: project.slug,
+									})}
+							</span>
+						)}
+						<ProjectStop project={project} login={null} />
+					</li>
+				))}
+			</ul>
+		)}
+		<h2>{COPY.operator.blockedHeading}</h2>
+		{blocked.length === 0 ? (
+			<p>{COPY.operator.noBlocked}</p>
+		) : (
+			<ul class="projects">
+				{blocked.map((account) => (
+					<li class="project">
+						<span class="project-name">
+							{COPY.operator.account(account.githubUserId)}
+						</span>
+						{account.githubLogin === null ? null : (
+							<span>{account.githubLogin}</span>
+						)}
+						<OperatorAction
+							action={`/operator/accounts/${account.githubUserId}/unblock`}
+							label={COPY.operator.unblock(account.githubUserId)}
+							login={null}
+							danger={false}
+						/>
+					</li>
+				))}
+			</ul>
+		)}
+	</Page>
+);
+
+export const OperatorMakerPage = ({
+	origin,
+	maker,
+	blockable,
+}: {
+	readonly origin: string;
+	readonly maker: MakerForOperator;
+	/** Whether the page offers to block the account; an operator's own account is never blocked. */
+	readonly blockable: boolean;
+}) => (
+	<Page
+		title={COPY.operatorMaker.title(maker.githubLogin)}
+		heading={COPY.operatorMaker.heading(maker.githubLogin)}
+	>
+		<p>{COPY.operatorMaker.githubId(maker.githubUserId)}</p>
+		{maker.blocked ? (
+			<>
+				<p class="notice">{COPY.operatorMaker.blocked}</p>
+				<OperatorAction
+					action={`/operator/accounts/${maker.githubUserId}/unblock`}
+					label={COPY.operator.unblock(maker.githubUserId)}
+					login={maker.githubLogin}
+					danger={false}
+				/>
+			</>
+		) : blockable ? (
+			<OperatorAction
+				action={`/operator/accounts/${maker.githubUserId}/block`}
+				label={COPY.operator.block}
+				login={maker.githubLogin}
+				danger
+			/>
+		) : null}
+		<h2>{COPY.operatorMaker.projectsHeading}</h2>
+		{maker.projects.length === 0 ? (
+			<p>{COPY.operatorMaker.noProjects}</p>
+		) : (
+			<ul class="projects">
+				{maker.projects.map((project) => (
+					<li class="project">
+						<span class="project-name">{project.name}</span>
+						<span class="url">
+							{origin +
+								sendPath({
+									makerLogin: maker.githubLogin,
+									slug: project.slug,
+								})}
+						</span>
+						<span class="count">
+							{COPY.projects.noteCount(project.noteCount)}
+						</span>
+						{project.status === "suspended" ? (
+							<span class="notice">{COPY.operatorMaker.stopped}</span>
+						) : null}
+						<ProjectStop project={project} login={maker.githubLogin} />
+					</li>
+				))}
+			</ul>
+		)}
+		<p class="page-end">
+			<a href="/operator">{COPY.operatorMaker.back}</a>
+		</p>
+	</Page>
+);
+
+export const OperatorNoMakerPage = () => (
+	<Page
+		title={COPY.operatorMaker.noneTitle}
+		heading={COPY.operatorMaker.noneHeading}
+	>
+		<p>
+			<a href="/operator">{COPY.operatorMaker.back}</a>
 		</p>
 	</Page>
 );

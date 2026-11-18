@@ -75,6 +75,34 @@ describe("readConfig", () => {
 	});
 });
 
+describe("the operators", () => {
+	it.each([
+		[undefined, []],
+		["", []],
+		["  ", []],
+		["1001", [1001]],
+		["1001,2002", [1001, 2002]],
+		[" 1001 , 2002 ", [1001, 2002]],
+	] as const)("reads %j as the accounts %j", (raw, ids) => {
+		expect(
+			configWith({ OPERATOR_GITHUB_USER_IDS: raw }).OPERATOR_GITHUB_USER_IDS,
+		).toEqual(ids);
+	});
+
+	it.each([
+		"abc",
+		"1.5",
+		"-1",
+		"0",
+		"0x10",
+		"1001,,2002",
+		"1001;2002",
+		"1001,",
+	])("refuses %j", (raw) => {
+		expect(() => configWith({ OPERATOR_GITHUB_USER_IDS: raw })).toThrow();
+	});
+});
+
 describe("cookieNames", () => {
 	it("prefixes cookies on an encrypted origin, where every browser accepts the prefix", () => {
 		expect(cookieNames(readConfig(LIVE_VARIABLES))).toEqual({

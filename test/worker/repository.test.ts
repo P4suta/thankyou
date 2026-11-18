@@ -92,7 +92,11 @@ describe("signIn", () => {
 			now: START,
 		});
 
-		expect(signedIn).toEqual({ id: aMakerId(1), githubLogin: "octocat" });
+		expect(signedIn).toEqual({
+			id: aMakerId(1),
+			githubUserId: 7,
+			githubLogin: "octocat",
+		});
 	});
 
 	it("keeps the maker and refreshes the login on a later sign-in", async () => {
@@ -110,7 +114,11 @@ describe("signIn", () => {
 			now: at(START + 1),
 		});
 
-		expect(again).toEqual({ id: aMakerId(1), githubLogin: "renamed" });
+		expect(again).toEqual({
+			id: aMakerId(1),
+			githubUserId: 7,
+			githubLogin: "renamed",
+		});
 		const row = await db()
 			.prepare("SELECT login_checked_at, created_at FROM makers")
 			.first();
@@ -127,7 +135,11 @@ describe("signIn", () => {
 			now: START,
 		});
 
-		expect(again).toEqual({ id: aMakerId(1), githubLogin: "mona" });
+		expect(again).toEqual({
+			id: aMakerId(1),
+			githubUserId: 1,
+			githubLogin: "mona",
+		});
 	});
 
 	it("gives a login to the account GitHub reports for it now, and stops the earlier holder's sessions and links", async () => {
@@ -179,7 +191,7 @@ describe("sessions", () => {
 		});
 
 		expect(await sessionMaker(db(), "hash-1")).toEqual({
-			maker: { id: makerId, githubLogin: "maker-1" },
+			maker: { id: makerId, githubUserId: 1, githubLogin: "maker-1" },
 			expiresAt: START + 1000,
 		});
 	});

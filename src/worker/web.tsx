@@ -25,7 +25,9 @@ import {
 	SIGN_IN_LIFETIME_MS,
 } from "../core/sign-in.ts";
 import {
+	type GithubUserId,
 	githubLogin,
+	githubUserId,
 	loginKey,
 	makerId,
 	type NoteId,
@@ -38,11 +40,15 @@ import { type Config, cookieNames, readConfig } from "./env.ts";
 import { authorizeUrl } from "./github.ts";
 import { type Ports, productionPorts } from "./ports.ts";
 import {
+	blockAccount,
+	blockedAccounts,
 	closeSession,
 	deleteMaker,
 	deleteProject,
 	eraseNote,
+	isBlocked,
 	type Maker,
+	makerForOperator,
 	noteOf,
 	notesOf,
 	openSession,
@@ -53,12 +59,16 @@ import {
 	recordScreening,
 	registerProject,
 	sessionMaker,
+	setProjectStatus,
 	signIn,
+	stoppedProjects,
 	storeNote,
+	unblockAccount,
 } from "./repository.ts";
 import {
 	AccountDeletedPage,
 	AccountPage,
+	BlockedPage,
 	ClosedPage,
 	DeleteAccountPage,
 	DeleteProjectPage,
@@ -67,6 +77,9 @@ import {
 	IntroPage,
 	NO_REGISTRATION_ERRORS,
 	NotFoundPage,
+	OperatorMakerPage,
+	OperatorNoMakerPage,
+	OperatorPage,
 	ProjectPage,
 	ProjectsPage,
 	RegisterPage,
@@ -126,10 +139,20 @@ function generated<T>(value: T | null, what: string): T {
 	return value;
 }
 
+/** Whether the signed-in maker is one of the accounts the configuration names as operators. */
+function isOperator(c: AppContext): boolean {
+	const maker = c.get("maker");
+	return (
+		maker !== null &&
+		c.get("config").OPERATOR_GITHUB_USER_IDS.includes(maker.githubUserId)
+	);
+}
+
 /** Answers with one page, framed for whoever asked: a signed-in maker gets the navigation, and anyone else gets none. */
 function page(c: AppContext, node: Child, status: ContentfulStatusCode = 200) {
+	const frame = { signedIn: c.get("maker") !== null, operator: isOperator(c) };
 	return c.html(
-		html`<!DOCTYPE html>${<FrameContext.Provider value={{ signedIn: c.get("maker") !== null }}>{node}</FrameContext.Provider>}`,
+		html`<!DOCTYPE html>${<FrameContext.Provider value={frame}>{node}</FrameContext.Provider>}`,
 		status,
 	);
 }
@@ -284,6 +307,10 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		const identity = await ports.identify(decision.code, decision.verifier);
 		if (identity === null) {
 			return page(c, <SignInFailedPage reason="unavailable" />, 502);
+		}
+		// A blocked account gets no maker and no session, so a deleted account can't start over while the block lasts.
+		if (await isBlocked(c.env.DB, identity.userId)) {
+			return page(c, <BlockedPage />, 403);
 		}
 		const maker = await signIn(c.env.DB, {
 			id: generated(makerId(ports.generateId()), "maker id"),
@@ -631,6 +658,89 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		await deleteMaker(c.env.DB, signedIn(c).id);
 		forgetCookie(c, cookieNames(c.get("config")).session);
 		return c.redirect("/account-deleted", 303);
+	});
+
+	// The operator's pages don't exist for anyone else: a visitor or a maker gets the ordinary not-found page.
+	for (const path of ["/operator", "/operator/*"]) {
+		app.use(path, async (c, next) => (isOperator(c) ? next() : notFound(c)));
+	}
+
+	app.get("/operator", async (c) =>
+		page(
+			c,
+			<OperatorPage
+				origin={c.get("config").PUBLIC_ORIGIN}
+				stopped={await stoppedProjects(c.env.DB)}
+				blocked={await blockedAccounts(c.env.DB)}
+			/>,
+		),
+	);
+
+	app.get("/operator/makers", async (c) => {
+		const config = c.get("config");
+		const login = githubLogin(c.req.query("login") ?? "");
+		const maker =
+			login === null ? null : await makerForOperator(c.env.DB, loginKey(login));
+		return maker === null
+			? page(c, <OperatorNoMakerPage />, 404)
+			: page(
+					c,
+					<OperatorMakerPage
+						origin={config.PUBLIC_ORIGIN}
+						maker={maker}
+						blockable={
+							!config.OPERATOR_GITHUB_USER_IDS.includes(maker.githubUserId)
+						}
+					/>,
+				);
+	});
+
+	/** Where an operator's decision leads back: the page of the maker the form named, or the operator's first page. */
+	async function afterDecision(c: AppContext): Promise<Response> {
+		const login = githubLogin(field(await c.req.parseBody(), "login"));
+		return c.redirect(
+			login === null ? "/operator" : `/operator/makers?login=${login}`,
+			303,
+		);
+	}
+
+	for (const [action, status] of [
+		["suspend", "suspended"],
+		["restore", "accepting"],
+	] as const) {
+		app.post(`/operator/projects/:id/${action}`, async (c) => {
+			const id = projectId(c.req.param("id") ?? "");
+			const changed =
+				id !== null && (await setProjectStatus(c.env.DB, id, status));
+			return changed ? afterDecision(c) : notFound(c);
+		});
+	}
+
+	/** The account an operator's form names; an operator's own account is no target, so no operator locks the service out. */
+	function accountFromPath(c: AppContext): GithubUserId | null {
+		const raw = c.req.param("id") ?? "";
+		const id = /^[1-9][0-9]*$/u.test(raw) ? githubUserId(Number(raw)) : null;
+		return id !== null && c.get("config").OPERATOR_GITHUB_USER_IDS.includes(id)
+			? null
+			: id;
+	}
+
+	app.post("/operator/accounts/:id/block", async (c) => {
+		const account = accountFromPath(c);
+		if (account === null) {
+			return notFound(c);
+		}
+		await blockAccount(c.env.DB, account, c.get("ports").now());
+		return afterDecision(c);
+	});
+
+	app.post("/operator/accounts/:id/unblock", async (c) => {
+		const account = accountFromPath(c);
+		if (account === null) {
+			return notFound(c);
+		}
+		await unblockAccount(c.env.DB, account);
+		return afterDecision(c);
 	});
 
 	return app;

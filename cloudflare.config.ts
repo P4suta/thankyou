@@ -1,4 +1,5 @@
 import { bindings, defineConfig } from "cf/config";
+import { NAMED_ACCOUNTS, OPERATOR_LOGIN } from "./tools/accounts.ts";
 import { PREVIEW_PORTS, standInOrigin, workerOrigin } from "./tools/ports.ts";
 
 // `cf dev` keys its local D1 database by this id, and `just migrate-local` applies ./migrations to the same id.
@@ -12,6 +13,8 @@ const BURST_PERIOD_S = 60;
 // The public origin and the GitHub client id of the live service; a production build refuses to start while either is empty.
 const LIVE_ORIGIN: string = "";
 const LIVE_GITHUB_CLIENT_ID: string = "";
+// The GitHub account ids of the live service's operators, between commas; nobody operates it while the text is empty.
+const LIVE_OPERATOR_GITHUB_USER_IDS: string = "";
 const LOCAL_ORIGIN = "http://localhost:5173";
 // The stand-in that `tools/stand-in.ts` runs on this machine in place of GitHub, Turnstile, and the screening model.
 // The launcher names the ports: a person's preview takes the defaults, and the browser tests pass ports of their own.
@@ -82,6 +85,14 @@ export default defineConfig(({ mode }) => {
 				SCREENING_MODEL: bindings.text("jev-latest"),
 				// Optional: without it no note is screened.
 				TYPESAFE_API_KEY: bindings.secret(),
+				// Where the stand-in answers for GitHub, its first named account operates the service.
+				OPERATOR_GITHUB_USER_IDS: bindings.text(
+					live
+						? LIVE_OPERATOR_GITHUB_USER_IDS
+						: standIn
+							? String(NAMED_ACCOUNTS[OPERATOR_LOGIN])
+							: "",
+				),
 				// Makers, projects, notes, and sessions.
 				DB: bindings.d1(
 					live

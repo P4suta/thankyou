@@ -20,6 +20,7 @@ import {
 	type GithubLogin,
 	type GithubUserId,
 	githubLogin,
+	githubUserId,
 	type Instant,
 	instant,
 	type LoginKey,
@@ -34,6 +35,7 @@ import {
 
 export type Maker = {
 	readonly id: MakerId;
+	readonly githubUserId: GithubUserId;
 	readonly githubLogin: GithubLogin;
 };
 
@@ -70,12 +72,17 @@ function stored<T>(value: T | null, column: string): T {
 	return value;
 }
 
-const MakerRow = z.object({ id: z.string(), github_login: z.string() });
+const MakerRow = z.object({
+	id: z.string(),
+	github_user_id: z.number(),
+	github_login: z.string(),
+});
 
 function makerFrom(row: unknown): Maker {
-	const { id, github_login } = MakerRow.parse(row);
+	const { id, github_user_id, github_login } = MakerRow.parse(row);
 	return {
 		id: stored(makerId(id), "maker id"),
+		githubUserId: stored(githubUserId(github_user_id), "GitHub user id"),
 		githubLogin: stored(githubLogin(github_login), "GitHub login"),
 	};
 }
@@ -151,7 +158,7 @@ export async function signIn(
 				ON CONFLICT (github_user_id) DO UPDATE SET
 					github_login = excluded.github_login,
 					login_checked_at = excluded.login_checked_at
-				RETURNING id, github_login`,
+				RETURNING id, github_user_id, github_login`,
 			)
 			.bind(input.id, input.githubUserId, input.githubLogin, input.now),
 	]);
@@ -184,7 +191,7 @@ export async function sessionMaker(
 ): Promise<{ readonly maker: Maker; readonly expiresAt: Instant } | null> {
 	const row = await db
 		.prepare(
-			`SELECT m.id, m.github_login, s.expires_at
+			`SELECT m.id, m.github_user_id, m.github_login, s.expires_at
 			FROM sessions s JOIN makers m ON m.id = s.maker_id
 			WHERE s.id_hash = ?1`,
 		)
@@ -271,7 +278,10 @@ export async function projectsOf(
 	}));
 }
 
-/** The project a link names: the maker by login in any spelling, then that maker's slug. */
+/**
+ * The project a link names: the maker by login in any spelling, then that maker's slug.
+ * A project of a blocked account reads as suspended while the block lasts, and its own status stays as it was.
+ */
 export async function projectForSender(
 	db: D1Database,
 	login: LoginKey,
@@ -279,8 +289,11 @@ export async function projectForSender(
 ): Promise<ProjectForSender | null> {
 	const row = await db
 		.prepare(
-			`SELECT p.id, p.slug, p.name, p.status, m.github_login
-			FROM projects p JOIN makers m ON m.id = p.maker_id
+			`SELECT p.id, p.slug, p.name, m.github_login,
+				CASE WHEN b.github_user_id IS NULL THEN p.status ELSE 'suspended' END AS status
+			FROM projects p
+				JOIN makers m ON m.id = p.maker_id
+				LEFT JOIN blocked_accounts b ON b.github_user_id = m.github_user_id
 			WHERE lower(m.github_login) = ?1 AND p.slug = ?2`,
 		)
 		.bind(login, slug)
@@ -329,6 +342,145 @@ export async function deleteMaker(
 	maker: MakerId,
 ): Promise<void> {
 	await db.prepare("DELETE FROM makers WHERE id = ?1").bind(maker).run();
+}
+
+export async function isBlocked(
+	db: D1Database,
+	account: GithubUserId,
+): Promise<boolean> {
+	const row = await db
+		.prepare("SELECT 1 FROM blocked_accounts WHERE github_user_id = ?1")
+		.bind(account)
+		.first();
+	return row !== null;
+}
+
+/** Blocks the account and ends every session it holds, in one transaction; blocking twice changes nothing. */
+export async function blockAccount(
+	db: D1Database,
+	account: GithubUserId,
+	now: Instant,
+): Promise<void> {
+	await db.batch([
+		db
+			.prepare(
+				"INSERT INTO blocked_accounts (github_user_id, created_at) VALUES (?1, ?2) ON CONFLICT (github_user_id) DO NOTHING",
+			)
+			.bind(account, now),
+		db
+			.prepare(
+				"DELETE FROM sessions WHERE maker_id IN (SELECT id FROM makers WHERE github_user_id = ?1)",
+			)
+			.bind(account),
+	]);
+}
+
+export async function unblockAccount(
+	db: D1Database,
+	account: GithubUserId,
+): Promise<void> {
+	await db
+		.prepare("DELETE FROM blocked_accounts WHERE github_user_id = ?1")
+		.bind(account)
+		.run();
+}
+
+/** Sets the operator's stop on a project or lifts it; whether such a project exists. */
+export async function setProjectStatus(
+	db: D1Database,
+	project: ProjectId,
+	status: ProjectStatus,
+): Promise<boolean> {
+	const result = await db
+		.prepare("UPDATE projects SET status = ?1 WHERE id = ?2")
+		.bind(status, project)
+		.run();
+	return result.meta.changes === 1;
+}
+
+/** What the operator reads about a maker: the account, whether it's blocked, and each project with its count of notes, never a note. */
+export type MakerForOperator = Maker & {
+	readonly blocked: boolean;
+	readonly projects: readonly ProjectSummary[];
+};
+
+export async function makerForOperator(
+	db: D1Database,
+	login: LoginKey,
+): Promise<MakerForOperator | null> {
+	const row = await db
+		.prepare(
+			"SELECT id, github_user_id, github_login FROM makers WHERE lower(github_login) = ?1",
+		)
+		.bind(login)
+		.first();
+	if (row === null) {
+		return null;
+	}
+	const maker = makerFrom(row);
+	return {
+		...maker,
+		blocked: await isBlocked(db, maker.githubUserId),
+		projects: await projectsOf(db, maker.id),
+	};
+}
+
+/** A stopped project as the operator's list shows it; the login is absent once GitHub reports it for another account. */
+export type StoppedProject = Project & {
+	readonly makerLogin: GithubLogin | null;
+};
+
+const LoginRow = z.object({ github_login: z.string().nullable() });
+
+function loginFrom(row: unknown): GithubLogin | null {
+	const { github_login } = LoginRow.parse(row);
+	return github_login === null
+		? null
+		: stored(githubLogin(github_login), "GitHub login");
+}
+
+export async function stoppedProjects(
+	db: D1Database,
+): Promise<StoppedProject[]> {
+	const { results } = await db
+		.prepare(
+			`SELECT p.id, p.slug, p.name, p.status, m.github_login
+			FROM projects p JOIN makers m ON m.id = p.maker_id
+			WHERE p.status = 'suspended'
+			ORDER BY p.created_at, p.id`,
+		)
+		.all();
+	return results.map((row) => ({
+		...projectFrom(row),
+		makerLogin: loginFrom(row),
+	}));
+}
+
+/** A blocked account with the login of its maker, when the account still has one. */
+export type BlockedAccount = {
+	readonly githubUserId: GithubUserId;
+	readonly githubLogin: GithubLogin | null;
+};
+
+const BlockedRow = z.object({ github_user_id: z.number() });
+
+export async function blockedAccounts(
+	db: D1Database,
+): Promise<BlockedAccount[]> {
+	const { results } = await db
+		.prepare(
+			`SELECT b.github_user_id, m.github_login
+			FROM blocked_accounts b LEFT JOIN makers m ON m.github_user_id = b.github_user_id
+			ORDER BY b.created_at, b.github_user_id`,
+		)
+		.all();
+	return results.map((row) => ({
+		githubUserId: stored(
+			githubUserId(BlockedRow.parse(row).github_user_id),
+			"GitHub user id",
+		),
+		githubLogin: loginFrom(row),
+	}));
 }
 
 /**

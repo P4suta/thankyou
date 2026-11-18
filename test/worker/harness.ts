@@ -80,7 +80,9 @@ export type Reply = {
 /** One Worker with fake ports and the test's own variables; each request finishes its background work before the test reads the result. */
 export function harness(
 	variables: Readonly<
-		Partial<Record<keyof typeof LOCAL_VARIABLES, string>>
+		Partial<
+			Record<keyof typeof LOCAL_VARIABLES | "OPERATOR_GITHUB_USER_IDS", string>
+		>
 	> = {},
 ) {
 	const ports = new FakePorts();

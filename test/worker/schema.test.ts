@@ -278,6 +278,39 @@ describe("deleting a maker", () => {
 	});
 });
 
+describe("blocked accounts", () => {
+	useEmptyStorage();
+
+	function block(githubUserId: number): Promise<D1Result> {
+		return env.DB.prepare(
+			"INSERT INTO blocked_accounts (github_user_id, created_at) VALUES (?, ?)",
+		)
+			.bind(githubUserId, AT)
+			.run();
+	}
+
+	it("holds a block for an account that has no maker", async () => {
+		await block(7);
+
+		expect(await count("blocked_accounts")).toBe(1);
+	});
+
+	it("refuses a second block for one account", async () => {
+		await block(7);
+
+		await expect(block(7)).rejects.toThrow(/UNIQUE/u);
+	});
+
+	it("keeps the block when the account's maker goes", async () => {
+		await insertMaker("maker-a", 7);
+		await block(7);
+
+		await env.DB.prepare("DELETE FROM makers").run();
+
+		expect(await count("blocked_accounts")).toBe(1);
+	});
+});
+
 describe("deleting a project", () => {
 	useEmptyStorage();
 

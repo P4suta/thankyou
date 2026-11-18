@@ -25,7 +25,7 @@ The project list has two states: no project yet, and one or more projects.
 The registration page has two states: the form and a registration error.
 A project's page has three states: no note yet, notes, and a project the operator stopped.
 A project takes notes until its maker deletes it, and no maker action pauses one.
-Sign-in has three results: signed in, refused by the maker at GitHub, and no answer from GitHub.
+Sign-in has four results: signed in, refused by the maker at GitHub, no answer from GitHub, and an account the operator blocked.
 Each state keeps the facts for its decision on the page.
 The send form names the project and the GitHub login that receives the note before the first field.
 The introduction says that sign-in reads only the public GitHub profile and that notes appear only to their maker.
@@ -47,6 +47,9 @@ Each page has one `h1` that names the task or the content without repeating the 
 ## Navigation
 
 A signed-in maker gets one navigation with two links: one to the project list and one to the account.
+An operator gets a third link, after the two, to the operator pages.
+Those pages show a lookup by login, the stopped projects, the blocked accounts, and one maker with each project's name, link, and count of notes.
+No operator page shows a note, and anyone who isn't an operator gets the not-found page for each of them.
 The two links keep one order on every page, as [success criterion 3.2.3](https://www.w3.org/TR/WCAG22/#consistent-navigation) requires.
 A visitor without a session gets no navigation.
 The navigation sits in a `nav` element inside the `header`, and the content sits in `main`.

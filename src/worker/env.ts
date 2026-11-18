@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { type GithubUserId, githubUserId } from "../core/types.ts";
 
 /** Hosts that leave the machine for nobody, so a local stand-in may answer in place of another service. */
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
@@ -7,6 +8,14 @@ const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
 function isPublicAndEncrypted(url: string): boolean {
 	const { hostname, protocol } = new URL(url);
 	return protocol === "https:" && !LOOPBACK_HOSTS.has(hostname);
+}
+
+const ACCOUNT_ID_SHAPE = /^[1-9][0-9]*$/u;
+
+/** One account id as the configuration writes it: decimal digits, with spaces around them allowed. */
+function accountId(raw: string): GithubUserId | null {
+	const digits = raw.trim();
+	return ACCOUNT_ID_SHAPE.test(digits) ? githubUserId(Number(digits)) : null;
 }
 
 const Origin = z.url().refine((url) => new URL(url).origin === url, {
@@ -41,6 +50,21 @@ const ConfigSchema = z
 		SCREENING_MODEL: z.string().min(1),
 		/** Without the key no note is screened, and every note reads as an ordinary one. */
 		TYPESAFE_API_KEY: z.string().min(1).optional(),
+		/** The GitHub accounts that operate the service, as numeric ids between commas; nobody when absent or empty. */
+		OPERATOR_GITHUB_USER_IDS: z
+			.string()
+			.default("")
+			.transform((raw, context): readonly GithubUserId[] => {
+				const ids = raw.trim() === "" ? [] : raw.split(",").map(accountId);
+				if (ids.includes(null)) {
+					context.addIssue({
+						code: "custom",
+						message: "an operator is a GitHub account id, a positive integer",
+					});
+					return z.NEVER;
+				}
+				return ids.filter((id) => id !== null);
+			}),
 	})
 	.superRefine((config, context) => {
 		if (!config.LIVE) {

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { type Browser, expect, type Page } from "@playwright/test";
 import { COPY } from "../src/worker/copy.ts";
+import { signInLink } from "../tools/accounts.ts";
 import { NEW_ACCOUNT_LINK } from "../tools/stand-in.ts";
 
 const SLUG_RANDOM_BYTES = 6;
@@ -37,6 +38,15 @@ export async function signIn(page: Page): Promise<string> {
 	await page.getByRole("link", { name: COPY.nav.projects }).click();
 	await expect(page).toHaveURL(/\/projects$/u);
 	return login;
+}
+
+/** Signs in through the stand-in for GitHub as an account it already knows: a named one, or one that signed in before. */
+export async function signInAs(page: Page, login: string): Promise<void> {
+	await page.goto("/");
+	await page.getByRole("link", { name: COPY.intro.signIn }).click();
+	await page
+		.getByRole("link", { name: signInLink(login), exact: true })
+		.click();
 }
 
 /** Registers a project from the list's own link, and ends on the new project's page. */

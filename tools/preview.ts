@@ -73,6 +73,7 @@ console.info(
 		"",
 		`Preview: ${ORIGIN}`,
 		"Sign-in goes to a stand-in for GitHub on this machine, where you pick maker-one or maker-two.",
+		"maker-one also operates the service and gets the operator pages.",
 		"Open a project's link in a private window to write a note as a sender.",
 		"",
 	].join("\n"),
