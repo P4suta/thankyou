@@ -48,7 +48,12 @@ const DAY_MS = 86_400_000;
 const NEWEST_AGE_MS = 2 * HOUR_MS;
 /** Every project predates every note; the projects of one account lie an hour apart, so their list keeps one order. */
 const PROJECT_AGE_MS = (SAMPLE_DAYS + 10) * DAY_MS;
+/** The hex digits of an id's last group: eight from one hash of the row's identity, and four from another. */
 const ID_WIDTH = 12;
+const HEAD_WIDTH = 8;
+const TAIL_MASK = 0xffff;
+const FNV_BASIS = 0x811c_9dc5;
+const FNV_PRIME = 0x0100_0193;
 const SUBMISSION_PREFIX = "5eed";
 const SUBMISSION_WIDTH = 64;
 const HEX_RADIX = 16;
@@ -384,9 +389,46 @@ function pick<T>(items: readonly T[], random: () => number): T {
 	return item;
 }
 
-function sampleId(kind: number, n: number): string {
-	return `5eed000${kind}-0000-4000-8000-${String(n).padStart(ID_WIDTH, "0")}`;
+/** FNV-1a over a text's UTF-16 units: a small stable hash that needs no runtime module. */
+function fnv(text: string, basis: number): number {
+	let hash = basis;
+	for (let index = 0; index < text.length; index += 1) {
+		hash ^= text.charCodeAt(index);
+		hash = Math.imul(hash, FNV_PRIME);
+	}
+	return hash >>> 0;
 }
+
+/** Twelve hex digits that depend on the text alone. */
+function digits(text: string): string {
+	const head = fnv(text, FNV_BASIS)
+		.toString(HEX_RADIX)
+		.padStart(HEAD_WIDTH, "0");
+	const tail = (fnv(text, SEED) & TAIL_MASK)
+		.toString(HEX_RADIX)
+		.padStart(ID_WIDTH - HEAD_WIDTH, "0");
+	return head + tail;
+}
+
+/**
+ * An id made of a row's identity and never of its place in the sample.
+ * A later sample therefore keeps the id of every row it keeps, and its rows land beside an earlier sample's without taking another row's id.
+ */
+function sampleId(kind: number, identity: string): string {
+	return `5eed000${kind}-0000-4000-8000-${digits(identity)}`;
+}
+
+export const sampleMakerId = (login: string): string => sampleId(1, login);
+
+export const sampleProjectId = (login: string, slug: string): string =>
+	sampleId(2, `${login}/${slug}`);
+
+/** `place` counts a project's notes from zero in the order the sample makes them. */
+export const sampleNoteId = (
+	login: string,
+	slug: string,
+	place: number,
+): string => sampleId(3, `${login}/${slug}#${place}`);
 
 /** The link ending a maker would choose for a name: its letters and digits in lowercase, joined by hyphens. */
 function slugOf(name: string): string {
@@ -444,6 +486,7 @@ function noteWords(
 		return { text: pick(FLAGGED_NOTES, random), screening: "flagged" };
 	}
 	const template =
+		// A project with many notes holds the long one at regular places; `index` counts its notes from zero.
 		index % LONG_NOTE_EVERY === LONG_NOTE_EVERY - 1
 			? LONG_NOTE
 			: kindNote(random);
@@ -454,25 +497,25 @@ function noteWords(
 }
 
 export function sampleData(now: number): SampleData {
-	const random = generator(SEED);
 	const makers = Object.entries(NAMED_ACCOUNTS).map(
-		([githubLogin, githubUserId], index) => ({
-			id: sampleId(1, index + 1),
+		([githubLogin, githubUserId]) => ({
+			id: sampleMakerId(githubLogin),
 			githubUserId,
 			githubLogin,
 		}),
 	);
 	const projects: SampleProject[] = [];
 	const notes: SampleNote[] = [];
-	for (const [index, spec] of projectSpecs(random).entries()) {
+	for (const [index, spec] of projectSpecs(generator(SEED)).entries()) {
 		const maker = makers.find(
 			(candidate) => candidate.githubLogin === spec.maker,
 		);
 		if (maker === undefined) {
 			throw new Error(`the project ${spec.slug} names no sample maker`);
 		}
+		const identity = `${spec.maker}/${spec.slug}`;
 		const project: SampleProject = {
-			id: sampleId(2, index + 1),
+			id: sampleProjectId(spec.maker, spec.slug),
 			makerId: maker.id,
 			slug: spec.slug,
 			name: spec.name,
@@ -480,21 +523,20 @@ export function sampleData(now: number): SampleData {
 			createdAt: now - PROJECT_AGE_MS + index * HOUR_MS,
 		};
 		projects.push(project);
-		for (let n = 0; n < spec.notes; n += 1) {
-			const serial = notes.length + 1;
+		// Each project draws from a run of its own, so its notes stay the same whatever other projects the sample holds.
+		const random = generator(fnv(identity, SEED));
+		for (let place = 0; place < spec.notes; place += 1) {
 			const age =
 				NEWEST_AGE_MS +
 				Math.floor(
 					random() ** RECENCY_POWER * (SAMPLE_DAYS * DAY_MS - NEWEST_AGE_MS),
 				);
 			notes.push({
-				id: sampleId(3, serial),
+				id: sampleNoteId(spec.maker, spec.slug, place),
 				projectId: project.id,
-				...noteWords(spec.name, serial, random),
+				...noteWords(spec.name, place, random),
 				senderName: random() < NAMED_SHARE ? pick(SENDER_NAMES, random) : null,
-				submission: `${SUBMISSION_PREFIX}${serial
-					.toString(HEX_RADIX)
-					.padStart(SUBMISSION_WIDTH - SUBMISSION_PREFIX.length, "0")}`,
+				submission: `${SUBMISSION_PREFIX}${digits(`${identity}#${place}`).padStart(SUBMISSION_WIDTH - SUBMISSION_PREFIX.length, "0")}`,
 				createdAt: now - age,
 			});
 		}

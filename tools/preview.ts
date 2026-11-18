@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { parseArgs } from "node:util";
 import { PREVIEW_PORTS, workerOrigin } from "./ports.ts";
-import { prepareState, sampleFingerprint } from "./preview-state.ts";
+import { prepareState } from "./preview-state.ts";
 import { seedPreview } from "./seed.ts";
 import { STAND_IN_SECRETS, startStandIn } from "./stand-in.ts";
 
@@ -53,20 +53,16 @@ function run(args: readonly string[]): Promise<void> {
 const preparation = await prepareState({
 	state: values.state,
 	migrations: MIGRATIONS,
-	sample: values.seed ? sampleFingerprint() : null,
 	fresh: values.fresh,
 });
-const STARTED_OVER = {
-	"emptied-for-schema":
-		"The schema changed since this preview's data was made, so the preview starts with an empty database.",
-	"emptied-for-sample":
-		"The sample data changed since this preview's data was made, so the preview starts with an empty database.",
-} as const;
-if (
-	preparation === "emptied-for-schema" ||
-	preparation === "emptied-for-sample"
-) {
-	console.info(["", STARTED_OVER[preparation], ""].join("\n"));
+if (preparation === "emptied-for-schema") {
+	console.info(
+		[
+			"",
+			"The schema changed since this preview's data was made, so the preview starts with an empty database.",
+			"",
+		].join("\n"),
+	);
 }
 const standIn = await startStandIn(Number(values["stand-in-port"]));
 await run([

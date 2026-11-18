@@ -3,11 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NAMED_ACCOUNTS, OPERATOR_LOGIN } from "../../tools/accounts.ts";
-import {
-	prepareState,
-	sampleFingerprint,
-	schemaFingerprint,
-} from "../../tools/preview-state.ts";
+import { prepareState, schemaFingerprint } from "../../tools/preview-state.ts";
 import { sampleData } from "../../tools/sample-data.ts";
 
 let root = "";
@@ -62,118 +58,55 @@ describe("schemaFingerprint", () => {
 	});
 });
 
-describe("sampleFingerprint", () => {
-	it("stays the same for the same sample data, whatever the moment", () => {
-		expect(sampleFingerprint()).toMatch(/^[0-9a-f]{64}$/u);
-		expect(sampleFingerprint()).toBe(sampleFingerprint());
-	});
-});
-
 describe("prepareState", () => {
 	it("starts a state that doesn't exist yet", async () => {
-		expect(
-			await prepareState({ state, migrations, sample: "one", fresh: false }),
-		).toBe("started");
+		expect(await prepareState({ state, migrations, fresh: false })).toBe(
+			"started",
+		);
 		expect(await readdir(state)).not.toContain("database.sqlite");
 	});
 
 	it("keeps the data while the migrations stay as they were", async () => {
-		await prepareState({ state, migrations, sample: "one", fresh: false });
+		await prepareState({ state, migrations, fresh: false });
 		await leaveData();
 
-		expect(
-			await prepareState({ state, migrations, sample: "one", fresh: false }),
-		).toBe("kept");
+		expect(await prepareState({ state, migrations, fresh: false })).toBe(
+			"kept",
+		);
 		expect(await hasData()).toBe(true);
 	});
 
 	it("empties the state when a migration changed since the data was made", async () => {
-		await prepareState({ state, migrations, sample: "one", fresh: false });
+		await prepareState({ state, migrations, fresh: false });
 		await leaveData();
 		await writeFile(join(migrations, "0001_first.sql"), "CREATE TABLE a (y);");
 
-		expect(
-			await prepareState({ state, migrations, sample: "one", fresh: false }),
-		).toBe("emptied-for-schema");
+		expect(await prepareState({ state, migrations, fresh: false })).toBe(
+			"emptied-for-schema",
+		);
 		expect(await hasData()).toBe(false);
-		expect(
-			await prepareState({ state, migrations, sample: "one", fresh: false }),
-		).toBe("kept");
+		expect(await prepareState({ state, migrations, fresh: false })).toBe(
+			"kept",
+		);
 	});
 
 	it("empties a state that records no schema, as one made before the record existed", async () => {
 		await mkdir(state);
 		await leaveData();
 
-		expect(
-			await prepareState({ state, migrations, sample: "one", fresh: false }),
-		).toBe("emptied-for-schema");
-		expect(await hasData()).toBe(false);
-	});
-
-	it("empties the state when the sample data changed since the data was made", async () => {
-		await prepareState({ state, migrations, sample: "one", fresh: false });
-		await leaveData();
-
-		expect(
-			await prepareState({ state, migrations, sample: "two", fresh: false }),
-		).toBe("emptied-for-sample");
-		expect(await hasData()).toBe(false);
-		expect(
-			await prepareState({ state, migrations, sample: "two", fresh: false }),
-		).toBe("kept");
-	});
-
-	it("empties a state that records its schema and no sample, as one seeded before the record existed", async () => {
-		await mkdir(state);
-		await writeFile(
-			join(state, "schema-fingerprint"),
-			await schemaFingerprint(migrations),
+		expect(await prepareState({ state, migrations, fresh: false })).toBe(
+			"emptied-for-schema",
 		);
-		await leaveData();
-
-		expect(
-			await prepareState({ state, migrations, sample: "one", fresh: false }),
-		).toBe("emptied-for-sample");
 		expect(await hasData()).toBe(false);
-	});
-
-	it("keeps the data through a run without sample data, and through the seeded run after it", async () => {
-		await prepareState({ state, migrations, sample: "one", fresh: false });
-		await leaveData();
-
-		expect(
-			await prepareState({ state, migrations, sample: null, fresh: false }),
-		).toBe("kept");
-		expect(
-			await prepareState({ state, migrations, sample: "one", fresh: false }),
-		).toBe("kept");
-		expect(await hasData()).toBe(true);
-	});
-
-	it("lets the first sample data into a state that never held any, and starts over when a later sample differs", async () => {
-		await prepareState({ state, migrations, sample: null, fresh: false });
-		await leaveData();
-
-		expect(
-			await prepareState({ state, migrations, sample: "one", fresh: false }),
-		).toBe("kept");
-		expect(await hasData()).toBe(true);
-		expect(
-			await prepareState({ state, migrations, sample: null, fresh: false }),
-		).toBe("kept");
-		expect(
-			await prepareState({ state, migrations, sample: "two", fresh: false }),
-		).toBe("emptied-for-sample");
 	});
 
 	it("empties the state when asked for a fresh one", async () => {
-		await prepareState({ state, migrations, sample: "one", fresh: false });
+		await prepareState({ state, migrations, fresh: false });
 		await leaveData();
 
-		expect(
-			await prepareState({ state, migrations, sample: "one", fresh: true }),
-		).toBe("started");
+		expect(await prepareState({ state, migrations, fresh: true })).toBe(
+			"started",
+		);
 		expect(await hasData()).toBe(false);
 	});
 });

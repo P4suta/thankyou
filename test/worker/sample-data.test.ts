@@ -23,6 +23,7 @@ import {
 	notesOf,
 	projectForSender,
 	projectsOf,
+	registerProject,
 	signIn,
 	storeNote,
 } from "../../src/worker/repository.ts";
@@ -30,6 +31,9 @@ import { NAMED_ACCOUNTS, OPERATOR_LOGIN } from "../../tools/accounts.ts";
 import {
 	SAMPLE_DAYS,
 	sampleData,
+	sampleMakerId,
+	sampleNoteId,
+	sampleProjectId,
 	sampleStatements,
 } from "../../tools/sample-data.ts";
 import { useEmptyStorage } from "./d1.ts";
@@ -38,7 +42,9 @@ import {
 	aLogin,
 	aLoginKey,
 	aMakerId,
+	aName,
 	aNoteId,
+	aProjectId,
 	aSender,
 	aSlug,
 	aSubmission,
@@ -126,6 +132,33 @@ describe("sampleData", () => {
 		expect(unique(data.notes.map((note) => note.id))).toBe(data.notes.length);
 		expect(unique(data.notes.map((note) => note.submission))).toBe(
 			data.notes.length,
+		);
+	});
+
+	it("takes each id from the row's own identity, so a later sample keeps the ids of the rows it keeps", () => {
+		for (const [index, maker] of data.makers.entries()) {
+			expect(maker.id).toBe(sampleMakerId(maker.githubLogin));
+			expect(maker.id).not.toMatch(new RegExp(`0{11}${index + 1}$`, "u"));
+		}
+		for (const project of data.projects) {
+			const maker = data.makers.find(
+				(candidate) => candidate.id === project.makerId,
+			);
+			const login = maker?.githubLogin ?? "";
+			expect(project.id).toBe(sampleProjectId(login, project.slug));
+			const received = data.notes.filter(
+				(note) => note.projectId === project.id,
+			);
+			for (const [place, note] of received.entries()) {
+				expect(note.id).toBe(sampleNoteId(login, project.slug, place));
+			}
+		}
+		// The same slug under two makers gives two ids, and one project gives one id however often it's asked.
+		expect(sampleProjectId("maker-one", "lantern")).not.toBe(
+			sampleProjectId("maker-two", "lantern"),
+		);
+		expect(sampleProjectId("maker-one", "lantern")).toBe(
+			sampleProjectId("maker-one", "lantern"),
 		);
 	});
 
@@ -307,6 +340,29 @@ describe("sampleStatements", () => {
 
 		expect(maker.id).not.toBe(data.makers[0]?.id);
 		expect((await projectsOf(env.DB, maker.id)).length).toBeGreaterThan(0);
+	});
+
+	it("attaches every sample note to a project, even where a maker already registered a sample's slug", async () => {
+		const maker = await signInAsSampleMaker(0);
+		const own = await registerProject(env.DB, {
+			id: aProjectId(1),
+			makerId: maker.id,
+			slug: aSlug("pocket-planner"),
+			name: aName("My own planner"),
+			now: START,
+		});
+		expect(own).toBe("registered");
+
+		await seed();
+
+		const stored = await env.DB.prepare(
+			"SELECT COUNT(*) AS n FROM notes",
+		).first<{ n: number }>();
+		expect(stored?.n).toBe(data.notes.length);
+		const projects = await projectsOf(env.DB, maker.id);
+		expect(
+			projects.find((project) => project.slug === "pocket-planner"),
+		).toMatchObject({ id: aProjectId(1), name: "My own planner" });
 	});
 
 	it("leaves every accepting project open to a new note", async () => {
