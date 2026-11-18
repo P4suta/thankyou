@@ -72,6 +72,7 @@ import {
 } from "./repository.ts";
 import {
 	copyLinkSource,
+	forgetPostSource,
 	moreNotesSource,
 	showCurrentSource,
 } from "./scripts.ts";
@@ -122,6 +123,8 @@ type AppEnv = {
 		scriptSources: readonly string[];
 		/** Whether the response is a page framed for a signed-in maker, which carries the script every such page shares. */
 		makerPage: boolean;
+		/** Whether the response is a page that answers a post, which carries the script that gives it an ordinary page's place in the history. */
+		answeredPage: boolean;
 	};
 };
 
@@ -186,9 +189,12 @@ function page(c: AppContext, node: Child, status: ContentfulStatusCode = 200) {
 		nonce: c.get("widgetNonce"),
 		// A page that answers a post must never load again by itself, so the script that does that goes to requested pages alone.
 		current: c.get("maker") !== null && c.req.method === "GET",
+		// A browser goes back to the answer of a post by sending the form again, so such a page takes an ordinary page's place in the history.
+		answered: c.req.method === "POST",
 	};
 	// A signed-in maker's page carries the script that loads it again from the browser's memory, so the policy has to admit that script.
 	c.set("makerPage", frame.current);
+	c.set("answeredPage", frame.answered);
 	return c.html(
 		html`<!DOCTYPE html>${<FrameContext.Provider value={frame}>{node}</FrameContext.Provider>}`,
 		status,
@@ -287,6 +293,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		c.set("widgetNonce", null);
 		c.set("scriptSources", []);
 		c.set("makerPage", false);
+		c.set("answeredPage", false);
 		await next();
 
 		c.header(
@@ -295,6 +302,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 				widgetNonce: c.get("widgetNonce"),
 				sources: [
 					...(c.get("makerPage") ? [await showCurrentSource()] : []),
+					...(c.get("answeredPage") ? [await forgetPostSource()] : []),
 					...c.get("scriptSources"),
 				],
 			}),

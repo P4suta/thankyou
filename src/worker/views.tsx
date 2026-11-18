@@ -20,7 +20,13 @@ import type {
 	ProjectSummary,
 	StoppedProject,
 } from "./repository.ts";
-import { COPY_LINK, MORE_NOTES, SENT_RETURN, SHOW_CURRENT } from "./scripts.ts";
+import {
+	COPY_LINK,
+	FORGET_POST,
+	MORE_NOTES,
+	SENT_RETURN,
+	SHOW_CURRENT,
+} from "./scripts.ts";
 import { SHEET } from "./sheet.ts";
 
 /** What every page shows around its content, whichever page it is. */
@@ -34,6 +40,8 @@ export type Frame = {
 	readonly nonce: string | null;
 	/** Whether the page carries the script that loads it again when the browser brings back the copy it kept: a page a signed-in maker asked for, and never one that answers a post. */
 	readonly current: boolean;
+	/** Whether the page answers a post, which a browser can't go back to without sending the form again. */
+	readonly answered: boolean;
 };
 
 /** The route sets the frame once for the page it answers with, so no page passes it along. */
@@ -43,6 +51,7 @@ export const FrameContext = createContext<Frame>({
 	contact: null,
 	nonce: null,
 	current: false,
+	answered: false,
 });
 
 /** The path of a project's link: the maker's login as GitHub spells it, then the slug the maker chose. */
@@ -146,7 +155,7 @@ type PageProps = {
  * The page carries its styles inside itself, so it shows after one request.
  */
 const Page = ({ title, heading, description, head, children }: PageProps) => {
-	const { signedIn, operator, contact, nonce, current } =
+	const { signedIn, operator, contact, nonce, current, answered } =
 		useContext(FrameContext);
 	return (
 		<html lang="en">
@@ -162,6 +171,10 @@ const Page = ({ title, heading, description, head, children }: PageProps) => {
 				{/* A maker's page shows what the maker did since: a copy the browser kept loads again. */}
 				{current ? (
 					<script nonce={nonce ?? undefined}>{raw(SHOW_CURRENT)}</script>
+				) : null}
+				{/* The answer to a post stands in the history as an ordinary page, so the way back never asks to send the form again. */}
+				{answered ? (
+					<script nonce={nonce ?? undefined}>{raw(FORGET_POST)}</script>
 				) : null}
 				{head}
 			</head>

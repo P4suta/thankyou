@@ -140,9 +140,11 @@ describe("every response", () => {
 		);
 
 		for (const { text, response } of [page, refused]) {
-			const [own, ...others] = inlineScripts(text);
+			// A form that came back refused answers a post, so one more script stands before the form's own.
+			const scripts = inlineScripts(text);
+			const own = scripts.at(-1);
 			const nonce = /nonce="([0-9a-f]{64})"/u.exec(own?.attributes ?? "")?.[1];
-			expect(others).toEqual([]);
+			expect(scripts).toHaveLength(text === refused.text ? 2 : 1);
 			expect(nonce).toBeDefined();
 			expect(response.headers.get("content-security-policy")).toContain(
 				`script-src 'nonce-${nonce}' 'strict-dynamic';`,
@@ -220,13 +222,58 @@ describe("every response", () => {
 			{ cookies },
 		);
 		expect(refused.status).toBe(422);
-		expect(inlineScripts(refused.text)).toEqual([]);
-		expect(
-			refused.response.headers.get("content-security-policy"),
-		).not.toContain("script-src");
+		expect(refused.text).not.toContain("location.reload");
 		expect(
 			visitor.response.headers.get("content-security-policy"),
 		).not.toContain("script-src");
+	});
+
+	it("gives a page that answers a post an ordinary page's place in the history, so the way back asks for it anew", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies);
+
+		// A browser goes back to the answer of a post by sending the form again, and shows an error of its own in its place.
+		const registration = await app.post(
+			"/register-project",
+			{ name: "", slug: "No" },
+			{ cookies },
+		);
+		const note = await app.post(
+			"/to/maker-1/yomydev",
+			noteFields({ text: "" }),
+		);
+		const own = await app.post("/to/maker-1/yomydev", noteFields({}), {
+			cookies,
+		});
+
+		expect([registration.status, note.status, own.status]).toEqual([
+			422, 422, 403,
+		]);
+		for (const { text, response, styles } of [registration, own]) {
+			const [forget, ...others] = inlineScripts(text);
+			expect(others).toEqual([]);
+			expect(forget?.attributes).toBe("");
+			expect(forget?.code).toBe(
+				'{\nhistory.replaceState(history.state, "", location.href);\n}',
+			);
+			expect(response.headers.get("content-security-policy")).toBe(
+				`default-src 'none'; style-src '${await styleHash(styles)}'; img-src 'self'; script-src '${await styleHash(forget?.code ?? "")}'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+			);
+		}
+		// Beside the widget, the response's nonce admits the script as it admits the form's own.
+		const [first, second, ...rest] = inlineScripts(note.text);
+		expect(rest).toEqual([]);
+		expect(first?.code).toContain("history.replaceState");
+		expect(first?.attributes).toBe(second?.attributes);
+		expect(first?.attributes).toMatch(/nonce="[0-9a-f]{64}"/u);
+		// A page that a reader asked for carries no such script.
+		for (const asked of [
+			await app.get("/register-project", cookies),
+			await app.get("/to/maker-1/yomydev"),
+		]) {
+			expect(asked.text).not.toContain("history.replaceState");
+		}
 	});
 
 	it("carries its styles inside every page, compact, so a page needs no second request before it shows", async () => {

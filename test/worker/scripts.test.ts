@@ -3,6 +3,7 @@ import {
 	COPY_LINK,
 	compactScript,
 	copyLinkSource,
+	FORGET_POST,
 	MORE_NOTES,
 	SENT_RETURN,
 	SHOW_CURRENT,
@@ -37,10 +38,11 @@ describe("the scripts a page carries", () => {
 		["the one beside the send form", SENT_RETURN],
 		["the one on a maker's pages", SHOW_CURRENT],
 		["the one that brings older notes", MORE_NOTES],
+		["the one on a page that answers a post", FORGET_POST],
 	])(
 		"hold nothing that ends a script element early or reaches another origin: %s",
 		(_, script) => {
-			expect(script.length).toBeGreaterThan(80);
+			expect(script.length).toBeGreaterThan(40);
 			expect(script).not.toMatch(/<\/script|<!--|\/\*|^\s*\/\//mu);
 			expect(script).not.toMatch(
 				/https?:|XMLHttpRequest|document\.cookie|eval\(/u,
