@@ -32,6 +32,7 @@ Each state keeps the facts for its decision on the page.
 The send form names the project and the GitHub login that receives the note before the first field.
 The introduction tells a visitor that sign-in reads only the public GitHub profile and that notes appear only to their maker.
 A signed-in maker's start is the project list, so the introduction never shows to one.
+The list opens with the one line of the introduction that a maker who signed in still wants to hear.
 An empty state names the next action and shows no sample data.
 The project list shows one link to the registration page, and the link stands out only while the list is empty.
 The account page holds the one way to sign out.
@@ -46,9 +47,9 @@ The account page sets its deletion apart from signing out in the same kind of se
 ## Projects as tiles and notes as envelopes
 
 The project list shows each project as a tile.
-A tile carries the state of the project's mail as its mark, the name, and the count of its notes.
-The mark is a sealed envelope while a note waits, an open one once every note is read, and an empty tray before the first.
-A letter of the name or one icon for every project would tell a maker nothing, so the mark shows what the maker came to see.
+A tile carries a mailbox as its mark, the name, and the count of its notes.
+The mailbox's flag stands up in the heart's color while a note waits.
+A note is an envelope, so a project's mark is the box that envelopes arrive in, and nobody takes one for the other.
 The tiles run in the order of their names, whatever their case.
 A tile of a project with notes nobody opened also says how many are new.
 A project's page shows each note as an envelope with its signature and its day, and with none of its words.
@@ -111,17 +112,20 @@ Each page has one `h1` that names the task or the content without repeating the 
 
 ## Navigation
 
-A signed-in maker gets one navigation with two links: one to the project list and one to the account.
-An operator gets a third link, after the two, to the operator pages.
+For a signed-in maker the service's name leads to the project list, and one navigation holds the link to the account.
+An operator gets a second link there, to the operator pages.
 Those pages show a lookup by login, the stopped projects, the blocked accounts, and one maker with each project's name, link, and count of notes.
 No operator page shows a note, and anyone who isn't an operator gets the not-found page for each of them.
-The two links keep one order on every page, as [success criterion 3.2.3](https://www.w3.org/TR/WCAG22/#consistent-navigation) requires.
+The links keep one order on every page, as [success criterion 3.2.3](https://www.w3.org/TR/WCAG22/#consistent-navigation) requires.
 A visitor without a session gets no navigation.
 The navigation sits in a `nav` element inside the `header`, and the content sits in `main`.
 Every page ends with a `footer` that links to the terms, the privacy notice, and the operator's contact, in that order.
 The three links are small and flat, so they end a page without weighing on it, and each keeps its icon and its size as a target.
 The contact keeps one place on every page, as [success criterion 3.2.6](https://www.w3.org/TR/WCAG22/#consistent-help) requires of a contact that repeats.
-The terms and the privacy notice state what the code does under plain headings, and each names the outside parties that process data.
+The terms and the privacy notice state what the code does in a few short lines under plain headings.
+The privacy notice opens with whether the service tracks a sender, answers with one word, and then names the one count that uses a network for a minute.
+It names every outside party that processes data.
+A short line still has to be true, so a route test pins the lines about the network address, the tab's mark, and the screening.
 A fault answers with a page that says the service failed and shows nothing of the fault.
 Search engines may index the introduction, the terms, and the privacy notice.
 Those three pages and the send form each carry a `meta` description, which a search result or a link preview shows.
@@ -163,6 +167,7 @@ Sign-in is one control named `Sign in with GitHub`, and no page of the service a
 [Success criterion 3.3.8](https://www.w3.org/TR/WCAG22/#accessible-authentication-minimum) accepts that delegation.
 A `noscript` element says that a note needs JavaScript.
 The bot check's widget carries `data-appearance="interaction-only"`, so it stays out of view until it needs the sender.
+It also carries `data-theme="auto"`, so it follows the system's light or dark as the page does.
 [Cloudflare's widget configuration](https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/) documents that mode.
 The widget keeps its automatic refresh, because its token expires after 300 seconds.
 A post with an expired or missing token returns the form with the typed values.
@@ -183,12 +188,13 @@ Project policy sets 48 by 48 CSS pixels for every link, button, and field outsid
 Each page is one column no wider than 65 characters, near the 75 that the [British government layout guidance](https://design-system.service.gov.uk/styles/layout/) names as usual.
 Body text and action labels use 18 CSS pixels through a relative unit, with a line height of 1.75, which is project policy.
 Every page sits on one faintly tinted base with near-black text, and depth is the whole look.
+A system that prefers dark gets a dark base with light text and the same depth, through the `prefers-color-scheme` media feature.
 A card, a button, a link, and a fold's line stand out from the base, with a light edge to the upper left and a shadow to the lower right.
 A text field, the link a maker copies, and the place of a deletion sink into the base.
 A pressed control and an open fold sink too.
 Nothing has a drawn border except the bar beside a refusal or a notice.
 A small heart is the one ornament and the one strong color.
-It stands beside the service's name, on the button that sends a note, on the page that confirms one, and as the seal of an unopened envelope.
+It stands beside the service's name, on the button that sends a note, on the page that confirms one, as the seal of an unopened envelope, and as the raised flag of a mailbox.
 Text uses the reader's system typeface, and the page loads no font.
 Each page carries its styles inside itself and loads no style sheet, so it shows after one request.
 Nothing lies behind the page, and nothing follows the pointer.
@@ -196,7 +202,8 @@ Text keeps a contrast of at least 4.5 to 1 on the base for [success criterion 1.
 [Success criterion 1.4.11](https://www.w3.org/TR/WCAG22/#non-text-contrast) asks 3 to 1 of what a reader needs to identify a control.
 A raised button or link has no edge of that contrast, and its label and icon identify it.
 The [Understanding document](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) says a control with visible content needs no boundary around its hit area.
-An empty text field has no such content, so the hard dark lip along its upper and left sides keeps 3 to 1 against the base.
+An empty text field has no such content, so a hard lip along two of its sides keeps 3 to 1 with the base.
+The lip is dark along the upper and left sides on the light base, and light along the lower and right sides on the dark one, where no darker line would show.
 The focus outline and the ring of a refused field keep 3 to 1 as well.
 Motion answers an act or marks a change of state, and no page moves merely because it loads.
 A control lifts under a pointer that hovers and sinks under a press.
@@ -224,7 +231,7 @@ Projects and notes are items of one list each, and the notes run from the most r
 Every button and link carries a visible text label.
 Every link, button, and fold also carries one icon inside the same target, and every field's label carries one.
 The icons come from Feather under the MIT License, and the service serves their notice at `/third-party-notices.txt`.
-Feather has no open envelope, so the sealed and the open envelope are drawn for the service, the sealed one over Feather's own.
+Feather has no open envelope and no mailbox, so two envelopes and two mailboxes are drawn for the service, the sealed envelope over Feather's own.
 A heading in the place of a deletion and each refusal carry a warning icon, so neither depends on its color.
 Assistive technology announces no icon, because the label beside it already names the control.
 Every date is a `time` element with a machine-readable `datetime`.
@@ -236,7 +243,8 @@ Route tests read titles, headings, labels, error wiring, typed values, status co
 Browser tests drive the whole loop at desktop and narrow widths.
 They check reflow at 320 CSS pixels, enlarged text, the spacing values, focus outlines, target sizes, and keyboard order.
 An axe scan runs on every state, and it proves only what its rules cover.
-A unit test computes the contrast of every text color and ring with the base, and of the field's lip blended over the base, and it fails below the two ratios.
+Seven states pass the same audit in the dark scheme.
+A unit test computes, for the light scheme and for the dark one, the contrast of every text color and ring with the base, and of the field's lip blended over the base, and it fails below the two ratios.
 The same test refuses a background image, a gradient, a fixed layer, a drawn border, or a font the page has to load.
 It also keeps the shadows' colors and the heart's colors off text.
 A route test finds one icon in every link, button, fold, and label on every page, the operator's pages included.

@@ -1,17 +1,29 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { block } from "./blocks.ts";
 import { contrast, over, parseColor, type Rgba } from "./contrast.ts";
 
 const TEXT_MINIMUM = 4.5;
 const BOUNDARY_MINIMUM = 3;
 const BLACK_ON_WHITE = 21;
 const SHEET = readFileSync("src/worker/site.css", "utf8");
-const ROOT_RULE = /:root\s*\{([^}]*)\}/u.exec(SHEET)?.[1] ?? "";
-const OUTSIDE_ROOT = SHEET.replace(/:root\s*\{[^}]*\}/u, "");
+const ROOT = /:root\s*\{([^}]*)\}/u;
+/** The sheet names its colors twice: once for a light system, and once more inside this block for a dark one. */
+const DARK = block(SHEET, "@media (prefers-color-scheme: dark)");
+const SCHEMES = {
+	light: ROOT.exec(DARK.outside)?.[1] ?? "",
+	dark: ROOT.exec(DARK.inside)?.[1] ?? "",
+} as const;
+type Scheme = keyof typeof SCHEMES;
+const BOTH: readonly Scheme[] = ["light", "dark"];
+/** Every rule but the two that name the colors; the rules for a dark system follow the others. */
+const OUTSIDE_ROOT =
+	DARK.outside.replace(ROOT, "") + DARK.inside.replace(ROOT, "");
 /** The colors of text, of the base, and of the one ornament: each one opaque. */
 const SOLID = [
 	"ink",
 	"ink-soft",
+	"on-ink",
 	"paper",
 	"mist",
 	"alert",
@@ -29,19 +41,21 @@ const SHADES = [
 /** The selectors that may take a heart's color: the heart itself. */
 const HEART_SELECTOR = /\.heart\b/u;
 
-function tokens(): ReadonlyMap<string, string> {
+function tokens(scheme: Scheme): ReadonlyMap<string, string> {
 	return new Map(
-		[...ROOT_RULE.matchAll(/--([a-z-]+):\s*([^;]+);/gu)].map(
+		[...SCHEMES[scheme].matchAll(/--([a-z-]+):\s*([^;]+);/gu)].map(
 			([, name = "", value = ""]) => [name, value.trim()],
 		),
 	);
 }
 
-function color(name: string): Rgba {
-	const value = tokens().get(name);
+function color(name: string, scheme: Scheme): Rgba {
+	const value = tokens(scheme).get(name);
 	const parsed = value === undefined ? null : parseColor(value);
 	if (parsed === null) {
-		throw new Error(`the style sheet has no readable color token --${name}`);
+		throw new Error(
+			`the style sheet has no readable ${scheme} color token --${name}`,
+		);
 	}
 	return parsed;
 }
@@ -146,13 +160,29 @@ describe("the style sheet's colors", () => {
 		expect(OUTSIDE_ROOT).not.toMatch(
 			/:\s*(?:white|black|red|pink|gray|grey|silver)\b/u,
 		);
-		expect([...tokens().keys()].sort()).toEqual([...SOLID, ...SHADES].sort());
-		for (const name of SOLID) {
-			expect(color(name).a, `--${name}`).toBe(1);
+		for (const scheme of BOTH) {
+			expect([...tokens(scheme).keys()].sort(), scheme).toEqual(
+				[...SOLID, ...SHADES].sort(),
+			);
+			for (const name of SOLID) {
+				expect(color(name, scheme).a, `${scheme} --${name}`).toBe(1);
+			}
+			for (const name of SHADES) {
+				expect(color(name, scheme).a, `${scheme} --${name}`).toBeLessThan(1);
+			}
 		}
-		for (const name of SHADES) {
-			expect(color(name).a, `--${name}`).toBeLessThan(1);
-		}
+	});
+
+	it("follows the system's choice between light and dark, and tells the browser so", () => {
+		expect(SHEET.split("prefers-color-scheme")).toHaveLength(2);
+		expect(SCHEMES.light).toMatch(/color-scheme:\s*light dark;/u);
+		// The dark base is dark and its text is light: the two schemes are no copies of each other.
+		expect(
+			contrast(color("mist", "dark"), color("mist", "light")),
+		).toBeGreaterThan(10);
+		expect(
+			contrast(color("ink", "dark"), color("ink", "light")),
+		).toBeGreaterThan(10);
 	});
 
 	it("sets the page on the tinted base, with nothing painted behind it or over it", () => {
@@ -164,39 +194,83 @@ describe("the style sheet's colors", () => {
 		expect(OUTSIDE_ROOT).not.toMatch(/@property|position:\s*(?:fixed|sticky)/u);
 	});
 
-	it.each(["ink", "ink-soft", "alert"])(
-		"keeps text in --%s readable on the base",
-		(name) => {
-			expect(contrast(color(name), color("mist"))).toBeGreaterThanOrEqual(
-				TEXT_MINIMUM,
-			);
-		},
-	);
+	describe.each(BOTH)("in the %s scheme", (scheme) => {
+		const on = (name: string, ground: string) =>
+			contrast(color(name, scheme), color(ground, scheme));
 
-	it("keeps the label of a filled button readable", () => {
-		expect(contrast(color("paper"), color("ink"))).toBeGreaterThanOrEqual(
-			TEXT_MINIMUM,
+		it.each(["ink", "ink-soft", "alert"])(
+			"keeps text in --%s readable on the base",
+			(name) => {
+				expect(on(name, "mist")).toBeGreaterThanOrEqual(TEXT_MINIMUM);
+			},
 		);
-	});
 
-	it.each(["alert", "ink"])(
-		"keeps a ring in --%s visible on the base",
-		(name) => {
-			expect(contrast(color(name), color("mist"))).toBeGreaterThanOrEqual(
+		it("keeps the label of a filled button and of a badge readable", () => {
+			expect(on("on-ink", "ink")).toBeGreaterThanOrEqual(TEXT_MINIMUM);
+		});
+
+		it.each(["alert", "ink"])(
+			"keeps a ring in --%s visible on the base",
+			(name) => {
+				expect(on(name, "mist")).toBeGreaterThanOrEqual(BOUNDARY_MINIMUM);
+			},
+		);
+
+		it("keeps the heart visible on the base and on a filled button, where it seals an envelope or raises a mailbox's flag", () => {
+			expect(on("heart", "mist")).toBeGreaterThanOrEqual(BOUNDARY_MINIMUM);
+			expect(on("heart-on-ink", "ink")).toBeGreaterThanOrEqual(
 				BOUNDARY_MINIMUM,
 			);
-		},
-	);
+		});
 
-	it("gives a text field an edge that shows: the hard dark lip of its hollow", () => {
-		const lip = over(color("lip"), color("mist"));
+		it("gives a text field an edge that shows: the hard lip of its hollow", () => {
+			const lip = over(color("lip", scheme), color("mist", scheme));
 
-		expect(contrast(lip, color("mist"))).toBeGreaterThanOrEqual(
-			BOUNDARY_MINIMUM,
-		);
-		// The lip has no blur, so the whole of it has the color the line above measures.
+			expect(contrast(lip, color("mist", scheme))).toBeGreaterThanOrEqual(
+				BOUNDARY_MINIMUM,
+			);
+		});
+
+		it("lifts what's raised by an edge lighter than the base and a shadow darker than it", () => {
+			const base = color("mist", scheme);
+			const luminance = (rgba: Rgba) =>
+				contrast(rgba, { r: 0, g: 0, b: 0, a: 1 });
+
+			expect(luminance(color("paper", scheme))).toBeGreaterThan(
+				luminance(base),
+			);
+			for (const shade of SHADES.filter((name) => name !== "lip")) {
+				expect(luminance(over(color(shade, scheme), base)), shade).toBeLessThan(
+					luminance(base),
+				);
+			}
+		});
+	});
+
+	it("puts the lip where it shows: dark along the near edges on a light base, and light along the far edges on a dark one", () => {
+		// The lip has no blur, so the whole of it has the color the contrast test measures.
 		expect(rule("html").get("--sunk-field")).toMatch(
 			/^inset 2px 2px 0 var\(--lip\),/u,
+		);
+		// On a dark base no darker line reaches the contrast, so the lip is the far rim of the hollow, which the light catches.
+		const dark = new Map(
+			[
+				...(/html\s*\{([^}]*)\}/u
+					.exec(DARK.inside)?.[1]
+					?.matchAll(/([a-z-]+)\s*:\s*([^;]+);/gu) ?? []),
+			].map(([, property = "", value = ""]) => [
+				property,
+				value.trim().replaceAll(/\s+/gu, " "),
+			]),
+		);
+		expect([...dark.keys()]).toEqual(["--sunk-field"]);
+		expect(dark.get("--sunk-field")).toMatch(
+			/^inset -2px -2px 0 var\(--lip\),/u,
+		);
+		expect(
+			contrast(color("lip", "dark"), { r: 0, g: 0, b: 0, a: 1 }),
+		).toBeGreaterThan(
+			contrast(color("lip", "light"), { r: 0, g: 0, b: 0, a: 1 }),
 		);
 		const field = rule('input[type="text"], textarea');
 		expect(field.get("box-shadow")).toBe("var(--sunk-field)");
@@ -303,11 +377,13 @@ describe("the style sheet's colors", () => {
 		);
 	});
 
-	it("keeps the label of a badge readable", () => {
+	it("gives a badge and a filled button the fill and the label whose contrast the schemes hold", () => {
 		const badge = rule(".tile-new");
 
 		expect(badge.get("background-color")).toBe("var(--ink)");
-		expect(badge.get("color")).toBe("var(--paper)");
+		expect(badge.get("color")).toBe("var(--on-ink)");
+		expect(rule(".button.primary").get("background-color")).toBe("var(--ink)");
+		expect(rule(".button.primary").get("color")).toBe("var(--on-ink)");
 	});
 
 	it("uses the faces a reader's system already has", () => {

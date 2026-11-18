@@ -1,8 +1,14 @@
-/* Every color lives here once; test/style/contrast.test.ts checks each pairing a reader can meet. */
+/*
+ * Every color lives here once for a light system, and once more below for a dark one.
+ * test/style/contrast.test.ts checks each pairing a reader can meet, in both.
+ */
 :root {
+	color-scheme: light dark;
 	--ink: #2a2233;
 	--ink-soft: #5d5368;
-	/* The light edge of everything raised, and the label on the filled button. */
+	/* The label on a fill of ink: a filled button, and the badge of what's new. */
+	--on-ink: #ffffff;
+	/* The edge of everything raised, lighter than the base. */
 	--paper: #ffffff;
 	/* The base of every page: a tint faint enough to read as white, and enough for a light edge to show on it. */
 	--mist: #f1eff5;
@@ -52,6 +58,37 @@ html {
 	overflow-wrap: anywhere;
 	-webkit-text-size-adjust: 100%;
 	text-size-adjust: 100%;
+}
+
+/*
+ * A dark system gets a dark base with light text, and the same depth: an edge lighter than the base, and a shadow darker than it.
+ * A fill of ink turns light there, so its label turns dark, and the heart on it takes its deeper tone.
+ * The block follows the rules for a light system, so each of its values takes the place of the light one.
+ */
+@media (prefers-color-scheme: dark) {
+	:root {
+		--ink: #ece8f2;
+		--ink-soft: #b5abc2;
+		--on-ink: #1d1a23;
+		--paper: #332f3e;
+		--mist: #24212b;
+		--alert: #ff8f85;
+		--heart: #ee4b83;
+		--heart-on-ink: #c2255c;
+		--shade-card: rgb(0 0 0 / 0.4);
+		--shade-control: rgb(0 0 0 / 0.45);
+		--shade-main: rgb(0 0 0 / 0.6);
+		--shade-press: rgb(0 0 0 / 0.5);
+		/* No line darker than a dark base shows on it, so the lip of a field is light there. */
+		--lip: rgb(255 255 255 / 0.42);
+	}
+
+	/* The light lip runs along the far edges of the hollow, where light from the upper left would catch its rim. */
+	html {
+		--sunk-field:
+			inset -2px -2px 0 var(--lip), inset 3px 3px 7px var(--shade-control),
+			inset -3px -3px 7px var(--paper);
+	}
 }
 
 body {
@@ -293,7 +330,7 @@ summary::-webkit-details-marker {
 .button.primary {
 	background-color: var(--ink);
 	box-shadow: var(--raised-main);
-	color: var(--paper);
+	color: var(--on-ink);
 }
 
 .button.primary .heart {
@@ -365,7 +402,7 @@ summary::-webkit-details-marker {
 	padding: 0 0.6rem;
 	border-radius: 1rem;
 	background-color: var(--ink);
-	color: var(--paper);
+	color: var(--on-ink);
 	font-size: 0.9rem;
 	font-weight: 700;
 }

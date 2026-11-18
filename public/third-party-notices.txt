@@ -1,5 +1,5 @@
 The icons of this service come from Feather 4.29.2 (https://feathericons.com) under the MIT License.
-All of them are unchanged except two envelopes drawn for the service: the sealed one adds a heart to the mail icon of Feather, and the open one is new.
+All of them are unchanged except four icons drawn for the service: a sealed envelope, which adds a heart to the mail icon of Feather, an open envelope, and a mailbox with its flag down or up.
 
 The MIT License (MIT)
 

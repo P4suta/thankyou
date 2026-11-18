@@ -92,8 +92,12 @@ export const FEATHER = {
 		'<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line>',
 } as const;
 
+/** The body of a mailbox seen from its side: the round-topped door at its front, the long box behind the door, and the post. */
+const MAILBOX =
+	'<path d="M2 19v-7a4 4 0 0 1 8 0v7"></path><path d="M6 8h13a3 3 0 0 1 3 3v8H2"></path><line x1="12" y1="19" x2="12" y2="22"></line>';
+
 /**
- * The two envelopes that Feather lacks, drawn for this service on Feather's grid and with its line.
+ * The two envelopes and the two mailboxes that Feather lacks, drawn for this service on Feather's grid and with its line.
  * A sealed envelope is Feather's `mail` with a small heart over the tip of its flap, which the sheet colors as it colors every heart.
  * An open envelope is a body with its flap raised.
  */
@@ -101,6 +105,10 @@ export const DRAWN = {
 	"mail-new": `${FEATHER.mail}<path class="heart" fill="currentColor" stroke="none" d="M12 17.5l-3.2-3.1a2.1 2.1 0 0 1 3-3l.2.2.2-.2a2.1 2.1 0 0 1 3 3z"></path>`,
 	"mail-open":
 		'<path d="M2 10v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-9"></path><polyline points="2 10 12 3 22 10"></polyline><polyline points="2 10 12 16 22 10"></polyline>',
+	// A project is a mailbox, so no one takes it for a note: a round-topped box on a post, with its flag lowered along its side.
+	mailbox: `${MAILBOX}<line x1="14" y1="13" x2="18" y2="13"></line>`,
+	// The same mailbox with its flag up, in the heart's color, while a note waits inside.
+	"mailbox-new": `${MAILBOX}<path class="heart" fill="currentColor" stroke="currentColor" d="M16 8V3h4v3h-4"></path>`,
 } as const;
 
 const SHAPES = { ...FEATHER, ...DRAWN } as const;

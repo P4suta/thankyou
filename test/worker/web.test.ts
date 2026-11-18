@@ -6,6 +6,7 @@ import { SESSION_LIFETIME_MS } from "../../src/core/session.ts";
 import { SIGN_IN_LIFETIME_MS } from "../../src/core/sign-in.ts";
 import { COPY } from "../../src/worker/copy.ts";
 import { sha256Hex } from "../../src/worker/crypto.ts";
+import { DRAWN, FEATHER } from "../../src/worker/icons.tsx";
 import { LIVE_VARIABLES } from "./config.ts";
 import { useEmptyStorage } from "./d1.ts";
 import {
@@ -704,6 +705,12 @@ describe("a maker's projects", () => {
 		expect(status).toBe(200);
 		expect(headingOf(text)).toBe(COPY.projects.heading);
 		expect(text).toContain(COPY.projects.empty);
+		// The list is a signed-in maker's start, so it opens with the one line that says what the service is glad about.
+		expect(COPY.projects.lines).toHaveLength(1);
+		for (const line of COPY.projects.lines) {
+			expect(text).toContain(`<p>${line}</p>`);
+			expect(COPY.intro.lines).toContain(line);
+		}
 		expect(text).toMatch(
 			new RegExp(
 				`<a class="button primary" href="/register-project">${COPY.projects.register}</a>`,
@@ -811,12 +818,17 @@ describe("a maker's projects", () => {
 			`<span class="tile-name">émile's zine</span><span class="tile-line">${COPY.projects.noteCount(3)}</span></a>`,
 		);
 		expect(read.text).not.toContain("tile-new");
-		// The mark shows the state of the mail and no letter of the name: a sealed envelope, and then an open one.
-		expect(waiting.markup).toMatch(
-			/<span class="tile-mark"><svg class="icon"[^>]*>.*?<path class="heart"/su,
-		);
+		// The mark is a mailbox and no letter of the name: its flag stands up, in the heart's color, while a note waits.
+		const mark = (markup: string) =>
+			/<span class="tile-mark">(.*?)<\/span>/su.exec(markup)?.[1] ?? "";
+		expect(mark(waiting.markup)).toContain(DRAWN["mailbox-new"]);
+		expect(mark(waiting.markup)).toContain('<path class="heart"');
+		expect(mark(read.markup)).toContain(DRAWN.mailbox);
 		expect(count(read.markup, /<path class="heart"/gu)).toBe(0);
-		expect(read.markup).toMatch(/<span class="tile-mark"><svg class="icon"/u);
+		// A note is an envelope, so a project's mark is none: the two never look alike.
+		for (const page of [waiting, read]) {
+			expect(mark(page.markup)).not.toContain(FEATHER.mail);
+		}
 		expect(read.text).not.toMatch(/monogram|>É</u);
 	});
 
@@ -1093,9 +1105,9 @@ describe("the send page", () => {
 		expect(fieldValue(first.text, "submission")).not.toBe(
 			fieldValue(second.text, "submission"),
 		);
-		// The check shows itself only when it needs the sender, and it keeps the light look of the page.
+		// The check shows itself only when it needs the sender, and it follows the system's light or dark as the page does.
 		expect(first.text).toContain(
-			'<div class="cf-turnstile" data-sitekey="site-key" data-appearance="interaction-only" data-theme="light"></div>',
+			'<div class="cf-turnstile" data-sitekey="site-key" data-appearance="interaction-only" data-theme="auto"></div>',
 		);
 		expect(first.text).toMatch(
 			/<script src="https:\/\/challenges\.test\/turnstile\/v0\/api\.js" async="" defer="" nonce="[0-9a-f]{64}"><\/script>/u,
@@ -2125,7 +2137,7 @@ describe("the account", () => {
 describe("the navigation", () => {
 	useEmptyStorage();
 
-	it("shows a signed-in maker one way to the projects and the account on every page", async () => {
+	it("leads a signed-in maker to the projects by the service's name, and to the account by the one link beside it, on every page", async () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 		await registered(app, cookies);
@@ -2148,9 +2160,12 @@ describe("the navigation", () => {
 					"su",
 				).exec(text)?.[1] ?? "";
 			expect(count(text, /<nav/gu)).toBe(1);
-			expect(nav).toBe(
-				`<a href="/projects">${COPY.nav.projects}</a><a href="/account">${COPY.nav.account}</a>`,
+			expect(nav).toBe(`<a href="/account">${COPY.nav.account}</a>`);
+			// The name is the way to the projects, so no second link says the same.
+			expect(text).toContain(
+				`<a class="brand" href="/projects">${COPY.serviceName}</a>`,
 			);
+			expect(count(text, /href="\/projects"/gu)).toBe(1);
 		}
 	});
 
@@ -2182,7 +2197,12 @@ describe("the navigation", () => {
 			const app = harness();
 			await registered(app, await app.signInAs(1));
 
-			expect((await app.get(path)).text).not.toContain("<nav");
+			const { text } = await app.get(path);
+			expect(text).not.toContain("<nav");
+			// A visitor's way home is the introduction.
+			expect(text).toContain(
+				`<a class="brand" href="/">${COPY.serviceName}</a>`,
+			);
 		},
 	);
 });

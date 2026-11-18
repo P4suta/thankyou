@@ -33,7 +33,6 @@ export const COPY = {
 	serviceName: "thankyou",
 	nav: {
 		label: "Your pages",
-		projects: "Your projects",
 		account: "Account",
 		operator: "Operator",
 	},
@@ -123,6 +122,8 @@ export const COPY = {
 	projects: {
 		title: "Your projects",
 		heading: "Your projects",
+		/** The line of the introduction that a maker who signed in still wants to hear, at the top of that maker's start. */
+		lines: [INTRO_GLAD],
 		empty:
 			"Nothing here yet. Register your first project, and you get a link to share.",
 		noteCount: (count: number) => (count === 0 ? "No notes yet" : notes(count)),
@@ -262,6 +263,10 @@ export const COPY = {
 		line: "That didn't work, and it wasn't your doing. Please try again in a minute.",
 		home: "Go to the start page",
 	},
+	/*
+	 * The terms and the privacy notice answer in a few plain words: a heading names what a reader asks, and each line under it stays short.
+	 * A short line still has to be true, so "none" stands only where the service does none of it.
+	 */
 	terms: {
 		title: "Terms of use",
 		description:
@@ -269,40 +274,39 @@ export const COPY = {
 		heading: "Terms of use",
 		sections: [
 			{
-				heading: "What the service does",
+				heading: "The service",
 				lines: [
-					"A maker registers a project and gets a link.",
-					"Anyone with the link can send the maker a thank-you note.",
-					"The service is free to use.",
+					"Register a project, share its link, and receive thank-you notes.",
+					"Free.",
 				],
 			},
 			{
-				heading: "When you send a note",
+				heading: "Sending a note",
 				lines: [
-					"Write thanks, and leave out links, advertising, threats, and insults.",
+					"Thanks only: no links, ads, threats, or insults.",
 					"The maker may erase any note.",
-					"A note you sent stays with the maker, and you can't take it back yourself.",
+					"You can't take a sent note back yourself.",
 				],
 			},
 			{
-				heading: "When you register a project",
+				heading: "Registering a project",
 				lines: [
-					"Register what you made or what you speak for.",
-					"Choose a name that misleads nobody about who receives the notes, and put no link in it.",
-					"You decide what to do with the notes you receive.",
+					"Register what you made or speak for.",
+					"Choose a name that misleads nobody, with no link in it.",
+					"The notes you receive are yours to keep or erase.",
 				],
 			},
 			{
-				heading: "What the operator may do",
+				heading: "The operator",
 				lines: [
-					"The operator may stop a project or block an account that breaks these terms.",
-					"The operator may change or end the service.",
+					"May stop a project or block an account that breaks these terms.",
+					"May change or end the service.",
 				],
 			},
 			{
-				heading: "What nobody promises",
+				heading: "Promises",
 				lines: [
-					"The service comes as it is, with no promise that it always works or keeps every note.",
+					"None: the service comes as it is.",
 					"Keep a copy of any note that matters to you.",
 				],
 			},
@@ -319,56 +323,63 @@ export const COPY = {
 		heading: "Privacy notice",
 		sections: [
 			{
-				heading: "When you send a note",
+				heading: "Tracking",
 				lines: [
-					"The service stores your note, the name you typed if you typed one, and the time.",
-					"It stores no IP address, no details of your browser, and no cookie.",
-					"Your own browser keeps a mark in the tab you sent from, so going back shows the confirmation.",
-					"That mark reaches no server and ends with the tab.",
-					"It counts the notes that arrive from one network within a minute to slow a flood, and the count ends with that minute.",
-					"The note and the name appear to the maker of the project and on no other page.",
-					"The text of the note goes to TypeSafe, whose model answers whether the note looks like spam or abuse, and the service stores that answer.",
+					"None.",
+					"No IP address, no browser details, and no cookie are stored for a sender.",
+					"Notes from one network are counted for a minute to slow a flood, then forgotten.",
 				],
 			},
 			{
-				heading: "When you sign in as a maker",
+				heading: "What a note stores",
 				lines: [
-					"GitHub tells the service your account id and your login, and nothing that isn't public.",
-					"The service stores both, with the time of your sign-in.",
-					"One cookie carries the sign-in for the few minutes it takes, and one keeps you signed in for up to 30 days.",
+					"Your note, the name you typed, and the time.",
+					"A mark in your tab remembers that you sent a note.",
+					"The mark never leaves your browser, and it ends with the tab.",
+				],
+			},
+			{
+				heading: "Who reads a note",
+				lines: [
+					"Its maker, and no other person.",
+					"TypeSafe's model reads the text to judge spam and abuse, and the answer is stored.",
+				],
+			},
+			{
+				heading: "What signing in stores",
+				lines: [
+					"Your GitHub account id and login, both public, and the time of sign-in.",
+					"Two cookies: one for the sign-in, one that keeps you signed in up to 30 days.",
 				],
 			},
 			{
 				heading: "Who else processes data",
 				lines: [
-					"Cloudflare runs the service and its database, and its network handles your IP address to deliver each page.",
-					"Cloudflare also runs the check under the send form, which decides whether a person sends the note.",
-					"GitHub handles the sign-in of makers.",
-					"TypeSafe receives the text of each note for the judgment named before.",
+					"Cloudflare runs the service and its database, and its network sees your IP address.",
+					"Cloudflare also runs the check under the send form.",
+					"GitHub handles sign-in, and TypeSafe screens notes.",
 				],
 			},
 			{
 				heading: "How long data stays",
 				lines: [
-					"A note stays until its maker erases it, deletes the project, or deletes the account.",
+					"A note stays until its maker erases it or deletes the project or the account.",
 					"Erasing removes the text and the name at once.",
-					"A maker's account stays until the maker deletes it, and deleting it removes every project and note with it.",
-					"While the operator blocks an account, the service keeps that account's id.",
+					"An account stays until deleted, and a blocked account's id while the block lasts.",
 				],
 			},
 			{
 				heading: "What the operator sees",
 				lines: [
-					"No page of the service shows a note to the operator.",
+					"No page shows a note to the operator.",
 					"The operator manages the database that holds the notes.",
 				],
 			},
 			{
 				heading: "Your choices",
 				lines: [
-					"A maker deletes the account on the account page.",
-					"The service can't find a note by its sender, because it stores nothing that identifies one.",
-					"To have a note removed, tell the operator which project it went to and when.",
+					"Makers: delete your account on the account page.",
+					"Senders: name the project and the time, and the operator can remove your note.",
 				],
 			},
 		],

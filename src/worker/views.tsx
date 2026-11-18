@@ -167,15 +167,13 @@ const Page = ({ title, heading, description, head, children }: PageProps) => {
 			</head>
 			<body>
 				<header class="site-header">
-					<a class="brand" href="/">
+					{/* The name leads to a reader's start: the introduction for a visitor, and the projects for a signed-in maker, who needs no second link to them. */}
+					<a class="brand" href={signedIn ? "/projects" : "/"}>
 						{COPY.serviceName}
 						<Icon name="heart" size={18} />
 					</a>
 					{signedIn ? (
 						<nav aria-label={COPY.nav.label}>
-							<Go to="/projects" icon="folder">
-								{COPY.nav.projects}
-							</Go>
 							<Go to="/account" icon="user">
 								{COPY.nav.account}
 							</Go>
@@ -363,7 +361,7 @@ export const SendPage = ({
 					class="cf-turnstile"
 					data-sitekey={siteKey}
 					data-appearance="interaction-only"
-					data-theme="light"
+					data-theme="auto"
 				></div>
 				<noscript>
 					<p>{COPY.send.noscript}</p>
@@ -450,19 +448,14 @@ export const ClosedPage = ({ project }: { readonly project: Project }) => (
 const TILE_MARK_PX = 30;
 
 /**
- * The mark of a project's tile is the state of its mail: a sealed envelope while a note waits, an open one once every note is read, and an empty tray before the first.
- * It tells one tile from the next by what the maker came to see, which a letter of the name or one icon for every project never did.
+ * The mark of a project's tile is a mailbox, whose flag stands up in the heart's color while a note waits.
+ * A note is an envelope, so a project is the box that envelopes arrive in, and nobody takes one for the other.
+ * The flag tells one tile from the next by what the maker came to see, which a letter of the name never did.
  */
 const TileMark = ({ project }: { readonly project: ProjectSummary }) => (
 	<span class="tile-mark">
 		<Icon
-			name={
-				project.unreadCount > 0
-					? "mail-new"
-					: project.noteCount === 0
-						? "inbox"
-						: "mail-open"
-			}
+			name={project.unreadCount > 0 ? "mailbox-new" : "mailbox"}
 			size={TILE_MARK_PX}
 		/>
 	</span>
@@ -491,6 +484,10 @@ export const ProjectsPage = ({
 	readonly projects: readonly ProjectSummary[];
 }) => (
 	<Page title={COPY.projects.title} heading={COPY.projects.heading}>
+		{/* The list is a signed-in maker's start, so it opens with what the service is glad about. */}
+		{COPY.projects.lines.map((line) => (
+			<p>{line}</p>
+		))}
 		{projects.length === 0 ? (
 			<p>{COPY.projects.empty}</p>
 		) : (

@@ -162,7 +162,7 @@ test("every state a reader can meet satisfies the interface criteria", async ({
 	await audit(page, titles);
 	await page.getByRole("link", { name: COPY.deleteProject.keep }).click();
 
-	await page.getByRole("link", { name: COPY.nav.projects }).click();
+	await page.getByRole("link", { name: COPY.serviceName }).click();
 	await audit(page, titles);
 
 	await page.getByRole("link", { name: COPY.nav.account }).click();
@@ -224,6 +224,61 @@ test("the page keeps its one tinted base and its depth wherever the pointer goes
 	await sender.getByLabel(COPY.send.textLabel).focus();
 
 	expect(await sender.evaluate(look)).toEqual(still);
+});
+
+/** The dark base of every page on a system that prefers dark. */
+const DARK_MIST = "rgb(36, 33, 43)";
+
+test("a system that prefers dark gets a dark base, and the pages pass the same audit there", async ({
+	page,
+	browser,
+}) => {
+	const titles = new Map<string, string>();
+	const slug = freshSlug();
+	const login = await signIn(page);
+	await registerProject(page, "Dark project", slug);
+	const makers = await browser.newContext({
+		colorScheme: "dark",
+		storageState: await page.context().storageState(),
+	});
+	const maker = await makers.newPage();
+	const senders = await browser.newContext({ colorScheme: "dark" });
+	const sender = await senders.newPage();
+	const base = (target: typeof page) =>
+		target.evaluate(
+			() => getComputedStyle(document.documentElement).backgroundColor,
+		);
+
+	await sender.goto(`/to/${login}/${slug}`);
+	expect(await base(sender)).toBe(DARK_MIST);
+	expect(await base(page)).toBe(MIST);
+	await audit(sender, titles);
+	// A refused field wears its red ring on the dark base too.
+	await sendNote(sender, login, slug, "   ", "Night owl");
+	await expect(sender.getByText(COPY.send.errors["text-empty"])).toBeVisible();
+	await audit(sender, titles);
+	await sendNote(sender, login, slug, "Thank you in the dark.", "Night owl");
+	await expect(
+		sender.getByRole("heading", { level: 1, name: COPY.sent.heading }),
+	).toBeVisible();
+	await audit(sender, titles);
+
+	await maker.goto("/projects");
+	expect(await base(maker)).toBe(DARK_MIST);
+	await audit(maker, titles);
+	await maker.goto(`/projects/${slug}`);
+	await audit(maker, titles);
+	await maker
+		.getByRole("button", { name: COPY.project.from("Night owl") })
+		.click();
+	await expect(maker.getByRole("article")).toContainText(
+		"Thank you in the dark.",
+	);
+	await audit(maker, titles);
+	await maker.goto("/register-project");
+	await audit(maker, titles);
+	await makers.close();
+	await senders.close();
 });
 
 test("a page shows after one request of its own, with the icon as the one file beside it", async ({

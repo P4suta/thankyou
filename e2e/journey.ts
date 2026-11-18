@@ -36,7 +36,7 @@ export async function signIn(page: Page): Promise<string> {
 	if (login === undefined) {
 		throw new Error(`the account page names no maker: ${line}`);
 	}
-	await page.getByRole("link", { name: COPY.nav.projects }).click();
+	await page.getByRole("link", { name: COPY.serviceName }).click();
 	await expect(page).toHaveURL(/\/projects$/u);
 	return login;
 }

@@ -112,8 +112,37 @@ describe("the terms and the privacy notice", () => {
 			expect(text).toContain(party);
 		}
 		// The script beside the send form leaves a mark in the sender's tab, and the notice says so and says where it stays.
-		expect(text).toMatch(/keeps a mark in the tab you sent from/u);
-		expect(text).toMatch(/reaches no server and ends with the tab/u);
+		expect(text).toMatch(/A mark in your tab remembers that you sent a note/u);
+		expect(text).toMatch(
+			/never leaves your browser, and it ends with the tab/u,
+		);
+	});
+
+	it("says each thing in a few plain words, under a heading that asks what the lines answer", () => {
+		const LONGEST_LINE = 90;
+		const MOST_LINES = 3;
+		for (const page of [COPY.terms, COPY.privacy]) {
+			expect(page.sections.length).toBeLessThanOrEqual(8);
+			for (const section of page.sections) {
+				expect(section.heading.length, section.heading).toBeLessThanOrEqual(40);
+				expect(section.lines.length, section.heading).toBeLessThanOrEqual(
+					MOST_LINES,
+				);
+				for (const line of section.lines) {
+					expect(line.length, line).toBeLessThanOrEqual(LONGEST_LINE);
+				}
+			}
+		}
+		// What a reader most wants to know stands first, and its answer is one word long.
+		// The answer stays true while short: the count that slows a flood uses a network for a minute, so the section says that too.
+		expect(COPY.privacy.sections[0]).toEqual({
+			heading: "Tracking",
+			lines: [
+				"None.",
+				"No IP address, no browser details, and no cookie are stored for a sender.",
+				"Notes from one network are counted for a minute to slow a flood, then forgotten.",
+			],
+		});
 	});
 
 	it("gives the two pages titles of their own", async () => {

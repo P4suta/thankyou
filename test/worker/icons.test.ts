@@ -27,10 +27,15 @@ function expectOneIconEach(reply: Reply, where: string): number {
 }
 
 describe("the icons", () => {
-	it("are drawn with shapes alone: Feather's, and two envelopes that Feather lacks", () => {
+	it("are drawn with shapes alone: Feather's, and two envelopes and two mailboxes that Feather lacks", () => {
 		const shapes = { ...FEATHER, ...DRAWN };
 		expect(Object.keys(FEATHER).length).toBeGreaterThanOrEqual(29);
-		expect(Object.keys(DRAWN).sort()).toEqual(["mail-new", "mail-open"]);
+		expect(Object.keys(DRAWN).sort()).toEqual([
+			"mail-new",
+			"mail-open",
+			"mailbox",
+			"mailbox-new",
+		]);
 		expect(ICON_NAMES.sort()).toEqual(Object.keys(shapes).sort());
 		for (const name of ICON_NAMES) {
 			expect(shapes[name], name).toMatch(
@@ -43,6 +48,12 @@ describe("the icons", () => {
 		expect(DRAWN["mail-new"].startsWith(FEATHER.mail)).toBe(true);
 		expect(DRAWN["mail-new"]).toContain('<path class="heart"');
 		expect(DRAWN["mail-open"]).not.toContain(FEATHER.mail);
+		// A mailbox with its flag up is the same mailbox with a flag in the heart's color, and neither holds an envelope's shape.
+		expect(DRAWN["mailbox-new"]).toContain('<path class="heart"');
+		expect(DRAWN.mailbox).not.toContain('class="heart"');
+		for (const box of [DRAWN.mailbox, DRAWN["mailbox-new"]]) {
+			expect(box).not.toContain(FEATHER.mail);
+		}
 	});
 });
 
