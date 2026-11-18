@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { LANGUAGE_TAGS } from "../../src/core/translation.ts";
 import { COPY, privacyNotice } from "../../src/worker/copy.ts";
 import { useEmptyStorage } from "./d1.ts";
-import { harness } from "./harness.ts";
+import { harness, ICON } from "./harness.ts";
 import { aSubmission } from "./support.ts";
 
 type Harness = ReturnType<typeof harness>;
@@ -160,6 +160,32 @@ describe("a maker's language with the switch on", () => {
 				),
 			);
 		}
+	});
+
+	it("names the choice by a label with its icon, and draws the mark that says the choice opens", async () => {
+		const app = harness(ON);
+
+		const { text, markup } = await app.get("/account", await app.signInAs(1));
+
+		// The label names the select by its id, and the form posts the choice to the address that keeps it.
+		expect(text).toContain(
+			`<label for="account-language">${COPY.account.languageLabel}</label><span class="select"><select id="account-language" name="language">`,
+		);
+		expect(text).toMatch(
+			new RegExp(
+				`<form class="panel" method="post" action="/account/language">.*?</select></span></div><p class="actions"><button class="button" type="submit">${COPY.account.languageSave}</button></p></form>`,
+				"u",
+			),
+		);
+		// The label and the button each hold one icon, and so does the box that lays the mark over the select's end.
+		const [form = ""] =
+			/<form class="panel" method="post" action="\/account\/language">.*?<\/form>/u.exec(
+				markup,
+			) ?? [];
+		expect(form.match(ICON)).toHaveLength(3);
+		expect(form).toMatch(
+			/<\/select><svg class="icon"[^>]*><polyline points="6 9 12 15 18 9"><\/polyline><\/svg><\/span>/u,
+		);
 	});
 
 	it("keeps the language a maker chooses, for that maker alone, and lets the maker choose none again", async () => {

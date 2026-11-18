@@ -516,6 +516,31 @@ textarea {
 	resize: vertical;
 }
 
+/*
+ * Each engine draws a select of its own, and one of them keeps it smaller than a finger.
+ * The sheet takes that drawing away, so the hollow of every field holds here too, and a mark at the end says that the field opens.
+ */
+select {
+	padding-inline-end: 2.75rem;
+	appearance: none;
+}
+
+.select {
+	display: grid;
+	align-items: center;
+}
+
+/* The mark lies over the end of the select and lets a press through to it. */
+.select > * {
+	grid-area: 1 / 1;
+}
+
+.select > .icon {
+	justify-self: end;
+	margin-inline-end: 0.9rem;
+	pointer-events: none;
+}
+
 /* A refused field wears a red ring inside its hollow, beside the words that say what to change. */
 [aria-invalid="true"] {
 	box-shadow:

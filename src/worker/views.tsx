@@ -1112,16 +1112,20 @@ const LanguageChoice = ({ chosen }: { readonly chosen: Language | null }) => (
 				<FieldLabel field="account-language" icon="globe">
 					{COPY.account.languageLabel}
 				</FieldLabel>
-				<select id="account-language" name="language">
-					<option value="" selected={chosen === null}>
-						{COPY.account.languageNone}
-					</option>
-					{LANGUAGE_TAGS.map((tag) => (
-						<option value={tag} lang={tag} selected={tag === chosen}>
-							{ownName(tag)}
+				{/* Each engine draws a select of its own, so the page draws the hollow and the mark that says it opens. */}
+				<span class="select">
+					<select id="account-language" name="language">
+						<option value="" selected={chosen === null}>
+							{COPY.account.languageNone}
 						</option>
-					))}
-				</select>
+						{LANGUAGE_TAGS.map((tag) => (
+							<option value={tag} lang={tag} selected={tag === chosen}>
+								{ownName(tag)}
+							</option>
+						))}
+					</select>
+					<Icon name="chevron-down" />
+				</span>
 			</div>
 			<p class="actions">
 				<Act icon="check">{COPY.account.languageSave}</Act>
