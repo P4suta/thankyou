@@ -28,7 +28,8 @@ A project takes notes until its maker deletes it, and no maker action pauses one
 Sign-in has four results: signed in, refused by the maker at GitHub, no answer from GitHub, and an account the operator blocked.
 Each state keeps the facts for its decision on the page.
 The send form names the project and the GitHub login that receives the note before the first field.
-The introduction says that sign-in reads only the public GitHub profile and that notes appear only to their maker.
+The introduction tells a visitor that sign-in reads only the public GitHub profile and that notes appear only to their maker.
+A signed-in maker's introduction leaves out the lines about signing in and registering, which that reader no longer needs.
 An empty state names the next action and shows no sample data.
 The project list shows one link to the registration page, and the link stands out only while the list is empty.
 The account page holds the one way to sign out.

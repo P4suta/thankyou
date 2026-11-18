@@ -115,7 +115,7 @@ export const IntroPage = () => {
 			heading={COPY.intro.heading}
 			description={COPY.intro.description}
 		>
-			{COPY.intro.lines.map((line) => (
+			{(signedIn ? COPY.intro.signedInLines : COPY.intro.lines).map((line) => (
 				<p>{line}</p>
 			))}
 			<p class="actions">

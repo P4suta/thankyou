@@ -229,6 +229,28 @@ describe("the introduction", () => {
 		expect(text).not.toContain(`href="/sign-in"`);
 	});
 
+	it("tells a signed-in maker what the service does, and nothing about signing in or registering for the first time", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+
+		const { text } = await app.get("/", cookies);
+
+		expect(COPY.intro.signedInLines.length).toBeGreaterThan(0);
+		for (const line of COPY.intro.signedInLines) {
+			expect(text).toContain(line);
+			expect(COPY.intro.lines).toContain(line);
+		}
+		for (const line of COPY.intro.lines) {
+			if (!COPY.intro.signedInLines.some((kept) => kept === line)) {
+				expect(text).not.toContain(line);
+			}
+		}
+		// The description in the head serves search results, so the reader's own content is what the check covers.
+		const main = /<main>(.*?)<\/main>/su.exec(text)?.[1] ?? "";
+		expect(main).toContain(COPY.intro.toProjects);
+		expect(main).not.toMatch(/sign(?:ing|s)? in|GitHub|Register/iu);
+	});
+
 	it("answers an unknown path with its own page", async () => {
 		const { status, text } = await harness().get("/nowhere");
 

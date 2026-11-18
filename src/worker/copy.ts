@@ -16,6 +16,11 @@ const notes = (count: number) => (count === 1 ? "1 note" : `${count} notes`);
 const projects = (count: number) =>
 	count === 1 ? "1 project" : `${count} projects`;
 
+/** The two lines of the introduction that hold for every reader, signed in or not. */
+const INTRO_GLAD = "You made something, and somewhere people are glad you did.";
+const INTRO_ALONE =
+	"Writing to you takes no account, and the notes appear to you alone.";
+
 /**
  * Every sentence a visitor reads, in one place, so tests and screens share one wording.
  * The voice is glad that someone came: it speaks to one person, plainly, and it never scolds.
@@ -38,11 +43,13 @@ export const COPY = {
 			"Register what you made, share its link, and read the thank-you notes people leave. Writing a note takes no account.",
 		heading: "Give people a place to thank you for what you made",
 		lines: [
-			"You made something, and somewhere people are glad you did.",
+			INTRO_GLAD,
 			"Register it here, share its link, and let them tell you.",
-			"Writing to you takes no account, and the notes appear to you alone.",
+			INTRO_ALONE,
 			"Signing in reads only your public GitHub profile.",
 		],
+		/** A maker who signed in did register and did sign in, so the lines that invite either are left out. */
+		signedInLines: [INTRO_GLAD, INTRO_ALONE],
 		signIn: "Sign in with GitHub",
 		toProjects: "Go to your projects",
 	},
