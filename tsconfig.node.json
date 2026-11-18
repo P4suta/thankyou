@@ -7,6 +7,7 @@
 		"cloudflare.config.ts",
 		"vite.config.ts",
 		"tools/**/*.ts",
-		"test/style/**/*.ts"
+		"test/style/**/*.ts",
+		"test/tools/**/*.ts"
 	]
 }

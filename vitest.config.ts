@@ -23,6 +23,13 @@ export default defineConfig({
 				},
 			},
 			{
+				test: {
+					name: "tools",
+					environment: "node",
+					include: ["test/tools/**/*.test.ts"],
+				},
+			},
+			{
 				plugins: [
 					cloudflareTest(async () => ({
 						// The Worker is described by cloudflare.config.ts, which the plugin reads through this option.

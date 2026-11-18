@@ -1,12 +1,14 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { rm } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { PREVIEW_PORTS, workerOrigin } from "./ports.ts";
+import { prepareState } from "./preview-state.ts";
 import { seedPreview } from "./seed.ts";
 import { STAND_IN_SECRETS, startStandIn } from "./stand-in.ts";
 
 /** The id `cloudflare.config.ts` gives the local D1 database. */
 const LOCAL_DATABASE_ID = "00000000-0000-4000-8000-000000000001";
+/** Where the schema's migrations live, which decide whether earlier preview data still fits. */
+const MIGRATIONS = "migrations";
 /** How long the dev server may take to answer before sample data gives up on it. */
 const READY_TIMEOUT_MS = 120_000;
 const READY_POLL_MS = 500;
@@ -46,8 +48,20 @@ function run(args: readonly string[]): Promise<void> {
 	});
 }
 
-if (values.fresh) {
-	await rm(values.state, { recursive: true, force: true });
+const preparation = await prepareState({
+	state: values.state,
+	migrations: MIGRATIONS,
+	fresh: values.fresh,
+});
+if (preparation === "emptied-for-schema") {
+	console.info(
+		[
+			"",
+			"The schema changed since this preview's data was made, so the preview starts with an empty database.",
+			...(values.seed ? [] : ["Add --seed to fill it with the sample data."]),
+			"",
+		].join("\n"),
+	);
 }
 const standIn = await startStandIn(Number(values["stand-in-port"]));
 await run([
@@ -72,8 +86,8 @@ console.info(
 	[
 		"",
 		`Preview: ${ORIGIN}`,
-		"Sign-in goes to a stand-in for GitHub on this machine, where you pick maker-one or maker-two.",
-		"maker-one also operates the service and gets the operator pages.",
+		"Sign-in goes to a stand-in for GitHub on this machine, where you pick maker-one, maker-two, or operator.",
+		"The two makers meet the service as any maker does, and operator also gets the operator's pages.",
 		"Open a project's link in a private window to write a note as a sender.",
 		"",
 	].join("\n"),
