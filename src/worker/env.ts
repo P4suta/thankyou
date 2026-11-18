@@ -10,6 +10,7 @@ function isPublicAndEncrypted(url: string): boolean {
 	return protocol === "https:" && !LOOPBACK_HOSTS.has(hostname);
 }
 
+const CONTACT_PROTOCOLS: ReadonlySet<string> = new Set(["mailto:", "https:"]);
 const ACCOUNT_ID_SHAPE = /^[1-9][0-9]*$/u;
 
 /** One account id as the configuration writes it: decimal digits, with spaces around them allowed. */
@@ -50,6 +51,12 @@ const ConfigSchema = z
 		SCREENING_MODEL: z.string().min(1),
 		/** Without the key no note is screened, and every note reads as an ordinary one. */
 		TYPESAFE_API_KEY: z.string().min(1).optional(),
+		/** Where a reader reaches the operator: a mail address or an encrypted page, which every page links to. */
+		OPERATOR_CONTACT_URL: z
+			.url()
+			.refine((url) => CONTACT_PROTOCOLS.has(new URL(url).protocol), {
+				message: "a contact is a mailto: address or an https: page",
+			}),
 		/** The GitHub accounts that operate the service, as numeric ids between commas; nobody when absent or empty. */
 		OPERATOR_GITHUB_USER_IDS: z
 			.string()

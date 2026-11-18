@@ -344,6 +344,24 @@ export async function deleteMaker(
 	await db.prepare("DELETE FROM makers WHERE id = ?1").bind(maker).run();
 }
 
+/**
+ * Removes what nothing reads any more: the sessions that ended, and the erased notes older than the hour the cap counts.
+ * An erased note inside that hour stays, so erasing never reopens a project's room for notes.
+ */
+export async function purgeExpired(
+	db: D1Database,
+	now: Instant,
+): Promise<void> {
+	await db.batch([
+		db.prepare("DELETE FROM sessions WHERE expires_at <= ?1").bind(now),
+		db
+			.prepare(
+				"DELETE FROM notes WHERE erased_at IS NOT NULL AND created_at < ?1",
+			)
+			.bind(noteWindowStart(now)),
+	]);
+}
+
 export async function isBlocked(
 	db: D1Database,
 	account: GithubUserId,

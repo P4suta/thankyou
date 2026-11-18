@@ -22,12 +22,15 @@ export type Frame = {
 	readonly signedIn: boolean;
 	/** Whether the signed-in maker operates the service, which adds one link. */
 	readonly operator: boolean;
+	/** Where the last link of every page reaches the operator; absent only on the page for a fault that left no configuration. */
+	readonly contact: string | null;
 };
 
 /** The route sets the frame once for the page it answers with, so no page passes it along. */
 export const FrameContext = createContext<Frame>({
 	signedIn: false,
 	operator: false,
+	contact: null,
 });
 
 /** The path of a project's link: the maker's login as GitHub spells it, then the slug the maker chose. */
@@ -53,7 +56,7 @@ type PageProps = {
 
 /** The frame of every page: one title, one main heading, one column, and for a signed-in maker the same two links. */
 const Page = ({ title, heading, head, children }: PageProps) => {
-	const { signedIn, operator } = useContext(FrameContext);
+	const { signedIn, operator, contact } = useContext(FrameContext);
 	return (
 		<html lang="en">
 			<head>
@@ -81,6 +84,13 @@ const Page = ({ title, heading, head, children }: PageProps) => {
 					<h1>{heading}</h1>
 					{children}
 				</main>
+				<footer class="site-footer">
+					<a href="/terms">{COPY.footer.terms}</a>
+					<a href="/privacy">{COPY.footer.privacy}</a>
+					{contact === null ? null : (
+						<a href={contact}>{COPY.footer.contact}</a>
+					)}
+				</footer>
 			</body>
 		</html>
 	);
@@ -616,6 +626,46 @@ export const AccountDeletedPage = () => (
 		</p>
 	</Page>
 );
+
+/** What a reader gets when the service fails: nothing of the fault itself, and a way on. */
+export const FailedPage = () => (
+	<Page title={COPY.failed.title} heading={COPY.failed.heading}>
+		<p>{COPY.failed.line}</p>
+		<p>
+			<a href="/">{COPY.failed.home}</a>
+		</p>
+	</Page>
+);
+
+type DocumentSection = {
+	readonly heading: string;
+	readonly lines: readonly string[];
+};
+
+/** A page of plain statements under headings, as the terms and the privacy notice are. */
+const DocumentPage = ({
+	title,
+	heading,
+	sections,
+}: {
+	readonly title: string;
+	readonly heading: string;
+	readonly sections: readonly DocumentSection[];
+}) => (
+	<Page title={title} heading={heading}>
+		{sections.map((section) => (
+			<section>
+				<h2>{section.heading}</h2>
+				{section.lines.map((line) => (
+					<p>{line}</p>
+				))}
+			</section>
+		))}
+	</Page>
+);
+
+export const TermsPage = () => <DocumentPage {...COPY.terms} />;
+export const PrivacyPage = () => <DocumentPage {...COPY.privacy} />;
 
 /** What an account reads when the operator stopped it and it tries to sign in. */
 export const BlockedPage = () => (

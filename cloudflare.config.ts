@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, triggers } from "cf/config";
 import { NAMED_ACCOUNTS, OPERATOR_LOGIN } from "./tools/accounts.ts";
 import { PREVIEW_PORTS, standInOrigin, workerOrigin } from "./tools/ports.ts";
 
@@ -13,6 +13,12 @@ const BURST_PERIOD_S = 60;
 // The public origin and the GitHub client id of the live service; a production build refuses to start while either is empty.
 const LIVE_ORIGIN: string = "";
 const LIVE_GITHUB_CLIENT_ID: string = "";
+// Where a reader reaches the live service's operator: a `mailto:` address or an `https:` page.
+const LIVE_CONTACT_URL: string = "";
+// A contact that reaches nobody, for every mode that serves one machine.
+const LOCAL_CONTACT_URL = "mailto:operator@thankyou.invalid";
+// A quiet minute of the night in UTC.
+const CLEANUP_SCHEDULE = "17 4 * * *";
 // The GitHub account ids of the live service's operators, between commas; nobody operates it while the text is empty.
 const LIVE_OPERATOR_GITHUB_USER_IDS: string = "";
 const LOCAL_ORIGIN = "http://localhost:5173";
@@ -32,9 +38,14 @@ const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 export default defineConfig(({ mode }) => {
 	const live = LIVE_MODES.has(mode);
 	const standIn = mode === "e2e";
-	if (live && (LIVE_ORIGIN === "" || LIVE_GITHUB_CLIENT_ID === "")) {
+	if (
+		live &&
+		(LIVE_ORIGIN === "" ||
+			LIVE_GITHUB_CLIENT_ID === "" ||
+			LIVE_CONTACT_URL === "")
+	) {
 		throw new Error(
-			"Production build refused; record the public origin and the GitHub client id in cloudflare.config.ts first.",
+			"Production build refused; record the public origin, the GitHub client id, and the contact in cloudflare.config.ts first.",
 		);
 	}
 	const turnstileOrigin = standIn ? STAND_IN_ORIGIN : TURNSTILE_ORIGIN;
@@ -45,6 +56,8 @@ export default defineConfig(({ mode }) => {
 			// Without this flag, a fetch to a host in the Worker's own zone would skip the front door and reach that zone's origin past its WAF rules.
 			compatibilityFlags: ["global_fetch_strictly_public"],
 			entrypoint: "./src/worker/index.ts",
+			// Once a day the cleanup removes the sessions that ended and the erased notes that the hourly cap no longer counts.
+			triggers: [triggers.scheduled({ schedule: CLEANUP_SCHEDULE })],
 			observability: {
 				enabled: false,
 				redactQueryString: true,
@@ -85,6 +98,9 @@ export default defineConfig(({ mode }) => {
 				SCREENING_MODEL: bindings.text("jev-latest"),
 				// Optional: without it no note is screened.
 				TYPESAFE_API_KEY: bindings.secret(),
+				OPERATOR_CONTACT_URL: bindings.text(
+					live ? LIVE_CONTACT_URL : LOCAL_CONTACT_URL,
+				),
 				// Where the stand-in answers for GitHub, its first named account operates the service.
 				OPERATOR_GITHUB_USER_IDS: bindings.text(
 					live

@@ -27,6 +27,20 @@ test("every state a reader can meet satisfies the interface criteria", async ({
 	await page.goto("/nowhere");
 	await audit(page, titles);
 
+	await page.getByRole("link", { name: COPY.footer.terms }).click();
+	await expect(
+		page.getByRole("heading", { level: 1, name: COPY.terms.heading }),
+	).toBeVisible();
+	await audit(page, titles);
+	await page.getByRole("link", { name: COPY.footer.privacy }).click();
+	await expect(
+		page.getByRole("heading", { level: 1, name: COPY.privacy.heading }),
+	).toBeVisible();
+	await audit(page, titles);
+	await expect(
+		page.getByRole("link", { name: COPY.footer.contact }),
+	).toHaveAttribute("href", /^mailto:/u);
+
 	await page.goto("/");
 	await page.getByRole("link", { name: COPY.intro.signIn }).click();
 	await page.getByRole("link", { name: "Decline" }).click();

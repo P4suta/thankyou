@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
 import { html } from "hono/html";
+import { HTTPException } from "hono/http-exception";
 import type { Child } from "hono/jsx";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { burstKey } from "../core/burst-key.ts";
@@ -73,6 +74,7 @@ import {
 	DeleteAccountPage,
 	DeleteProjectPage,
 	ErasePage,
+	FailedPage,
 	FrameContext,
 	IntroPage,
 	NO_REGISTRATION_ERRORS,
@@ -80,6 +82,7 @@ import {
 	OperatorMakerPage,
 	OperatorNoMakerPage,
 	OperatorPage,
+	PrivacyPage,
 	ProjectPage,
 	ProjectsPage,
 	RegisterPage,
@@ -88,6 +91,7 @@ import {
 	SentPage,
 	SignInFailedPage,
 	sendPath,
+	TermsPage,
 } from "./views.tsx";
 
 export type PortsFor = (env: Env, config: Config) => Ports;
@@ -108,6 +112,11 @@ const MS_PER_S = 1000;
 const BODY_LIMIT_BYTES = 16_384;
 const FORM_TYPE = "application/x-www-form-urlencoded";
 const HSTS = "max-age=31536000";
+/** The pages a search engine may list: what the service is and what it promises. */
+const INDEXED_PATHS: ReadonlySet<string> = new Set(["/", "/terms", "/privacy"]);
+/** What the page for a fault may load when no configuration is at hand: this origin's own styles. */
+const FAULT_POLICY =
+	"default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'";
 /** More turns than the intake decision can ever take, so a fault in it ends in an error and never in a loop. */
 const INTAKE_TURNS = 8;
 const BURST_RETRY_S = 60;
@@ -150,7 +159,11 @@ function isOperator(c: AppContext): boolean {
 
 /** Answers with one page, framed for whoever asked: a signed-in maker gets the navigation, and anyone else gets none. */
 function page(c: AppContext, node: Child, status: ContentfulStatusCode = 200) {
-	const frame = { signedIn: c.get("maker") !== null, operator: isOperator(c) };
+	const frame = {
+		signedIn: c.get("maker") !== null,
+		operator: isOperator(c),
+		contact: c.get("config").OPERATOR_CONTACT_URL,
+	};
 	return c.html(
 		html`<!DOCTYPE html>${<FrameContext.Provider value={frame}>{node}</FrameContext.Provider>}`,
 		status,
@@ -210,9 +223,27 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		c.header("X-Content-Type-Options", "nosniff");
 		c.header("Referrer-Policy", "same-origin");
 		c.header("Cache-Control", "no-store");
+		// A send page carries a name its maker chose, and every other page belongs to one person, so search engines get three pages.
+		if (c.res.status !== 200 || !INDEXED_PATHS.has(c.req.path)) {
+			c.header("X-Robots-Tag", "noindex");
+		}
 		if (cookieNames(config).secure) {
 			c.header("Strict-Transport-Security", HSTS);
 		}
+	});
+
+	// A fault shows nothing of itself: the page says that the service failed, and the log line names the fault alone.
+	app.onError((error, c) => {
+		// A refusal that a middleware raised, such as a form from another site, keeps its own answer.
+		if (error instanceof HTTPException) {
+			return error.getResponse();
+		}
+		console.error(`request failed: ${error.name}`);
+		c.header("Content-Security-Policy", FAULT_POLICY);
+		c.header("X-Content-Type-Options", "nosniff");
+		c.header("Cache-Control", "no-store");
+		c.header("X-Robots-Tag", "noindex");
+		return c.html(html`<!DOCTYPE html>${<FailedPage />}`, 500);
 	});
 
 	app.use(
@@ -255,6 +286,8 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 	app.notFound(notFound);
 
 	app.get("/", (c) => page(c, <IntroPage />));
+	app.get("/terms", (c) => page(c, <TermsPage />));
+	app.get("/privacy", (c) => page(c, <PrivacyPage />));
 
 	app.get("/sign-in", async (c) => {
 		const config = c.get("config");

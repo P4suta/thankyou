@@ -2,7 +2,7 @@
 
 ## Scope and evidence
 
-The contract covers the introduction, the send form and its results, and the not-found page.
+The contract covers the introduction, the terms, the privacy notice, the send form and its results, the not-found page, and the page for a fault.
 It also covers a maker's project list, the registration page, one project's notes, the account page, and the sign-in results.
 Erasing a note, deleting a project, and deleting the account each have a confirmation page inside the contract.
 The source review occurred on November 18, 2026.
@@ -53,6 +53,12 @@ No operator page shows a note, and anyone who isn't an operator gets the not-fou
 The two links keep one order on every page, as [success criterion 3.2.3](https://www.w3.org/TR/WCAG22/#consistent-navigation) requires.
 A visitor without a session gets no navigation.
 The navigation sits in a `nav` element inside the `header`, and the content sits in `main`.
+Every page ends with a `footer` that links to the terms, the privacy notice, and the operator's contact, in that order.
+The contact keeps one place on every page, as [success criterion 3.2.6](https://www.w3.org/TR/WCAG22/#consistent-help) requires of a contact that repeats.
+The terms and the privacy notice state what the code does under plain headings, and each names the outside parties that process data.
+A fault answers with a page that says the service failed and shows nothing of the fault.
+Search engines may index the introduction, the terms, and the privacy notice.
+Every other response carries `X-Robots-Tag: noindex`, which [Google documents](https://developers.google.com/search/docs/crawling-indexing/block-indexing) for pages a crawler can still reach.
 
 ## Forms
 
@@ -135,3 +141,4 @@ An axe scan runs on every state, and it proves only what its rules cover.
 It can't judge contrast on a translucent panel, so the unit test carries that criterion.
 A unit test computes the contrast of every text and boundary color with each background it can meet, and it fails below the two ratios.
 Direct review covers wording and whether each action says its real result.
+The terms and the privacy notice are drafts until their operator reviews them, and no test establishes that they meet any law.

@@ -75,6 +75,27 @@ describe("readConfig", () => {
 	});
 });
 
+describe("the operator's contact", () => {
+	it.each(["mailto:operator@thankyou.test", "https://thankyou.test/contact"])(
+		"accepts %s",
+		(contact) => {
+			expect(
+				configWith({ OPERATOR_CONTACT_URL: contact }).OPERATOR_CONTACT_URL,
+			).toBe(contact);
+		},
+	);
+
+	it.each([
+		"",
+		"operator@thankyou.test",
+		"http://thankyou.test/contact",
+		"javascript:alert(1)",
+		"tel:+100000000",
+	])("refuses %j", (contact) => {
+		expect(() => configWith({ OPERATOR_CONTACT_URL: contact })).toThrow();
+	});
+});
+
 describe("the operators", () => {
 	it.each([
 		[undefined, []],

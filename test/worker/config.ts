@@ -15,6 +15,7 @@ export const LOCAL_VARIABLES = {
 	SCREENING_ENDPOINT: "https://screening.test/v1/systemone",
 	SCREENING_MODEL: "jev-latest",
 	TYPESAFE_API_KEY: "screening-key",
+	OPERATOR_CONTACT_URL: "mailto:operator@thankyou.test",
 } as const;
 
 /** The same variables as a live deployment holds them: every origin public and encrypted. */

@@ -184,6 +184,122 @@ export const COPY = {
 		line: "Your projects, their notes, and their links are gone, and you're signed out.",
 		home: "Go to the start page",
 	},
+	footer: {
+		terms: "Terms",
+		privacy: "Privacy",
+		contact: "Contact",
+	},
+	failed: {
+		title: "Something went wrong",
+		heading: "Something went wrong",
+		line: "The service couldn't finish that. Please try again in a minute.",
+		home: "Go to the start page",
+	},
+	terms: {
+		title: "Terms of use",
+		heading: "Terms of use",
+		sections: [
+			{
+				heading: "What the service does",
+				lines: [
+					"A maker registers a project and gets a link.",
+					"Anyone with the link can send the maker a thank-you note.",
+					"The service is free to use.",
+				],
+			},
+			{
+				heading: "When you send a note",
+				lines: [
+					"Write thanks, and leave out links, advertising, threats, and insults.",
+					"The service may fold a note that looks unwelcome, and the maker may erase any note.",
+					"A note you sent stays with the maker, and you can't take it back yourself.",
+				],
+			},
+			{
+				heading: "When you register a project",
+				lines: [
+					"Register what you made or what you speak for.",
+					"Choose a name that misleads nobody about who receives the notes, and put no link in it.",
+					"You decide what to do with the notes you receive.",
+				],
+			},
+			{
+				heading: "What the operator may do",
+				lines: [
+					"The operator may stop a project or block an account that breaks these terms.",
+					"The operator may change or end the service.",
+				],
+			},
+			{
+				heading: "What nobody promises",
+				lines: [
+					"The service comes as it is, with no promise that it always works or keeps every note.",
+					"Keep a copy of any note that matters to you.",
+				],
+			},
+			{
+				heading: "Questions",
+				lines: ["Use the contact link at the end of this page."],
+			},
+		],
+	},
+	privacy: {
+		title: "Privacy notice",
+		heading: "Privacy notice",
+		sections: [
+			{
+				heading: "When you send a note",
+				lines: [
+					"The service stores your note, the name you typed if you typed one, and the time.",
+					"It stores no IP address, no details of your browser, and no cookie.",
+					"It counts the notes that arrive from one network within a minute to slow a flood, and keeps no record of the count.",
+					"The note and the name appear to the maker of the project and on no other page.",
+					"The text of the note goes to TypeSafe, whose model answers whether the note looks like spam or abuse.",
+				],
+			},
+			{
+				heading: "When you sign in as a maker",
+				lines: [
+					"GitHub tells the service your account id and your login, and nothing that isn't public.",
+					"The service stores both, with the time of your sign-in.",
+					"One cookie keeps you signed in for up to 30 days, and the service sets no other cookie.",
+				],
+			},
+			{
+				heading: "Who else processes data",
+				lines: [
+					"Cloudflare runs the service and its database, and its network handles your IP address to deliver each page.",
+					"Cloudflare also runs the check under the send form, which decides whether a person sends the note.",
+					"GitHub handles the sign-in of makers.",
+					"TypeSafe receives the text of each note for the judgment named before.",
+				],
+			},
+			{
+				heading: "How long data stays",
+				lines: [
+					"A note stays until its maker erases it, deletes the project, or deletes the account.",
+					"Erasing removes the text and the name at once.",
+					"A maker's account stays until the maker deletes it, and deleting it removes every project and note with it.",
+					"While the operator blocks an account, the service keeps that account's id.",
+				],
+			},
+			{
+				heading: "What the operator sees",
+				lines: [
+					"No page of the service shows a note to the operator.",
+					"The operator manages the database that holds the notes.",
+				],
+			},
+			{
+				heading: "Your choices",
+				lines: [
+					"A maker deletes the account on the account page.",
+					"The service can't find a note by its sender, because it stores nothing that identifies one.",
+					"To have a note removed, tell the operator which project it went to and when.",
+				],
+			},
+		],
+	},
 	blocked: {
 		title: "This account can't sign in",
 		heading: "This account can't sign in",

@@ -37,7 +37,8 @@ body {
 }
 
 .site-header,
-main {
+main,
+.site-footer {
 	max-inline-size: 65ch;
 	margin-inline: auto;
 	padding-inline: 1.25rem;
@@ -100,6 +101,18 @@ a {
 	color: var(--ink);
 	font-weight: 800;
 	text-decoration: none;
+}
+
+/* The same three links end every page, quieter than anything a reader came for. */
+.site-footer {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 1.25rem;
+	padding-block-end: 2rem;
+}
+
+.site-footer a {
+	color: var(--ink-soft);
 }
 
 .site-header nav a {
