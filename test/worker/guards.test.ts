@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PROJECTS_PER_MAKER } from "../../src/core/caps.ts";
 import { COPY } from "../../src/worker/copy.ts";
+import { createApp } from "../../src/worker/web.tsx";
 
 import { useEmptyStorage } from "./d1.ts";
 import { fieldValue, harness, ORIGIN } from "./harness.ts";
@@ -110,6 +111,28 @@ describe("what a post has to be", () => {
 			expect((await app.get("/projects/yomydev", cookies)).status).toBe(404);
 		},
 	);
+
+	it("refuses the ping a browser sends for a link on another site, which carries the maker's session", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies);
+
+		// A link elsewhere may name this address as its `ping`, and the browser then posts here by itself.
+		const reply = await app.send("/projects/yomydev/delete", {
+			method: "POST",
+			headers: {
+				"content-type": "text/ping",
+				origin: "https://elsewhere.test",
+				"ping-from": "https://elsewhere.test/page",
+				"ping-to": "https://elsewhere.test/target",
+			},
+			body: "PING",
+			cookies,
+		});
+
+		expect([403, 415]).toContain(reply.status);
+		expect((await app.get("/projects/yomydev", cookies)).status).toBe(200);
+	});
 
 	it("takes a form whose type names its character set", async () => {
 		const app = harness();
@@ -316,6 +339,168 @@ describe("a maker's pages for a visitor", () => {
 			expect(app.statements.length).toBe(before);
 			expect((await app.get("/projects/yomydev", cookies)).status).toBe(200);
 			expect((await app.get("/projects/other", cookies)).status).toBe(404);
+		},
+	);
+
+	/** Every address a route answers at, read from the router itself, so a route that arrives later is walked as well. */
+	const ROUTES = createApp()
+		.routes.filter(({ method }) => method === "GET" || method === "POST")
+		.map(({ method, path }) => ({
+			method,
+			path: path
+				.replaceAll(":slug", "yomydev")
+				.replaceAll(":login", "maker-1")
+				.replaceAll(":id", A_NOTE_ID),
+		}));
+	const forMakers = ROUTES.filter(({ path }) =>
+		/^\/(?:projects|account|register-project)(?:\/|$)/u.test(path),
+	);
+	const forOperators = ROUTES.filter(({ path }) =>
+		/^\/operator(?:\/|$)/u.test(path),
+	);
+	/** What a router may read as the end of a line, each as a browser would send it inside an address, and a slash after the last part. */
+	const ENDINGS = [
+		"%0A",
+		"%0D",
+		"%0D%0A",
+		"%E2%80%A8",
+		"%E2%80%A9",
+		"%00",
+		"/",
+	];
+
+	/** An address as it stands, and with each ending after each of its parts in turn. */
+	function spellings(path: string): string[] {
+		const parts = path.split("/");
+		return [
+			path,
+			...ENDINGS.flatMap((ending) =>
+				parts
+					.map((_, at) => at)
+					.filter((at) => at > 0)
+					.map((at) =>
+						parts
+							.map((part, index) => (index === at ? `${part}${ending}` : part))
+							.join("/"),
+					),
+			),
+		];
+	}
+
+	it("walks every route of a maker in every spelling without a session, and finds the start or nothing each time", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies);
+		const before = app.statements.length;
+		// The router holds the routes this test names, so an empty walk can't pass for a full one.
+		expect(forMakers.map(({ method, path }) => `${method} ${path}`)).toEqual(
+			expect.arrayContaining([
+				"GET /projects",
+				"POST /register-project",
+				`POST /projects/yomydev/notes/${A_NOTE_ID}/erase`,
+				"POST /account/delete",
+			]),
+		);
+
+		for (const { method, path } of forMakers) {
+			for (const spelled of spellings(path)) {
+				const reply =
+					method === "GET"
+						? await app.get(spelled)
+						: await app.post(spelled, { name: "other", slug: "other" });
+				const said = `${method} ${spelled} answered ${reply.status}`;
+
+				expect([303, 404], said).toContain(reply.status);
+				if (reply.status === 303) {
+					expect(reply.response.headers.get("location"), said).toBe("/");
+				}
+			}
+		}
+		// No spelling reached storage, and the maker still holds what the maker held.
+		expect(app.statements.length).toBe(before);
+		expect((await app.get("/projects/yomydev", cookies)).status).toBe(200);
+		expect((await app.get("/projects/other", cookies)).status).toBe(404);
+	});
+
+	it("walks every route of the service in every spelling, and meets no fault and no answer without its headers", async () => {
+		const app = harness();
+		expect(ROUTES.length).toBeGreaterThan(25);
+
+		for (const { method, path } of ROUTES) {
+			for (const spelled of spellings(path)) {
+				const reply =
+					method === "GET"
+						? await app.get(spelled)
+						: await app.post(spelled, {});
+				const said = `${method} ${spelled} answered ${reply.status}`;
+
+				// A spelling that skipped the middleware would reach a route without its configuration, and fail there.
+				expect(reply.status, said).toBeLessThan(500);
+				expect(reply.response.headers.get("x-content-type-options"), said).toBe(
+					"nosniff",
+				);
+				expect(reply.response.headers.get("cache-control"), said).toBe(
+					"no-store",
+				);
+				expect(
+					reply.response.headers.get("content-security-policy"),
+					said,
+				).toContain("default-src 'none'");
+			}
+		}
+	});
+
+	it("walks every route of the administration in every spelling, and finds nothing as a visitor and as a maker", async () => {
+		const app = harness({ OPERATOR_GITHUB_USER_IDS: String(OPERATOR) });
+		const maker = await app.signInAs(1);
+		await registered(app, maker);
+		expect(forOperators.map(({ method, path }) => `${method} ${path}`)).toEqual(
+			expect.arrayContaining([
+				"GET /operator",
+				"GET /operator/makers",
+				`POST /operator/accounts/${A_NOTE_ID}/block`,
+			]),
+		);
+
+		for (const cookies of [undefined, maker]) {
+			for (const { method, path } of forOperators) {
+				// An account's address takes a number, so the walk names the account that would matter most: the maker's own.
+				const target = path.replace(`accounts/${A_NOTE_ID}`, "accounts/1");
+				for (const spelled of spellings(target)) {
+					const reply =
+						method === "GET"
+							? await app.get(spelled, cookies)
+							: await app.post(
+									spelled,
+									{ login: "maker-1" },
+									cookies === undefined ? {} : { cookies },
+								);
+
+					expect(reply.status, `${method} ${spelled}`).toBe(404);
+					expect(reply.text).not.toContain(COPY.operator.lookupHeading);
+				}
+			}
+		}
+		// Nothing a walk asked for happened: the maker still signs in, and the project still takes notes.
+		expect((await app.get("/projects/yomydev", maker)).status).toBe(200);
+		expect((await app.get("/to/maker-1/yomydev")).status).toBe(200);
+	});
+
+	it.each(["%0A", "%0D", "%E2%80%A8"])(
+		"suspends no account for a visitor who ends the address with %s",
+		async (ending) => {
+			const app = harness({ OPERATOR_GITHUB_USER_IDS: String(OPERATOR) });
+			const maker = await app.signInAs(1);
+			await registered(app, maker);
+
+			// A router that read the ending as the end of the address would skip the guard and still find the route.
+			const reply = await app.post(`/operator/accounts/1/block${ending}`, {});
+
+			expect(reply.status).toBe(404);
+			expect(
+				(await env.DB.prepare("SELECT * FROM blocked_accounts").all()).results,
+			).toEqual([]);
+			expect((await app.get("/projects/yomydev", maker)).status).toBe(200);
 		},
 	);
 

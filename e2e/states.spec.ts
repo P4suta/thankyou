@@ -18,6 +18,8 @@ test("every state a reader can meet satisfies the interface criteria", async ({
 	page,
 	browser,
 }) => {
+	// The audit walks many states and measures each of them more than once, so it takes the longer limit that a slow machine needs.
+	test.slow();
 	const titles = new Map<string, string>();
 	const slug = freshSlug();
 
@@ -234,6 +236,8 @@ test("a system that prefers dark gets a dark base, and the pages pass the same a
 	page,
 	browser,
 }) => {
+	// The audit walks many states and measures each of them more than once, so it takes the longer limit that a slow machine needs.
+	test.slow();
 	const titles = new Map<string, string>();
 	const slug = freshSlug();
 	const login = await signIn(page);

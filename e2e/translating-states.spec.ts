@@ -21,6 +21,8 @@ test("the states that translation adds satisfy the interface criteria, on the li
 	page,
 	browser,
 }) => {
+	// The audit walks many states and measures each of them more than once, so it takes the longer limit that a slow machine needs.
+	test.slow();
 	const titles = new Map<string, string>();
 	const slug = freshSlug();
 	const login = await signIn(page);
