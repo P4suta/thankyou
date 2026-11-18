@@ -16,6 +16,7 @@ import {
 	neighborsOf,
 	noteOf,
 	notesOf,
+	notesThrough,
 	openNote,
 	openSession,
 	projectForSender,
@@ -669,6 +670,67 @@ describe("notesOf", () => {
 			notes: [],
 			next: null,
 		});
+	});
+});
+
+describe("notesThrough", () => {
+	useEmptyStorage();
+
+	it("shows every note from the most recent through the one the cursor names, and a next page only while an older note waits", async () => {
+		const makerId = await maker(1);
+		const projectId = await project(1, makerId, "yomydev");
+		for (let n = 1; n <= 7; n += 1) {
+			// Pairs of notes share a timestamp, so the id must break the tie.
+			await note(n, projectId, START + Math.floor(n / 2));
+		}
+		await eraseNote(db(), makerId, aSlug("yomydev"), aNoteId(6), START);
+		const cursor = (n: number) => ({
+			createdAt: at(START + Math.floor(n / 2)),
+			id: aNoteId(n),
+		});
+
+		const part = await notesThrough(db(), makerId, projectId, cursor(4));
+		const all = await notesThrough(db(), makerId, projectId, cursor(1));
+
+		expect(part.notes.map((entry) => entry.id)).toEqual([7, 5, 4].map(aNoteId));
+		expect(part.next).toEqual(cursor(4));
+		expect(all.notes.map((entry) => entry.id)).toEqual(
+			[7, 5, 4, 3, 2, 1].map(aNoteId),
+		);
+		expect(all.next).toBeNull();
+	});
+
+	it("stops at its limit and leads on from there", async () => {
+		const makerId = await maker(1);
+		const projectId = await project(1, makerId, "yomydev");
+		for (let n = 1; n <= 5; n += 1) {
+			await note(n, projectId, START + n);
+		}
+
+		const page = await notesThrough(
+			db(),
+			makerId,
+			projectId,
+			{ createdAt: at(START + 1), id: aNoteId(1) },
+			3,
+		);
+
+		expect(page.notes.map((entry) => entry.id)).toEqual([5, 4, 3].map(aNoteId));
+		expect(page.next).toEqual({ createdAt: START + 3, id: aNoteId(3) });
+	});
+
+	it("shows nothing to a maker who does not hold the project", async () => {
+		const owner = await maker(1);
+		const other = await maker(2);
+		const projectId = await project(1, owner, "yomydev");
+		await note(1, projectId);
+
+		expect(
+			await notesThrough(db(), other, projectId, {
+				createdAt: START,
+				id: aNoteId(1),
+			}),
+		).toEqual({ notes: [], next: null });
 	});
 });
 

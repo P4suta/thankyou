@@ -661,6 +661,41 @@ export async function notesOf(
 	};
 }
 
+/** As many notes as one page shows at most when it shows every note down to a place in the list: fifty pages of them. */
+const NOTES_THROUGH_MAX = NOTES_PER_PAGE * 50;
+
+/**
+ * Every note a maker can still read from the most recent through the one the cursor names, and the cursor of the next page when an older note waits.
+ * A maker who scrolled far and comes back gets the same notes in one page, so the browser can return to the same place.
+ */
+export async function notesThrough(
+	db: D1Database,
+	maker: MakerId,
+	project: ProjectId,
+	through: NoteCursor,
+	limit: number = NOTES_THROUGH_MAX,
+): Promise<NotePage> {
+	const { results } = await db
+		.prepare(
+			`SELECT ${NOTE_COLUMNS}
+			FROM notes n
+			WHERE n.project_id = ?1 AND n.maker_id = ?2 AND n.erased_at IS NULL
+				AND (n.created_at > ?3 OR (n.created_at = ?3 AND n.id >= ?4))
+			ORDER BY n.created_at DESC, n.id DESC
+			LIMIT ?5`,
+		)
+		.bind(project, maker, through.createdAt, through.id, limit)
+		.all();
+	const notes = results.map(noteFrom);
+	const last = notes.at(-1);
+	if (last === undefined) {
+		return { notes, next: null };
+	}
+	const cursor = { createdAt: last.createdAt, id: last.id };
+	const older = await notesOf(db, maker, project, cursor);
+	return { notes, next: older.notes.length > 0 ? cursor : null };
+}
+
 export async function noteOf(
 	db: D1Database,
 	maker: MakerId,

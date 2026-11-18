@@ -20,7 +20,7 @@ import type {
 	ProjectSummary,
 	StoppedProject,
 } from "./repository.ts";
-import { COPY_LINK, SENT_RETURN, SHOW_CURRENT } from "./scripts.ts";
+import { COPY_LINK, MORE_NOTES, SENT_RETURN, SHOW_CURRENT } from "./scripts.ts";
 import { SHEET } from "./sheet.ts";
 
 /** What every page shows around its content, whichever page it is. */
@@ -32,6 +32,8 @@ export type Frame = {
 	readonly contact: string | null;
 	/** The nonce that admits this response's scripts where its policy names one, as beside the bot check's widget; elsewhere the policy names each script's digest. */
 	readonly nonce: string | null;
+	/** Whether the page carries the script that loads it again when the browser brings back the copy it kept: a page a signed-in maker asked for, and never one that answers a post. */
+	readonly current: boolean;
 };
 
 /** The route sets the frame once for the page it answers with, so no page passes it along. */
@@ -40,6 +42,7 @@ export const FrameContext = createContext<Frame>({
 	operator: false,
 	contact: null,
 	nonce: null,
+	current: false,
 });
 
 /** The path of a project's link: the maker's login as GitHub spells it, then the slug the maker chose. */
@@ -143,7 +146,8 @@ type PageProps = {
  * The page carries its styles inside itself, so it shows after one request.
  */
 const Page = ({ title, heading, description, head, children }: PageProps) => {
-	const { signedIn, operator, contact, nonce } = useContext(FrameContext);
+	const { signedIn, operator, contact, nonce, current } =
+		useContext(FrameContext);
 	return (
 		<html lang="en">
 			<head>
@@ -155,8 +159,8 @@ const Page = ({ title, heading, description, head, children }: PageProps) => {
 				)}
 				<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 				<style>{raw(SHEET)}</style>
-				{/* A maker's page shows what a maker did since: a page the browser kept in memory loads again. */}
-				{signedIn ? (
+				{/* A maker's page shows what the maker did since: a copy the browser kept loads again. */}
+				{current ? (
 					<script nonce={nonce ?? undefined}>{raw(SHOW_CURRENT)}</script>
 				) : null}
 				{head}
@@ -736,6 +740,12 @@ export const ProjectPage = ({
 	readonly next: NoteCursor | null;
 }) => {
 	const link = origin + sendPath({ makerLogin: login, slug: project.slug });
+	const last = notes.at(-1);
+	/** How far the list reaches: the place of its last note, which the page's address takes on once older notes arrive. */
+	const reach =
+		last === undefined
+			? undefined
+			: encodeCursor({ createdAt: last.createdAt, id: last.id });
 	return (
 		<Page
 			title={COPY.project.title(project.name)}
@@ -783,7 +793,7 @@ export const ProjectPage = ({
 					<p class="hint">
 						{COPY.project.tally(project.noteCount, project.unreadCount)}
 					</p>
-					<ol class="letters">
+					<ol class="letters" data-through={reach}>
 						{notes.map((note) => (
 							<li>
 								<Envelope note={note} slug={project.slug} />
@@ -794,15 +804,20 @@ export const ProjectPage = ({
 			)}
 			{next === null ? null : (
 				<p>
-					<Go
-						to={`/projects/${project.slug}?before=${encodeURIComponent(encodeCursor(next))}`}
-						icon="arrow-down"
+					{/* Older notes arrive as the maker scrolls; this link serves a browser without scripts, and it names where the list goes on. */}
+					<a
+						id="older-notes"
+						data-loading={COPY.project.olderLoading}
+						href={`/projects/${project.slug}?before=${encodeURIComponent(encodeCursor(next))}`}
 					>
+						<Icon name="arrow-down" />
 						{COPY.project.older}
-					</Go>
+					</a>
+					<span class="quiet" id="older-status" role="status"></span>
 				</p>
 			)}
 			<script>{raw(COPY_LINK)}</script>
+			{next === null ? null : <script>{raw(MORE_NOTES)}</script>}
 		</Page>
 	);
 };

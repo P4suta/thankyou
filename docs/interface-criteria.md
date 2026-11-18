@@ -73,7 +73,12 @@ A browser that keeps its clipboard closed gets the link selected, to copy by han
 
 Every response carries `Cache-Control: no-store`, so a page a maker returns to comes from the server as it is now.
 Chrome still brings such a page back from its memory, as the page was before the maker opened or erased a note.
-Every page of a signed-in maker therefore carries a script that loads the page again when the browser restores it from memory.
+Every page that a signed-in maker asks for therefore carries a script that loads the page again when the browser restores it.
+A page that answers a post carries no such script, because loading it again would send the form again.
+Older notes arrive as a maker scrolls toward the end of a project's list, and a browser without scripts gets a link to them there.
+The address then says how far the list reached, and the server shows that far in one page.
+The way back from a note therefore returns to the same notes at the same place.
+While older notes load, an element with the `status` role says so.
 A sender who goes back after sending meets the confirmation and never the form that sent the note.
 A script beside the form does that: it keeps a mark in the tab's session storage and replaces the form's place in the history.
 The mark reaches no server and ends with the tab, and the privacy notice names it.
@@ -165,7 +170,7 @@ A post with an expired or missing token returns the form with the typed values.
 ## Keyboard, focus, and targets
 
 The Tab key reaches every link, field, and button in document order, and no element has a positive `tabindex`.
-The service's three scripts handle no key, so the keyboard behavior of each control is the browser's own.
+The service's four scripts handle no key, so the keyboard behavior of each control is the browser's own.
 A focused element shows a solid outline at least 3 CSS pixels wide.
 [Success criterion 2.4.7](https://www.w3.org/TR/WCAG22/#focus-visible) requires a visible focus indicator.
 No authored element uses fixed or sticky positioning, so nothing hides a focused element.
@@ -240,6 +245,7 @@ A browser test moves the pointer over the send form, focuses a field, and finds 
 A style test finds no motion outside the reduced-motion guard, no animated property other than `transform`, and no motion longer than one second.
 Route tests open a note by a post, and find that a safe request leaves it sealed.
 Browser tests copy a link, find no copy button without scripts, and find the heart at rest after its burst.
+One scrolls a list of 45 notes to its end, opens the oldest, goes back, and finds the same notes.
 In three engines they go back after sending and after erasing.
 `just lighthouse` audits ten pages with Lighthouse at the release gate.
 It requires the full score for accessibility and best practices on every page, and for search on the three indexed pages.

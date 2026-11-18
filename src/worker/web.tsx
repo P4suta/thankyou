@@ -53,6 +53,7 @@ import {
 	neighborsOf,
 	noteOf,
 	notesOf,
+	notesThrough,
 	openNote,
 	openSession,
 	type ProjectForSender,
@@ -69,7 +70,11 @@ import {
 	summaryOf,
 	unblockAccount,
 } from "./repository.ts";
-import { copyLinkSource, showCurrentSource } from "./scripts.ts";
+import {
+	copyLinkSource,
+	moreNotesSource,
+	showCurrentSource,
+} from "./scripts.ts";
 import { sheetSource } from "./sheet.ts";
 import {
 	AccountDeletedPage,
@@ -113,8 +118,8 @@ type AppEnv = {
 		maker: Maker | null;
 		/** The nonce of the scripts on the page this response carries, or null for a page without the widget. */
 		widgetNonce: string | null;
-		/** What the policy names for the script that one page alone carries inside itself, or null for a page without such a script. */
-		scriptSource: string | null;
+		/** What the policy names for the scripts that one page alone carries inside itself, in the page's own order. */
+		scriptSources: readonly string[];
 		/** Whether the response is a page framed for a signed-in maker, which carries the script every such page shares. */
 		makerPage: boolean;
 	};
@@ -179,9 +184,11 @@ function page(c: AppContext, node: Child, status: ContentfulStatusCode = 200) {
 		operator: isOperator(c),
 		contact: c.get("config").OPERATOR_CONTACT_URL,
 		nonce: c.get("widgetNonce"),
+		// A page that answers a post must never load again by itself, so the script that does that goes to requested pages alone.
+		current: c.get("maker") !== null && c.req.method === "GET",
 	};
 	// A signed-in maker's page carries the script that loads it again from the browser's memory, so the policy has to admit that script.
-	c.set("makerPage", frame.signedIn);
+	c.set("makerPage", frame.current);
 	return c.html(
 		html`<!DOCTYPE html>${<FrameContext.Provider value={frame}>{node}</FrameContext.Provider>}`,
 		status,
@@ -278,17 +285,17 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		c.set("ports", portsFor(c.env, config));
 		c.set("maker", null);
 		c.set("widgetNonce", null);
-		c.set("scriptSource", null);
+		c.set("scriptSources", []);
 		c.set("makerPage", false);
 		await next();
-		const pageScript = c.get("scriptSource");
+
 		c.header(
 			"Content-Security-Policy",
 			contentSecurityPolicy(config, await sheetSource(), {
 				widgetNonce: c.get("widgetNonce"),
 				sources: [
 					...(c.get("makerPage") ? [await showCurrentSource()] : []),
-					...(pageScript === null ? [] : [pageScript]),
+					...c.get("scriptSources"),
 				],
 			}),
 		);
@@ -689,14 +696,22 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		if (project === null) {
 			return notFound(c);
 		}
-		const before = decodeCursor(c.req.query("before") ?? "");
-		const { notes, next } = await notesOf(
-			c.env.DB,
-			maker.id,
-			project.id,
-			before,
-		);
-		c.set("scriptSource", await copyLinkSource());
+		// `through` asks for every note down to a place in the list, which is where a maker who scrolled had reached.
+		// It outranks `before`, which asks for the one page after a place.
+		const through = decodeCursor(c.req.query("through") ?? "");
+		const { notes, next } =
+			through === null
+				? await notesOf(
+						c.env.DB,
+						maker.id,
+						project.id,
+						decodeCursor(c.req.query("before") ?? ""),
+					)
+				: await notesThrough(c.env.DB, maker.id, project.id, through);
+		c.set("scriptSources", [
+			await copyLinkSource(),
+			...(next === null ? [] : [await moreNotesSource()]),
+		]);
 		return page(
 			c,
 			<ProjectPage

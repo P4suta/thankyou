@@ -178,6 +178,7 @@ export const COPY = {
 		options: "Options",
 		erase: "Erase this note",
 		older: "Older notes",
+		olderLoading: "Loading older notes",
 		settings: "Project settings",
 	},
 	note: {

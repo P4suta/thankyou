@@ -198,7 +198,7 @@ describe("every response", () => {
 			expect(current?.attributes).toBe("");
 			// A page that the browser kept in memory shows the notes as they were, so it asks the server once more.
 			expect(current?.code).toMatch(
-				/pageshow[\s\S]*persisted[\s\S]*location\.replace/u,
+				/pageshow[\s\S]*persisted[\s\S]*location\.reload/u,
 			);
 			expect(response.headers.get("content-security-policy")).toBe(
 				`default-src 'none'; style-src '${await styleHash(styles)}'; img-src 'self'; script-src '${await styleHash(current?.code ?? "")}'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
@@ -212,6 +212,17 @@ describe("every response", () => {
 		expect(new Set(nonces).size).toBe(1);
 		expect(nonces[0]).toBeDefined();
 		expect(inlineScripts(visitor.text)).toEqual([]);
+		// A page that answers a post never loads again by itself, since loading it again would send the form again.
+		const refused = await app.post(
+			"/register-project",
+			{ name: "", slug: "No" },
+			{ cookies },
+		);
+		expect(refused.status).toBe(422);
+		expect(inlineScripts(refused.text)).toEqual([]);
+		expect(
+			refused.response.headers.get("content-security-policy"),
+		).not.toContain("script-src");
 		expect(
 			visitor.response.headers.get("content-security-policy"),
 		).not.toContain("script-src");
@@ -1666,6 +1677,97 @@ describe("a project's notes", () => {
 		expect(count(second.text, /<button class="tile sealed"/gu)).toBe(1);
 		expect(second.text).toContain(COPY.project.from("Sender 0"));
 		expect(second.text).not.toContain(COPY.project.older);
+	});
+
+	it("names how far its list reaches, and shows that far again when the address asks for it", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies);
+		const total = NOTES_PER_PAGE * 2 + 5;
+		for (let n = 0; n < total; n += 1) {
+			app.ports.clock += 1000;
+			await app.post(
+				"/to/maker-1/yomydev",
+				noteFields({
+					name: `Sender ${n}`,
+					submission: n.toString(16).padStart(64, "0"),
+				}),
+			);
+		}
+		const tiles = (text: string) =>
+			count(text, /<button class="tile sealed"/gu);
+		const reach = (text: string) =>
+			/<ol class="letters" data-through="([^"]+)">/u.exec(text)?.[1] ?? "";
+		const older = (text: string) =>
+			/<a id="older-notes" data-loading="([^"]*)" href="([^"]+)">/u.exec(text);
+
+		const first = await app.get("/projects/yomydev", cookies);
+		const second = await app.get(older(first.text)?.[2] ?? "", cookies);
+		const far = await app.get(
+			`/projects/yomydev?through=${encodeURIComponent(reach(second.text))}`,
+			cookies,
+		);
+		const whole = await app.get(
+			`/projects/yomydev?through=${encodeURIComponent(reach(far.text))}&before=x`,
+			cookies,
+		);
+		const end = await app.get(older(far.text)?.[2] ?? "", cookies);
+		const all = await app.get(
+			`/projects/yomydev?through=${encodeURIComponent(reach(end.text))}`,
+			cookies,
+		);
+
+		// The link to older notes starts where the list ends, and a line for assistive technology waits beside it.
+		expect(older(first.text)?.[1]).toBe(COPY.project.olderLoading);
+		expect(older(first.text)?.[2]).toBe(
+			`/projects/yomydev?before=${encodeURIComponent(reach(first.text))}`,
+		);
+		expect(first.text).toContain(
+			'<span class="quiet" id="older-status" role="status"></span>',
+		);
+		expect(tiles(first.text)).toBe(NOTES_PER_PAGE);
+		expect(tiles(second.text)).toBe(NOTES_PER_PAGE);
+		// The address of a list that reached two pages shows both pages at once, from the newest note.
+		expect(tiles(far.text)).toBe(NOTES_PER_PAGE * 2);
+		expect(far.text).toContain(COPY.project.from(`Sender ${total - 1}`));
+		expect(reach(far.text)).toBe(reach(second.text));
+		expect(older(far.text)?.[2]).toBe(older(second.text)?.[2]);
+		expect(tiles(whole.text)).toBe(NOTES_PER_PAGE * 2);
+		expect(tiles(all.text)).toBe(total);
+		expect(older(all.text)).toBeNull();
+		expect(
+			tiles((await app.get("/projects/yomydev?through=garbage", cookies)).text),
+		).toBe(NOTES_PER_PAGE);
+	});
+
+	it("carries the script that brings older notes only while older notes wait, and admits it by its digest", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies);
+		for (let n = 0; n <= NOTES_PER_PAGE; n += 1) {
+			app.ports.clock += 1000;
+			await app.post(
+				"/to/maker-1/yomydev",
+				noteFields({ submission: n.toString(16).padStart(64, "0") }),
+			);
+		}
+
+		const first = await app.get("/projects/yomydev", cookies);
+		const last = await app.get(
+			/<a id="older-notes"[^>]*href="([^"]+)"/u.exec(first.text)?.[1] ?? "",
+			cookies,
+		);
+
+		const scripts = inlineScripts(first.text);
+		expect(scripts).toHaveLength(3);
+		const more = scripts[2]?.code ?? "";
+		expect(more).toMatch(/IntersectionObserver[\s\S]*fetch\([\s\S]*through/u);
+		// It asks this service alone, at the address the page's own link names.
+		expect(more).not.toMatch(/https?:|document\.cookie|<\/script|<!--|\/\*/u);
+		expect(first.response.headers.get("content-security-policy")).toContain(
+			`script-src ${(await Promise.all(scripts.map(async ({ code }) => `'${await styleHash(code)}'`))).join(" ")};`,
+		);
+		expect(inlineScripts(last.text)).toHaveLength(2);
 	});
 
 	it("ignores a cursor it can't read", async () => {

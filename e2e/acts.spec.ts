@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { COPY } from "../src/worker/copy.ts";
-import { freshSlug, registerProject, signIn } from "./journey.ts";
+import { freshSlug, registerProject, signIn, storeNotes } from "./journey.ts";
 
 /** Longer than the copied link's confirmation stays, and shorter than a reader would wait. */
 const CONFIRMATION_TIMEOUT_MS = 5000;
@@ -110,6 +110,79 @@ test("a maker's page that the browser brings back from memory loads again, and a
 	await again;
 	expect(await kept()).toBeNull();
 	await expect(page).toHaveURL(/\/projects$/u);
+});
+
+/** Two pages of notes and five more, so the list grows twice. */
+const STORED_NOTES = 45;
+const NOTES_PER_PAGE = 20;
+
+test("older notes arrive as a maker scrolls, and the way back from a note returns to the same notes at the same place", async ({
+	page,
+	baseURL,
+}) => {
+	const slug = freshSlug();
+	const login = await signIn(page);
+	await registerProject(page, "Scrolling project", slug);
+	await storeNotes(baseURL ?? "", login, slug, STORED_NOTES);
+	await page.reload();
+	const tiles = page.locator(".letters .tile");
+	const toEnd = () =>
+		page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+
+	await expect(tiles).toHaveCount(NOTES_PER_PAGE);
+	await toEnd();
+	await expect(tiles).toHaveCount(NOTES_PER_PAGE * 2);
+	await toEnd();
+	await expect(tiles).toHaveCount(STORED_NOTES);
+	// The list is whole, so the link to older notes is gone, and the address says how far the list reached.
+	await expect(
+		page.getByRole("link", { name: COPY.project.older }),
+	).toHaveCount(0);
+	await expect(page).toHaveURL(/\?through=/u);
+	await expect(page.getByRole("status").last()).toHaveText("");
+
+	// The oldest note sits at the end of the list; the way back from it returns to the whole list, at the place the maker left.
+	const oldest = tiles.last();
+	await expect(oldest).toHaveClass(/sealed/u);
+	await oldest.scrollIntoViewIfNeeded();
+	const left = await page.evaluate(() => scrollY);
+	expect(left).toBeGreaterThan(0);
+	await oldest.click();
+	await expect(page.getByRole("article")).toContainText("Stored note 1.");
+	await page.goBack();
+	await expect(tiles).toHaveCount(STORED_NOTES);
+	// The note the maker opened shows as an open envelope now.
+	await expect(oldest).not.toHaveClass(/sealed/u);
+	await expect
+		.poll(() => page.evaluate(() => scrollY))
+		.toBeGreaterThan(left / 2);
+});
+
+test("a browser without scripts reaches older notes by a link", async ({
+	page,
+	browser,
+	baseURL,
+}) => {
+	const slug = freshSlug();
+	const login = await signIn(page);
+	await registerProject(page, "Paged project", slug);
+	await storeNotes(baseURL ?? "", login, slug, NOTES_PER_PAGE + 1);
+	const plain = await browser.newContext({
+		javaScriptEnabled: false,
+		storageState: await page.context().storageState(),
+	});
+	const quiet = await plain.newPage();
+
+	await quiet.goto(`/projects/${slug}`);
+	await expect(quiet.locator(".letters .tile")).toHaveCount(NOTES_PER_PAGE);
+	await quiet.getByRole("link", { name: COPY.project.older }).click();
+
+	await expect(quiet).toHaveURL(/\?before=/u);
+	await expect(quiet.locator(".letters .tile")).toHaveCount(1);
+	await expect(
+		quiet.getByRole("button", { name: COPY.project.from("Sender 1") }),
+	).toBeVisible();
+	await plain.close();
 });
 
 /** How many animations the page runs now, and how long the longest of them lasts in all. */

@@ -1,7 +1,8 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { type Browser, expect, type Page } from "@playwright/test";
 import { COPY } from "../src/worker/copy.ts";
 import { signInLink } from "../tools/accounts.ts";
+import { LOCAL_DATABASE_ID } from "../tools/seed.ts";
 import { NEW_ACCOUNT_LINK } from "../tools/stand-in.ts";
 
 const SLUG_RANDOM_BYTES = 6;
@@ -61,6 +62,49 @@ export async function registerProject(
 	await page.getByLabel(COPY.register.slugLabel).fill(slug);
 	await page.getByRole("button", { name: COPY.register.submit }).click();
 	await expect(page).toHaveURL(new RegExp(`/projects/${slug}$`, "u"));
+}
+
+const MINUTE_MS = 60_000;
+const SUBMISSION_BYTES = 32;
+
+/**
+ * Puts notes into a project through the dev server's own database API, as the preview's sample data arrives.
+ * A browser can't send this many itself, because the burst limiter refuses the sixth note from one client within a minute.
+ * The notes lie a minute apart, the last one a minute ago, each signed with its number.
+ */
+export async function storeNotes(
+	origin: string,
+	login: string,
+	slug: string,
+	count: number,
+): Promise<void> {
+	const now = Date.now();
+	const response = await fetch(
+		`${origin}/cdn-cgi/local/explorer/api/d1/database/${LOCAL_DATABASE_ID}/raw`,
+		{
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({
+				batch: Array.from({ length: count }, (_, index) => ({
+					sql: "INSERT INTO notes (id, project_id, maker_id, text, sender_name, submission, created_at, screening) SELECT ?1, p.id, p.maker_id, ?2, ?3, ?4, CAST(?5 AS INTEGER), 'clean' FROM projects p JOIN makers m ON m.id = p.maker_id WHERE m.github_login = ?6 AND p.slug = ?7",
+					params: [
+						randomUUID(),
+						`Stored note ${index + 1}.`,
+						`Sender ${index + 1}`,
+						randomBytes(SUBMISSION_BYTES).toString("hex"),
+						String(now - (count - index) * MINUTE_MS),
+						login,
+						slug,
+					],
+				})),
+			}),
+		},
+	);
+	if (!response.ok) {
+		throw new Error(
+			`the dev server stored no notes: ${response.status} ${await response.text()}`,
+		);
+	}
 }
 
 /** Opens a window with no cookies, as a sender who never signed in has. */
