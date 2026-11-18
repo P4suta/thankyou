@@ -4,6 +4,7 @@ import {
 	addMillis,
 	githubLogin,
 	githubUserId,
+	githubUserIdFrom,
 	instant,
 	loginKey,
 	makerId,
@@ -173,6 +174,48 @@ describe("loginKey", () => {
 				expect(key).toBe(login.toLowerCase());
 				expect(githubLogin(key)).toBe(key);
 				expect(loginKey(githubLogin(login.toUpperCase()) ?? login)).toBe(key);
+			}),
+		);
+	});
+});
+
+describe("githubUserIdFrom", () => {
+	it("reads a positive whole number written in decimal digits, and nothing else", () => {
+		fc.assert(
+			fc.property(fc.integer({ min: 1 }), (id) => {
+				expect(githubUserIdFrom(String(id))).toBe(id);
+			}),
+		);
+	});
+
+	it.each([
+		"",
+		"0",
+		"007",
+		"-1",
+		"+1",
+		"1.5",
+		"1e3",
+		"0x10",
+		" 12",
+		"12 ",
+		"12\n",
+		"12abc",
+		"abc12",
+		"1a2",
+		// Digits of another script, which a looser reader of numbers takes for twelve.
+		"\u{661}\u{662}",
+		"9007199254740993",
+	])("names no account for %j", (text) => {
+		expect(githubUserIdFrom(text)).toBeNull();
+	});
+
+	it("reads no text that a number reads loosely", () => {
+		fc.assert(
+			fc.property(fc.string(), (text) => {
+				const id = githubUserIdFrom(text);
+				// Whatever it reads writes back as the same digits, so no second spelling names an account.
+				expect(id === null || String(id) === text).toBe(true);
 			}),
 		);
 	});

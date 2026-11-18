@@ -12,7 +12,7 @@ import showCurrent from "./scripts/show-current.js?raw";
 export function compactScript(script: string): string {
 	const body = script
 		.replaceAll(/\/\*[\s\S]*?\*\//gu, "")
-		.replaceAll(/^\s*\/\/.*$/gmu, "")
+		.replaceAll(/^\s*\/\/.*/gmu, "")
 		.replaceAll(/^\s+/gmu, "")
 		.trim();
 	return `{\n${body}\n}`;

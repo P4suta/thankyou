@@ -8,7 +8,13 @@ import {
 	screeningFrom,
 } from "../core/screening.ts";
 import type { Config } from "./env.ts";
-import { type Fetch, upstreamInit } from "./upstream.ts";
+import { faultOf } from "./fault.ts";
+import {
+	answered,
+	type Fetch,
+	UpstreamFailure,
+	upstreamInit,
+} from "./upstream.ts";
 
 const AnswersSchema = z.object({
 	answers: z.record(
@@ -55,21 +61,20 @@ export async function screenWithJev(
 				body: JSON.stringify(jevRequest(config.SCREENING_MODEL, text)),
 			}),
 		);
-		if (!response.ok) {
-			throw new Error(`the screening model answered ${response.status}`);
-		}
-		const { answers } = AnswersSchema.parse(await response.json());
+		const { answers } = AnswersSchema.parse(
+			await answered(response, "the screening model").json(),
+		);
 		const probabilities = probabilitiesFrom(
 			Object.fromEntries(
 				Object.entries(answers).map(([id, answer]) => [id, answer.noul]),
 			),
 		);
-		return probabilities === null ? "unscreened" : screeningFrom(probabilities);
+		if (probabilities === null) {
+			throw new UpstreamFailure("the screening model left a question open");
+		}
+		return screeningFrom(probabilities);
 	} catch (error) {
-		console.warn(
-			"screening is unavailable",
-			error instanceof Error ? error.name : typeof error,
-		);
+		console.warn("screening is unavailable", faultOf(error));
 		return "unscreened";
 	}
 }

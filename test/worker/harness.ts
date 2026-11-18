@@ -95,7 +95,21 @@ export function harness(
 ) {
 	const ports = new FakePorts();
 	const app = createApp(() => ports);
-	const bindings = { ...env, ...LOCAL_VARIABLES, ...variables };
+	/** Every statement a request prepared, in order, so a test can count what a request costs the database. */
+	const statements: string[] = [];
+	const DB = new Proxy(env.DB, {
+		get(database, name) {
+			const member: unknown = Reflect.get(database, name);
+			if (name === "prepare") {
+				return (sql: string) => {
+					statements.push(sql);
+					return database.prepare(sql);
+				};
+			}
+			return typeof member === "function" ? member.bind(database) : member;
+		},
+	});
+	const bindings = { ...env, ...LOCAL_VARIABLES, ...variables, DB };
 	const origin = variables.PUBLIC_ORIGIN ?? ORIGIN;
 
 	async function send(
@@ -108,7 +122,8 @@ export function harness(
 			headers.set("cookie", init.cookies);
 		}
 		const response = await app.request(
-			`${origin}${path}`,
+			// A test of the origin check asks at another host than the configured one, so a whole address goes through as it is.
+			/^https?:/u.test(path) ? path : `${origin}${path}`,
 			{ ...init, headers },
 			bindings,
 			context,
@@ -178,7 +193,7 @@ export function harness(
 		return `session=${session}`;
 	}
 
-	return { ports, get, post, send, signInAs };
+	return { ports, get, post, send, signInAs, statements };
 }
 
 /** The value of the first form control with this name in a page, or nothing when the page has none. */

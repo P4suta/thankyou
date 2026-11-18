@@ -1,10 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { SCREENING_QUESTION_IDS } from "../../src/core/screening.ts";
+import {
+	SCREENING_QUESTION_IDS,
+	SCREENING_QUESTIONS,
+} from "../../src/core/screening.ts";
 import { pkceChallenge, sha256Hex } from "../../src/worker/crypto.ts";
+import { faultOf, NamedFault } from "../../src/worker/fault.ts";
 import { authorizeUrl, identifyWithGithub } from "../../src/worker/github.ts";
 import { screenWithJev } from "../../src/worker/screening.ts";
 import { checkWithTurnstile } from "../../src/worker/turnstile.ts";
+import { answered, UpstreamFailure } from "../../src/worker/upstream.ts";
 import { configWith, json, recordingFetch } from "./config.ts";
 import { aText } from "./support.ts";
 
@@ -270,6 +275,209 @@ describe("screenWithJev", () => {
 
 		expect(await screenWithJev(config, aText("Thank you!"), fetch)).toBe(
 			"unscreened",
+		);
+	});
+});
+
+const QUIET_ANSWERS = Object.fromEntries(
+	SCREENING_QUESTION_IDS.map((id) => [id, { type: "noul", noul: 0.05 }]),
+);
+
+describe("an upstream that answers with a failure", () => {
+	/** The lines the adapters log, with nothing printed while a test runs. */
+	const warnings = () => vi.spyOn(console, "warn").mockImplementation(() => {});
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it("identifies nobody when GitHub fails the exchange with a token in its body, and asks for no user", async () => {
+		const logged = warnings();
+		const { calls, fetch } = recordingFetch([
+			json({ access_token: "token-1" }, 500),
+			json({ id: 1, login: "octocat" }),
+		]);
+
+		expect(
+			await identifyWithGithub(config, "code-1", VERIFIER, fetch),
+		).toBeNull();
+		expect(calls).toHaveLength(1);
+		expect(logged.mock.calls).toEqual([
+			[
+				"sign-in could not reach an identity",
+				"the token exchange answered 500",
+			],
+		]);
+	});
+
+	it("identifies nobody when GitHub fails the user request with an account in its body", async () => {
+		const logged = warnings();
+		const { fetch } = recordingFetch([
+			json({ access_token: "token-1" }),
+			json({ id: 1, login: "octocat" }, 500),
+		]);
+
+		expect(
+			await identifyWithGithub(config, "code-1", VERIFIER, fetch),
+		).toBeNull();
+		expect(logged.mock.calls).toEqual([
+			["sign-in could not reach an identity", "the user request answered 500"],
+		]);
+	});
+
+	it("passes nobody's bot check on a failed answer that says the token passed", async () => {
+		const logged = warnings();
+		const { fetch } = recordingFetch([
+			json({ success: true, hostname: "localhost" }, 500),
+		]);
+
+		expect(await checkWithTurnstile(config, "token-1", fetch)).toBe(
+			"unavailable",
+		);
+		expect(logged.mock.calls).toEqual([
+			["the bot check is unavailable", "the bot check answered 500"],
+		]);
+	});
+
+	it.each([
+		[
+			"a failed answer that calls the note clean",
+			json({ answers: QUIET_ANSWERS }, 503),
+			"the screening model answered 503",
+		],
+		[
+			"an answer that leaves a question out",
+			json({ answers: { sells: { type: "noul", noul: 0.1 } } }),
+			"the screening model left a question open",
+		],
+	])(
+		"leaves a note unscreened on %s, and says so in the log",
+		async (_name, answer, said) => {
+			const logged = warnings();
+			const { fetch } = recordingFetch([answer]);
+
+			expect(await screenWithJev(config, aText("Thank you!"), fetch)).toBe(
+				"unscreened",
+			);
+			expect(logged.mock.calls).toEqual([["screening is unavailable", said]]);
+		},
+	);
+
+	it("says of a fault only what the service named itself, the kind of an error, or the kind of anything else", () => {
+		expect(faultOf(new UpstreamFailure("the bot check answered 500"))).toBe(
+			"the bot check answered 500",
+		);
+		// An error from elsewhere may quote what a request carried, so its words stay out of the log.
+		expect(faultOf(new TypeError("client-secret"))).toBe("TypeError");
+		expect(faultOf("client-secret")).toBe("string");
+		expect(faultOf(undefined)).toBe("undefined");
+		expect(faultOf(new NamedFault("a stored slug is invalid"))).toBe(
+			"a stored slug is invalid",
+		);
+	});
+
+	it("takes an answer that the upstream marks as fine, and refuses any other by its status", () => {
+		const fine = new Response("{}", { status: 200 });
+
+		expect(answered(fine, "the bot check")).toBe(fine);
+		expect(() =>
+			answered(new Response("{}", { status: 302 }), "the bot check"),
+		).toThrow(new UpstreamFailure("the bot check answered 302"));
+	});
+
+	it("logs the kind of a fault and nothing a request carried", async () => {
+		const logged = warnings();
+		const unreachable = () =>
+			recordingFetch([
+				new TypeError("client-secret token-1 Thank you! turnstile-secret"),
+			]).fetch;
+
+		await identifyWithGithub(config, "code-1", VERIFIER, unreachable());
+		await checkWithTurnstile(config, "token-1", unreachable());
+		await screenWithJev(config, aText("Thank you!"), unreachable());
+
+		expect(logged.mock.calls).toEqual([
+			["sign-in could not reach an identity", "TypeError"],
+			["the bot check is unavailable", "TypeError"],
+			["screening is unavailable", "TypeError"],
+		]);
+	});
+
+	it("logs nothing when an upstream answers as it should", async () => {
+		const logged = warnings();
+
+		await identifyWithGithub(
+			config,
+			"code-1",
+			VERIFIER,
+			recordingFetch([
+				json({ access_token: "token-1" }),
+				json({ id: 1, login: "octocat" }),
+			]).fetch,
+		);
+		await checkWithTurnstile(
+			config,
+			"token-1",
+			recordingFetch([json({ success: false })]).fetch,
+		);
+		await screenWithJev(
+			config,
+			aText("Thank you!"),
+			recordingFetch([json({ answers: QUIET_ANSWERS })]).fetch,
+		);
+
+		expect(logged.mock.calls).toEqual([]);
+	});
+});
+
+describe("what each upstream request says of itself", () => {
+	it("tells GitHub the form of the exchange and the version of its interface", async () => {
+		const { calls, fetch } = recordingFetch([
+			json({ access_token: "token-1" }),
+			json({ id: 1, login: "octocat" }),
+		]);
+
+		await identifyWithGithub(config, "code-1", VERIFIER, fetch);
+
+		const [exchange, user] = calls;
+		expect(header(exchange?.init ?? {}, "content-type")).toBe(
+			"application/x-www-form-urlencoded",
+		);
+		expect(header(user?.init ?? {}, "accept")).toBe(
+			"application/vnd.github+json",
+		);
+	});
+
+	it("tells the bot check and the screening model that the body is JSON", async () => {
+		const turnstile = recordingFetch([
+			json({ success: true, hostname: "localhost" }),
+		]);
+		const screening = recordingFetch([json({ answers: QUIET_ANSWERS })]);
+
+		await checkWithTurnstile(config, "token-1", turnstile.fetch);
+		await screenWithJev(config, aText("Thank you!"), screening.fetch);
+
+		expect(header(turnstile.calls[0]?.init ?? {}, "content-type")).toBe(
+			"application/json",
+		);
+		expect(header(screening.calls[0]?.init ?? {}, "content-type")).toBe(
+			"application/json",
+		);
+		expect(screening.calls[0]?.init.method).toBe("POST");
+	});
+
+	it("asks each screening question as a probability, in the words of the rule", async () => {
+		const { calls, fetch } = recordingFetch([json({ answers: QUIET_ANSWERS })]);
+
+		await screenWithJev(config, aText("Thank you!"), fetch);
+
+		expect(JevBody.parse(sentJson(calls[0]?.init ?? {})).questions).toEqual(
+			Object.fromEntries(
+				SCREENING_QUESTION_IDS.map((id) => [
+					id,
+					{ type: "noul", instructions: SCREENING_QUESTIONS[id] },
+				]),
+			),
 		);
 	});
 });

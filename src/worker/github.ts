@@ -6,7 +6,8 @@ import {
 	githubUserId,
 } from "../core/types.ts";
 import type { Config } from "./env.ts";
-import { type Fetch, upstreamInit } from "./upstream.ts";
+import { faultOf } from "./fault.ts";
+import { answered, type Fetch, upstreamInit } from "./upstream.ts";
 
 export type GithubIdentity = {
 	readonly userId: GithubUserId;
@@ -64,10 +65,9 @@ async function exchange(
 			}).toString(),
 		}),
 	);
-	if (!response.ok) {
-		throw new Error(`the token exchange answered ${response.status}`);
-	}
-	return TokenSchema.parse(await response.json()).access_token;
+	return TokenSchema.parse(
+		await answered(response, "the token exchange").json(),
+	).access_token;
 }
 
 async function user(
@@ -85,10 +85,9 @@ async function user(
 			},
 		}),
 	);
-	if (!response.ok) {
-		throw new Error(`the user request answered ${response.status}`);
-	}
-	const { id, login } = UserSchema.parse(await response.json());
+	const { id, login } = UserSchema.parse(
+		await answered(response, "the user request").json(),
+	);
 	const userId = githubUserId(id);
 	const name = githubLogin(login);
 	return userId === null || name === null ? null : { userId, login: name };
@@ -108,10 +107,7 @@ export async function identifyWithGithub(
 		const token = await exchange(config, code, verifier, fetchImpl);
 		return await user(config, token, fetchImpl);
 	} catch (error) {
-		console.warn(
-			"sign-in could not reach an identity",
-			error instanceof Error ? error.name : typeof error,
-		);
+		console.warn("sign-in could not reach an identity", faultOf(error));
 		return null;
 	}
 }

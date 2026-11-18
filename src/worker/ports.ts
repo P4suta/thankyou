@@ -5,6 +5,7 @@ import type { Screening } from "../core/screening.ts";
 import { type Instant, instant } from "../core/types.ts";
 import { randomToken } from "./crypto.ts";
 import type { Config } from "./env.ts";
+import { NamedFault } from "./fault.ts";
 import { type GithubIdentity, identifyWithGithub } from "./github.ts";
 import { screenWithJev } from "./screening.ts";
 import { checkWithTurnstile } from "./turnstile.ts";
@@ -23,17 +24,18 @@ export type Ports = {
 	readonly screen: (text: NoteText) => Promise<Screening>;
 };
 
-function now(): Instant {
-	const at = instant(Date.now());
+/** The instant a clock of the platform reports; a clock that reports none is a fault, and nothing a visitor could cause. */
+export function instantOf(ms: number): Instant {
+	const at = instant(ms);
 	if (at === null) {
-		throw new Error("the clock returned an invalid instant");
+		throw new NamedFault("the clock returned an invalid instant");
 	}
 	return at;
 }
 
 export function productionPorts(env: Env, config: Config): Ports {
 	return {
-		now,
+		now: () => instantOf(Date.now()),
 		generateId: () => crypto.randomUUID(),
 		token: randomToken,
 		identify: (code, verifier) => identifyWithGithub(config, code, verifier),

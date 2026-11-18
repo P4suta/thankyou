@@ -1,7 +1,8 @@
 import { z } from "zod";
 import type { BotCheck } from "../core/note-intake.ts";
 import type { Config } from "./env.ts";
-import { type Fetch, upstreamInit } from "./upstream.ts";
+import { faultOf } from "./fault.ts";
+import { answered, type Fetch, upstreamInit } from "./upstream.ts";
 
 const VerdictSchema = z.object({
 	success: z.boolean(),
@@ -33,19 +34,15 @@ export async function checkWithTurnstile(
 				}),
 			}),
 		);
-		if (!response.ok) {
-			throw new Error(`the bot check answered ${response.status}`);
-		}
-		const verdict = VerdictSchema.parse(await response.json());
+		const verdict = VerdictSchema.parse(
+			await answered(response, "the bot check").json(),
+		);
 		return verdict.success &&
 			verdict.hostname === new URL(config.PUBLIC_ORIGIN).hostname
 			? "passed"
 			: "failed";
 	} catch (error) {
-		console.warn(
-			"the bot check is unavailable",
-			error instanceof Error ? error.name : typeof error,
-		);
+		console.warn("the bot check is unavailable", faultOf(error));
 		return "unavailable";
 	}
 }

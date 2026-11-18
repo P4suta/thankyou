@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	COPY_LINK,
 	compactScript,
@@ -30,6 +30,25 @@ describe("compactScript", () => {
 			"{\nconst one = 1;\nfunction two() {\nreturn one + 1;\n}\n}",
 		);
 	});
+
+	it("drops a comment that fills a line, and keeps two slashes that follow code or stand inside text", () => {
+		const script = [
+			"// A line of its own.",
+			'const address = "//example.test/path";',
+			"\t// An indented line of its own.",
+			"const pattern = /a\\/\\//u; // what follows code stays",
+			"",
+		].join("\n");
+
+		expect(compactScript(script)).toBe(
+			[
+				"{",
+				'const address = "//example.test/path";',
+				"const pattern = /a\\/\\//u; // what follows code stays",
+				"}",
+			].join("\n"),
+		);
+	});
 });
 
 describe("the scripts a page carries", () => {
@@ -54,5 +73,20 @@ describe("the scripts a page carries", () => {
 
 	it("names the digest of the script that copies a link, as a policy needs it", async () => {
 		expect(await copyLinkSource()).toBe(`'${await styleHash(COPY_LINK)}'`);
+	});
+
+	it("works a script's digest out once, however many responses name it", async () => {
+		// A copy of the module that no earlier test warmed, so this test sees the first digest and the ones after it.
+		vi.resetModules();
+		const fresh = await import("../../src/worker/scripts.ts");
+		const digested = vi.spyOn(crypto.subtle, "digest");
+
+		const first = await fresh.copyLinkSource();
+		const again = [await fresh.copyLinkSource(), await fresh.copyLinkSource()];
+
+		expect(first).toBe(await copyLinkSource());
+		expect(again).toEqual([first, first]);
+		expect(digested).toHaveBeenCalledTimes(1);
+		digested.mockRestore();
 	});
 });

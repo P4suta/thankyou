@@ -30,9 +30,10 @@ e2e-install *args:
 test *args:
     {{ pnpm }} run test "$@"
 
-# Mutate src/core and check that the core tests notice; the release gate reads the thresholds in stryker.config.mjs.
+# Mutate the core and then the adapters, and check that their tests notice; the release gate reads the thresholds in the two Stryker configurations.
 mutation:
     {{ pnpm }} exec stryker run
+    {{ pnpm }} exec stryker run stryker.worker.config.mjs
 
 # Check TypeScript.
 typecheck:

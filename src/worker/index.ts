@@ -1,4 +1,4 @@
-import { instant } from "../core/types.ts";
+import { instantOf } from "./ports.ts";
 import { purgeExpired } from "./repository.ts";
 import { createApp } from "./web.tsx";
 
@@ -8,9 +8,8 @@ export default {
 	fetch: app.fetch,
 	/** The daily cleanup, which the schedule in cloudflare.config.ts fires. */
 	scheduled(controller, env, context) {
-		const now = instant(controller.scheduledTime);
-		if (now !== null) {
-			context.waitUntil(purgeExpired(env.DB, now));
-		}
+		context.waitUntil(
+			purgeExpired(env.DB, instantOf(controller.scheduledTime)),
+		);
 	},
 } satisfies ExportedHandler<Env>;

@@ -32,6 +32,7 @@ import {
 	type ProjectId,
 	projectId,
 } from "../core/types.ts";
+import { NamedFault } from "./fault.ts";
 
 export type Maker = {
 	readonly id: MakerId;
@@ -85,7 +86,7 @@ export type Registration = "registered" | "slug-taken" | "maker-full";
 /** A stored row that no longer passes the rule it was written under is a fault of storage, never a refusal a visitor could cause. */
 function stored<T>(value: T | null, column: string): T {
 	if (value === null) {
-		throw new Error(`a stored ${column} is invalid`);
+		throw new NamedFault(`a stored ${column} is invalid`);
 	}
 	return value;
 }
@@ -172,7 +173,7 @@ export async function signIn(
 		readonly now: Instant;
 	},
 ): Promise<Maker> {
-	const [, , signedIn] = await db.batch([
+	const answers = await db.batch([
 		db
 			.prepare(
 				"UPDATE makers SET github_login = NULL WHERE lower(github_login) = ?1 AND github_user_id <> ?2",
@@ -192,7 +193,8 @@ export async function signIn(
 			)
 			.bind(input.id, input.githubUserId, input.githubLogin, input.now),
 	]);
-	return makerFrom(signedIn?.results[0]);
+	// The last statement returns the maker's row, and a batch that returned none fails where the row is read.
+	return makerFrom(answers.flatMap(({ results }) => results).at(-1));
 }
 
 export async function openSession(
@@ -651,14 +653,16 @@ export async function notesOf(
 		)
 		.all();
 	const notes = results.slice(0, NOTES_PER_PAGE).map(noteFrom);
-	const last = notes.at(-1);
 	return {
 		notes,
-		next:
-			results.length > NOTES_PER_PAGE && last !== undefined
-				? { createdAt: last.createdAt, id: last.id }
-				: null,
+		next: results.length > NOTES_PER_PAGE ? cursorAfter(notes) : null,
 	};
+}
+
+/** Where the page after these notes begins: at the last of them, or nowhere when there are none. */
+function cursorAfter(notes: readonly Note[]): NoteCursor | null {
+	const last = notes.at(-1);
+	return last === undefined ? null : { createdAt: last.createdAt, id: last.id };
 }
 
 /** As many notes as one page shows at most when it shows every note down to a place in the list: fifty pages of them. */
@@ -687,11 +691,8 @@ export async function notesThrough(
 		.bind(project, maker, through.createdAt, through.id, limit)
 		.all();
 	const notes = results.map(noteFrom);
-	const last = notes.at(-1);
-	if (last === undefined) {
-		return { notes, next: null };
-	}
-	const cursor = { createdAt: last.createdAt, id: last.id };
+	// A list that reached no note names no next page, whatever the question about older notes then finds.
+	const cursor = cursorAfter(notes);
 	const older = await notesOf(db, maker, project, cursor);
 	return { notes, next: older.notes.length > 0 ? cursor : null };
 }
@@ -753,15 +754,14 @@ export async function neighborsOf(
 				LIMIT 1`,
 			)
 			.bind(project, maker, note.createdAt, note.id);
-	const [newer, older] = await db.batch([
-		beside(">", "ASC"),
-		beside("<", "DESC"),
-	]);
-	const first = (rows: D1Result | undefined) => {
-		const row = rows?.results[0];
-		return row === undefined ? null : noteRefFrom(row);
-	};
-	return { newer: first(newer), older: first(older) };
+	const [newer = null, older = null] = (
+		await db.batch([
+			// Stryker disable next-line StringLiteral: SQL orders ascending when a statement names no direction, so an empty direction asks for the same rows.
+			beside(">", "ASC"),
+			beside("<", "DESC"),
+		])
+	).map(({ results: [row] }) => (row === undefined ? null : noteRefFrom(row)));
+	return { newer, older };
 }
 
 /** Empties the text and the name and keeps the row; whether this call erased a note of the maker's project. */

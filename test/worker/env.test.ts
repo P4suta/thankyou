@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ZodError } from "zod";
 import { cookieNames, readConfig } from "../../src/worker/env.ts";
 import { configWith, LIVE_VARIABLES, LOCAL_VARIABLES } from "./config.ts";
 
@@ -75,6 +76,95 @@ describe("readConfig", () => {
 	});
 });
 
+/** What a refused configuration says: the variable each issue names, and the rule that the variable breaks. */
+function refusal(
+	env: unknown,
+): { name: string; message: string; kind: string }[] {
+	try {
+		readConfig(env);
+	} catch (error) {
+		if (error instanceof ZodError) {
+			return error.issues.map((issue) => ({
+				name: issue.path.join("."),
+				message: issue.message,
+				kind: issue.code,
+			}));
+		}
+		throw error;
+	}
+	return [];
+}
+
+describe("a refused configuration", () => {
+	it.each([
+		[
+			"PUBLIC_ORIGIN",
+			"http://localhost:5173/app",
+			"an origin holds a scheme, a host, and an optional port, and nothing else",
+		],
+		[
+			"GITHUB_API_ORIGIN",
+			"https://api.github.test/?v=3",
+			"an origin holds a scheme, a host, and an optional port, and nothing else",
+		],
+		[
+			"OPERATOR_CONTACT_URL",
+			"tel:+100000000",
+			"a contact is a mailto: address or an https: page",
+		],
+		[
+			"OPERATOR_GITHUB_USER_IDS",
+			"1001,12abc",
+			"an operator is a GitHub account id, a positive integer",
+		],
+	] as const)("names %s and the rule that %j breaks", (name, value, rule) => {
+		expect(refusal({ ...LOCAL_VARIABLES, [name]: value })).toEqual([
+			{ name, message: rule, kind: "custom" },
+		]);
+	});
+
+	it.each([
+		"PUBLIC_ORIGIN",
+		"GITHUB_WEB_ORIGIN",
+		"TURNSTILE_VERIFY_URL",
+		"OPERATOR_CONTACT_URL",
+	])(
+		"names %s when its value is no address at all, and fails in no other way",
+		(name) => {
+			// A rule about an address still runs on text that is no address, and must refuse that text as a rule does.
+			const said = refusal({ ...LOCAL_VARIABLES, [name]: "not an address" });
+
+			expect(said.length).toBeGreaterThan(0);
+			expect(new Set(said.map((issue) => issue.name))).toEqual(new Set([name]));
+		},
+	);
+
+	it.each(ORIGIN_VARIABLES)(
+		"names %s alone when a live mode would reach it unencrypted",
+		(name) => {
+			expect(
+				refusal({ ...LIVE_VARIABLES, [name]: "http://service.test" }),
+			).toEqual([
+				{
+					name,
+					message: "a live mode reaches only public hosts over https",
+					kind: "custom",
+				},
+			]);
+		},
+	);
+
+	it("names every variable that breaks a rule, and not the first alone", () => {
+		expect(
+			refusal({
+				...LIVE_VARIABLES,
+				GITHUB_WEB_ORIGIN: "http://github.test",
+				SCREENING_ENDPOINT: "https://localhost/v1",
+			}).map((issue) => issue.name),
+		).toEqual(["GITHUB_WEB_ORIGIN", "SCREENING_ENDPOINT"]);
+	});
+});
+
 describe("the operator's contact", () => {
 	it.each(["mailto:operator@thankyou.test", "https://thankyou.test/contact"])(
 		"accepts %s",
@@ -116,6 +206,8 @@ describe("the operators", () => {
 		"-1",
 		"0",
 		"0x10",
+		"12abc",
+		"abc12",
 		"1001,,2002",
 		"1001;2002",
 		"1001,",

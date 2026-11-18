@@ -44,6 +44,13 @@ export function githubUserId(raw: number): GithubUserId | null {
 	return Number.isSafeInteger(raw) && raw > 0 ? (raw as GithubUserId) : null;
 }
 
+const ACCOUNT_ID_DIGITS = /^[1-9][0-9]*$/u;
+
+/** A GitHub account id as an address or a configuration writes it: decimal digits and nothing else, so one spelling names one account. */
+export function githubUserIdFrom(text: string): GithubUserId | null {
+	return ACCOUNT_ID_DIGITS.test(text) ? githubUserId(Number(text)) : null;
+}
+
 /** A login as a link carries it: GitHub reads logins without regard to case, so the lowercase form names one account. */
 export type LoginKey = Brand<string, "LoginKey">;
 

@@ -14,7 +14,7 @@ import {
 	nextIntakeStep,
 	submission,
 } from "../core/note-intake.ts";
-import { type NoteText, noteText, senderName } from "../core/note-text.ts";
+import { noteText, senderName } from "../core/note-text.ts";
 import { projectName } from "../core/project-name.ts";
 import { type ProjectSlug, projectSlug } from "../core/project-slug.ts";
 import { isLive, sessionExpiry } from "../core/session.ts";
@@ -28,16 +28,16 @@ import {
 import {
 	type GithubUserId,
 	githubLogin,
-	githubUserId,
+	githubUserIdFrom,
 	loginKey,
 	makerId,
-	type NoteId,
 	noteId,
 	projectId,
 } from "../core/types.ts";
 import { COPY, type RegistrationError, type SendError } from "./copy.ts";
 import { pkceChallenge, sha256Hex } from "./crypto.ts";
 import { type Config, cookieNames, readConfig } from "./env.ts";
+import { faultOf, NamedFault } from "./fault.ts";
 import { authorizeUrl } from "./github.ts";
 import { type Ports, productionPorts } from "./ports.ts";
 import {
@@ -122,9 +122,9 @@ type AppEnv = {
 		/** What the policy names for the scripts that one page alone carries inside itself, in the page's own order. */
 		scriptSources: readonly string[];
 		/** Whether the response is a page framed for a signed-in maker, which carries the script every such page shares. */
-		makerPage: boolean;
+		makerPage?: boolean;
 		/** Whether the response is a page that answers a post, which carries the script that gives it an ordinary page's place in the history. */
-		answeredPage: boolean;
+		answeredPage?: boolean;
 	};
 };
 
@@ -140,7 +140,7 @@ const INDEXED_PATHS: ReadonlySet<string> = new Set(["/", "/terms", "/privacy"]);
 /** What the page for a fault may use when no configuration is at hand: the styles it carries and this origin's icon. */
 const faultPolicy = (styles: string) =>
 	`default-src 'none'; style-src ${styles}; img-src 'self'; base-uri 'none'; frame-ancestors 'none'`;
-/** More turns than the intake decision can ever take, so a fault in it ends in an error and never in a loop. */
+/** Twice the turns the intake decision ever takes, so a port that answers with no fact ends in a fault and never in a loop. */
 const INTAKE_TURNS = 8;
 const BURST_RETRY_S = 60;
 const PROJECT_RETRY_S = 3600;
@@ -166,7 +166,7 @@ const RETRY_AFTER_S: Partial<Record<SendError, number>> = {
 /** A value this service generated and a constructor then refused is a fault of the service, never of a visitor. */
 function generated<T>(value: T | null, what: string): T {
 	if (value === null) {
-		throw new Error(`the service generated an invalid ${what}`);
+		throw new NamedFault(`the service generated an invalid ${what}`);
 	}
 	return value;
 }
@@ -223,6 +223,7 @@ function sendPage(
 			scriptUrl={config.TURNSTILE_SCRIPT_URL}
 			nonce={nonce}
 		/>,
+		// Stryker disable next-line ConditionalExpression: a page without a status answers 200, which the form without a refusal answers too.
 		error === null ? 200 : SEND_STATUS[error],
 	);
 }
@@ -261,6 +262,15 @@ function contentSecurityPolicy(
 	].join("; ");
 }
 
+/**
+ * A part of an address, a cookie, or a header as text; a part the request leaves out reads as empty text, which names nothing.
+ * Every rule that reads the text refuses the empty one, so no route tells an absent part from a malformed one.
+ */
+function named(part: string | undefined): string {
+	// Stryker disable next-line StringLiteral: any text that no rule accepts stands for an absent part as well as the empty text does.
+	return part ?? "";
+}
+
 /** A text field of a posted form; an absent field or an uploaded file reads as empty text. */
 function field(body: Readonly<Record<string, unknown>>, name: string): string {
 	const value = body[name];
@@ -292,8 +302,6 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		c.set("maker", null);
 		c.set("widgetNonce", null);
 		c.set("scriptSources", []);
-		c.set("makerPage", false);
-		c.set("answeredPage", false);
 		await next();
 
 		c.header(
@@ -326,7 +334,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		if (error instanceof HTTPException) {
 			return error.getResponse();
 		}
-		console.error(`request failed: ${error.name}`);
+		console.error(`request failed: ${faultOf(error)}`);
 		c.header("Content-Security-Policy", faultPolicy(await sheetSource()));
 		c.header("X-Content-Type-Options", "nosniff");
 		c.header("Cache-Control", "no-store");
@@ -345,7 +353,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 	app.use(async (c, next) => {
 		if (
 			c.req.method === "POST" &&
-			!(c.req.header("content-type") ?? "").startsWith(FORM_TYPE)
+			!named(c.req.header("content-type")).startsWith(FORM_TYPE)
 		) {
 			return c.text("Unsupported Media Type", 415);
 		}
@@ -374,6 +382,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 	app.notFound(notFound);
 
 	// The start of a signed-in maker is the list of projects, with no page in between.
+	// Stryker disable next-line StringLiteral: the router reads an empty path as the start, so the route stays where it is.
 	app.get("/", (c) =>
 		c.get("maker") === null
 			? page(c, <IntroPage />)
@@ -412,7 +421,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		const cookie = getCookie(c, names.signIn);
 		const now = ports.now();
 		const decision = decideCallback(
-			cookie === undefined ? null : decodePending(cookie),
+			decodePending(named(cookie)),
 			{
 				code: c.req.query("code") ?? null,
 				state: c.req.query("state") ?? null,
@@ -492,70 +501,84 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 			botCheck: null,
 			stored: null,
 		};
-		let stored: { readonly id: NoteId; readonly text: NoteText } | null = null;
+		/** How to screen the note this request put into storage; empty until the request stores one. */
+		const screenings: (() => Promise<unknown>)[] = [];
+		// The decision answers within four turns whatever each fact turns out to be, which a property test of the core holds.
+		// A port that answers with no fact would keep the decision asking, so the turns end, and no fault asks another service without end.
 		for (let turn = 0; turn < INTAKE_TURNS; turn += 1) {
 			const step = nextIntakeStep(facts);
-			if (step.kind === "ask" && step.fact === "burst") {
-				const key = burstKey(
-					project.id,
-					c.req.header("cf-connecting-ip") ?? null,
-				);
-				facts = { ...facts, burst: await ports.burst(key) };
-			} else if (step.kind === "ask") {
-				facts = {
-					...facts,
-					botCheck: await ports.botCheck(form.token),
-				};
-			} else if (step.kind === "store") {
-				const id = generated(noteId(ports.generateId()), "note id");
-				const outcome = await storeNote(c.env.DB, {
-					id,
-					projectId: project.id,
-					text: step.text,
-					senderName: step.name,
-					submission: step.submission,
-					now: ports.now(),
-				});
-				stored = { id, text: step.text };
-				facts = { ...facts, stored: outcome };
-			} else if (step.kind === "accepted") {
-				if (step.screening === "needed" && stored !== null) {
-					const { id, text } = stored;
-					// The sender has their answer already; what the screening finds only changes how the maker's page shows the note.
-					c.executionCtx.waitUntil(
+			switch (step.kind) {
+				case "ask":
+					facts =
+						step.fact === "burst"
+							? {
+									...facts,
+									burst: await ports.burst(
+										burstKey(
+											project.id,
+											c.req.header("cf-connecting-ip") ?? null,
+										),
+									),
+								}
+							: { ...facts, botCheck: await ports.botCheck(form.token) };
+					break;
+				case "store": {
+					const id = generated(noteId(ports.generateId()), "note id");
+					const { text } = step;
+					const outcome = await storeNote(c.env.DB, {
+						id,
+						projectId: project.id,
+						text,
+						senderName: step.name,
+						submission: step.submission,
+						now: ports.now(),
+					});
+					facts = { ...facts, stored: outcome };
+					screenings.push(() =>
 						ports
 							.screen(text)
 							.then((found) => recordScreening(c.env.DB, id, found)),
 					);
+					break;
 				}
-				return c.redirect(`${sendPath(project)}/sent`, 303);
-			} else if (step.reason === "not-accepting") {
-				return page(c, <ClosedPage project={project} />, 409);
-			} else {
-				const retryAfter = RETRY_AFTER_S[step.reason];
-				if (retryAfter !== undefined) {
-					c.header("Retry-After", String(retryAfter));
+				case "accepted":
+					// The decision asks for the screening of a note this request stored, and of none that an earlier request did.
+					if (step.screening === "needed") {
+						for (const screen of screenings) {
+							// What the screening finds only changes how the maker's page shows the note, so it runs behind the sender's answer.
+							c.executionCtx.waitUntil(screen());
+						}
+					}
+					return c.redirect(`${sendPath(project)}/sent`, 303);
+				case "refused": {
+					if (step.reason === "not-accepting") {
+						return page(c, <ClosedPage project={project} />, 409);
+					}
+					const retryAfter = RETRY_AFTER_S[step.reason];
+					if (retryAfter !== undefined) {
+						c.header("Retry-After", String(retryAfter));
+					}
+					return sendPage(
+						c,
+						project,
+						{
+							text: form.text,
+							name: form.name,
+							submission: facts.submission ?? ports.token(),
+						},
+						step.reason,
+					);
 				}
-				return sendPage(
-					c,
-					project,
-					{
-						text: form.text,
-						name: form.name,
-						submission: facts.submission ?? ports.token(),
-					},
-					step.reason,
-				);
 			}
 		}
-		throw new Error("the intake decision did not reach an answer");
+		throw new NamedFault("the intake decision did not reach an answer");
 	}
 
 	async function projectFromPath(
 		c: AppContext,
 	): Promise<ProjectForSender | null> {
-		const login = githubLogin(c.req.param("login") ?? "");
-		const slug = projectSlug(c.req.param("slug") ?? "");
+		const login = githubLogin(named(c.req.param("login")));
+		const slug = projectSlug(named(c.req.param("slug")));
 		return login === null || slug === null
 			? null
 			: projectForSender(c.env.DB, loginKey(login), slug);
@@ -606,13 +629,8 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 	app.get("/account-deleted", (c) => page(c, <AccountDeletedPage />));
 
 	// These pages belong to a signed-in maker; a visitor without a session starts at the introduction.
-	for (const path of [
-		"/projects",
-		"/projects/*",
-		"/register-project",
-		"/account",
-		"/account/*",
-	]) {
+	// A pattern that ends in a wildcard covers the path before the wildcard as well.
+	for (const path of ["/projects/*", "/register-project", "/account/*"]) {
 		app.use(path, async (c, next) =>
 			c.get("maker") === null ? c.redirect("/", 303) : next(),
 		);
@@ -620,6 +638,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 
 	/** The signed-in maker, whom the guard before these routes already required. */
 	function signedIn(c: AppContext): Maker {
+		// Stryker disable next-line StringLiteral: the guard before these routes turns away every request without a maker, so no request reaches this fault.
 		return generated(c.get("maker"), "maker for a guarded route");
 	}
 
@@ -650,6 +669,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 	}
 
 	app.get("/register-project", (c) =>
+		// Stryker disable next-line ObjectLiteral: a field without a value shows as an empty field does, so the form reads the same.
 		registerPage(c, { name: "", slug: "" }, NO_REGISTRATION_ERRORS, 200),
 	);
 
@@ -693,7 +713,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 	});
 
 	function slugFromPath(c: AppContext): ProjectSlug | null {
-		return projectSlug(c.req.param("slug") ?? "");
+		return projectSlug(named(c.req.param("slug")));
 	}
 
 	app.get("/projects/:slug", async (c) => {
@@ -706,14 +726,14 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		}
 		// `through` asks for every note down to a place in the list, which is where a maker who scrolled had reached.
 		// It outranks `before`, which asks for the one page after a place.
-		const through = decodeCursor(c.req.query("through") ?? "");
+		const through = decodeCursor(named(c.req.query("through")));
 		const { notes, next } =
 			through === null
 				? await notesOf(
 						c.env.DB,
 						maker.id,
 						project.id,
-						decodeCursor(c.req.query("before") ?? ""),
+						decodeCursor(named(c.req.query("before"))),
 					)
 				: await notesThrough(c.env.DB, maker.id, project.id, through);
 		c.set("scriptSources", [
@@ -771,7 +791,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		if (project === null) {
 			return { kind: "no-project" } as const;
 		}
-		const id = noteId(c.req.param("id") ?? "");
+		const id = noteId(named(c.req.param("id")));
 		const note =
 			id === null ? null : await noteOf(c.env.DB, maker.id, project.slug, id);
 		return note === null
@@ -805,7 +825,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 	app.post("/projects/:slug/notes/:id/open", async (c) => {
 		const maker = signedIn(c);
 		const slug = slugFromPath(c);
-		const id = noteId(c.req.param("id") ?? "");
+		const id = noteId(named(c.req.param("id")));
 		const held =
 			slug !== null &&
 			id !== null &&
@@ -828,7 +848,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 	app.post("/projects/:slug/notes/:id/erase", async (c) => {
 		const maker = signedIn(c);
 		const slug = slugFromPath(c);
-		const id = noteId(c.req.param("id") ?? "");
+		const id = noteId(named(c.req.param("id")));
 		const erased =
 			slug !== null &&
 			id !== null &&
@@ -856,9 +876,9 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 	});
 
 	// The operator's pages don't exist for anyone else: a visitor or a maker gets the ordinary not-found page.
-	for (const path of ["/operator", "/operator/*"]) {
-		app.use(path, async (c, next) => (isOperator(c) ? next() : notFound(c)));
-	}
+	app.use("/operator/*", async (c, next) =>
+		isOperator(c) ? next() : notFound(c),
+	);
 
 	app.get("/operator", async (c) =>
 		page(
@@ -873,7 +893,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 
 	app.get("/operator/makers", async (c) => {
 		const config = c.get("config");
-		const login = githubLogin(c.req.query("login") ?? "");
+		const login = githubLogin(named(c.req.query("login")));
 		const maker =
 			login === null ? null : await makerForOperator(c.env.DB, loginKey(login));
 		return maker === null
@@ -904,7 +924,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		["restore", "accepting"],
 	] as const) {
 		app.post(`/operator/projects/:id/${action}`, async (c) => {
-			const id = projectId(c.req.param("id") ?? "");
+			const id = projectId(named(c.req.param("id")));
 			const changed =
 				id !== null && (await setProjectStatus(c.env.DB, id, status));
 			return changed ? afterDecision(c) : notFound(c);
@@ -913,8 +933,8 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 
 	/** The account an operator's form names; an operator's own account is no target, so no operator locks the service out. */
 	function accountFromPath(c: AppContext): GithubUserId | null {
-		const raw = c.req.param("id") ?? "";
-		const id = /^[1-9][0-9]*$/u.test(raw) ? githubUserId(Number(raw)) : null;
+		const id = githubUserIdFrom(named(c.req.param("id")));
+		// Stryker disable next-line ConditionalExpression: the configuration names no absent account, so the list answers the same for an id that names nobody.
 		return id !== null && c.get("config").OPERATOR_GITHUB_USER_IDS.includes(id)
 			? null
 			: id;
