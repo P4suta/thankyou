@@ -116,6 +116,14 @@ describe("the terms and the privacy notice", () => {
 		expect(text).toMatch(
 			/never leaves your browser, and it ends with the tab/u,
 		);
+		// The short notice still says what the service does with a network address and with each note's text.
+		expect(text).toMatch(/counted for a minute/u);
+		expect(text).toMatch(/its network sees your IP address/u);
+		expect(text).toMatch(/reads the text to judge spam and abuse/u);
+		// It promises what the code holds: no page shows a note to anyone but its maker, and the operator still keeps the database.
+		expect(text).toMatch(/No page shows a note to anyone but its maker\./u);
+		expect(text).not.toMatch(/no other person/u);
+		expect(text).toMatch(/The operator manages the database/u);
 	});
 
 	it("says each thing in a few plain words, under a heading that asks what the lines answer", () => {

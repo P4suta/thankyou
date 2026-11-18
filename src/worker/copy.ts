@@ -341,7 +341,7 @@ export const COPY = {
 			{
 				heading: "Who reads a note",
 				lines: [
-					"Its maker, and no other person.",
+					"No page shows a note to anyone but its maker.",
 					"TypeSafe's model reads the text to judge spam and abuse, and the answer is stored.",
 				],
 			},
