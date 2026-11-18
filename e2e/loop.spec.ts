@@ -172,11 +172,22 @@ test("a note mended on the page that refused it closes the way back as well", as
 	const login = await signIn(page);
 	await registerProject(page, "Mended project", slug);
 	const sender = await senderPage(browser);
+	let posts = 0;
+	sender.on("request", (request) => {
+		posts += request.method() === "POST" ? 1 : 0;
+	});
 
 	await sendNote(sender, login, slug, "See https://example.com/page", "Aiko");
 	await expect(
 		sender.getByText(COPY.send.errors["text-has-link"]),
 	).toBeVisible();
+	// Loading the refused form again costs the sender nothing they typed.
+	await sender.reload();
+	await expect(sender.getByLabel(COPY.send.textLabel)).toHaveValue(
+		"See https://example.com/page",
+	);
+	await expect(sender.getByLabel(COPY.send.nameLabel)).toHaveValue("Aiko");
+	posts = 0;
 	// The sender mends the note where it came back, on a page that answered a post.
 	await sender.getByLabel(COPY.send.textLabel).fill("Thank you, mended.");
 	await sender.getByRole("button", { name: COPY.send.submit }).click();
@@ -190,6 +201,8 @@ test("a note mended on the page that refused it closes the way back as well", as
 	await expect(
 		sender.getByRole("heading", { level: 1, name: COPY.sent.heading }),
 	).toBeVisible();
+	// The mended note was the one post since: the way back asked for the page and sent no form again.
+	expect(posts).toBe(1);
 	await page.reload();
 	await expect(page.locator(".letters .tile")).toHaveCount(1);
 });

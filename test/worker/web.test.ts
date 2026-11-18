@@ -254,8 +254,9 @@ describe("every response", () => {
 			const [forget, ...others] = inlineScripts(text);
 			expect(others).toEqual([]);
 			expect(forget?.attributes).toBe("");
-			expect(forget?.code).toBe(
-				'{\nhistory.replaceState(history.state, "", location.href);\n}',
+			// The script waits for a form of the page to go out, so loading the page again costs a reader nothing they typed.
+			expect(forget?.code).toMatch(
+				/^\{\naddEventListener\(\n"submit",\n\(\) => \{\nhistory\.replaceState\(history\.state, "", location\.href\);\n\},\ntrue,\n\);\n\}$/u,
 			);
 			expect(response.headers.get("content-security-policy")).toBe(
 				`default-src 'none'; style-src '${await styleHash(styles)}'; img-src 'self'; script-src '${await styleHash(forget?.code ?? "")}'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,

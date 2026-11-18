@@ -77,10 +77,11 @@ Chrome still brings such a page back from its memory, as the page was before the
 Every page that a signed-in maker asks for therefore carries a script that loads the page again when the browser restores it.
 A page that answers a post carries no such script, because loading it again would send the form again.
 A browser goes back to the answer of a post by sending the form again, and shows an error of its own in the page's place.
-Every page that answers a post therefore carries a script that gives it an ordinary page's place in the history, so the way back asks for its address anew.
+Every page that answers a post therefore carries a script that acts when a form of the page goes out.
+The page then takes an ordinary page's place in the history, so the way back asks for its address anew.
 A sender who mends a refused note where it came back, and sends it, meets the confirmation on the way back.
 A maker who mends a refused registration meets an empty form on the way back.
-Loading a refused form again stays the browser's own affair: Chromium and Firefox ask for the empty form, and WebKit sends the form again.
+The script waits for that moment, so loading a refused form again stays the browser's own affair and costs a sender nothing they typed.
 Older notes arrive as a maker scrolls toward the end of a project's list, and a browser without scripts gets a link to them there.
 The address then says how far the list reached, and the server shows that far in one page.
 The way back from a note therefore returns to the same notes at the same place.
@@ -261,7 +262,8 @@ A style test finds no motion outside the reduced-motion guard, no animated prope
 Route tests open a note by a post, and find that a safe request leaves it sealed.
 Browser tests copy a link, find no copy button without scripts, and find the heart at rest after its burst.
 One scrolls a list of 45 notes to its end, opens the oldest, goes back, and finds the same notes.
-Every browser test except the layout audit runs in Chromium, Firefox, and WebKit.
+Every browser test runs in Chromium, Firefox, and WebKit, with two exceptions.
+The layout audit runs in Chromium at two widths, and the tests of the page cache run in an installed Chrome.
 In those engines they go back after sending, after erasing, after deleting a project, and after a mended note or registration.
 An installed Chrome with its page cache on goes back after opening a note, after sending, and after a mended note.
 One loop runs with motion in each engine, and finds that each act starts its motion and that nothing repeats or outlasts a second.

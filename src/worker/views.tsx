@@ -172,7 +172,7 @@ const Page = ({ title, heading, description, head, children }: PageProps) => {
 				{current ? (
 					<script nonce={nonce ?? undefined}>{raw(SHOW_CURRENT)}</script>
 				) : null}
-				{/* The answer to a post stands in the history as an ordinary page, so the way back never asks to send the form again. */}
+				{/* Once a form of the page goes out, the answer to a post stands in the history as an ordinary page, so the way back never asks to send the form again. */}
 				{answered ? (
 					<script nonce={nonce ?? undefined}>{raw(FORGET_POST)}</script>
 				) : null}
