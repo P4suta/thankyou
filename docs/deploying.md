@@ -110,7 +110,7 @@ The Free plan gives a request 10 ms of CPU time and 50 subrequests.
 It gives D1 5 million rows read and 100,000 rows written a day.
 Nobody has measured the Worker's CPU time at Cloudflare, so watch the first day for requests that exceed it.
 The burst limit counts in each Cloudflare location apart, so it's approximate by design.
-The build weighs 1,640 KiB, or 349 KiB compressed.
+The build weighs 1,648 KiB, or 351 KiB compressed.
 
 ## Open decisions
 

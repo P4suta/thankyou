@@ -88,6 +88,7 @@ console.info(
 	[
 		"",
 		`Preview: ${ORIGIN}`,
+		"Open it under the name localhost: the dev server prints the same port at 127.0.0.1, where every form refuses its post.",
 		"Sign-in goes to a stand-in for GitHub on this machine, where you pick maker-one, maker-two, or operator.",
 		"The two makers meet the service as any maker does, and operator also gets the operator's pages.",
 		"Open a project's link in a private window to write a note as a sender.",
