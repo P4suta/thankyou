@@ -88,6 +88,7 @@ import {
 	OperatorMakerPage,
 	OperatorNoMakerPage,
 	OperatorPage,
+	OwnLinkPage,
 	PrivacyPage,
 	ProjectPage,
 	ProjectSettingsPage,
@@ -357,7 +358,12 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 
 	app.notFound(notFound);
 
-	app.get("/", (c) => page(c, <IntroPage />));
+	// The start of a signed-in maker is the list of projects, with no page in between.
+	app.get("/", (c) =>
+		c.get("maker") === null
+			? page(c, <IntroPage />)
+			: c.redirect("/projects", 303),
+	);
 	app.get("/terms", (c) => page(c, <TermsPage />));
 	app.get("/privacy", (c) => page(c, <PrivacyPage />));
 
@@ -540,10 +546,18 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 			: projectForSender(c.env.DB, loginKey(login), slug);
 	}
 
+	/** Whether the signed-in maker opened the link of a project of their own, where the form steps aside. */
+	function isOwnLink(c: AppContext, project: ProjectForSender): boolean {
+		return c.get("maker")?.id === project.makerId;
+	}
+
 	app.get("/to/:login/:slug", async (c) => {
 		const project = await projectFromPath(c);
 		if (project === null) {
 			return notFound(c);
+		}
+		if (isOwnLink(c, project)) {
+			return page(c, <OwnLinkPage project={project} />);
 		}
 		if (project.status !== "accepting") {
 			return page(c, <ClosedPage project={project} />);
@@ -558,7 +572,13 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 
 	app.post("/to/:login/:slug", async (c) => {
 		const project = await projectFromPath(c);
-		return project === null ? notFound(c) : intake(c, project);
+		if (project === null) {
+			return notFound(c);
+		}
+		// A maker's own post stores nothing and asks nothing: no bot check, and no count toward a burst.
+		return isOwnLink(c, project)
+			? page(c, <OwnLinkPage project={project} />, 403)
+			: intake(c, project);
 	});
 
 	app.get("/to/:login/:slug/sent", async (c) => {

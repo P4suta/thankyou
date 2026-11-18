@@ -184,11 +184,12 @@ describe("every response", () => {
 		await registered(app, cookies);
 
 		const pages = await Promise.all(
-			["/", "/projects", "/register-project", "/account", "/nowhere"].map(
-				(path) => app.get(path, cookies),
+			["/projects", "/register-project", "/account", "/nowhere"].map((path) =>
+				app.get(path, cookies),
 			),
 		);
-		const send = await app.get("/to/maker-1/yomydev", cookies);
+		// A maker meets the send form on another maker's link, and never on a link of their own.
+		const send = await app.get("/to/maker-1/yomydev", await app.signInAs(2));
 		const visitor = await app.get("/");
 
 		for (const { text, response, styles } of pages) {
@@ -342,36 +343,17 @@ describe("the introduction", () => {
 		expect(text).not.toMatch(/type="password"/u);
 	});
 
-	it("points a signed-in maker to their projects instead", async () => {
+	it("leads a signed-in maker from the start straight to the projects, with no page in between", async () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 
-		const { text } = await app.get("/", cookies);
+		const { status, response, text } = await app.get("/", cookies);
 
-		expect(text).toContain(`href="/projects"`);
-		expect(text).not.toContain(`href="/sign-in"`);
-	});
-
-	it("tells a signed-in maker what the service does, and nothing about signing in or registering for the first time", async () => {
-		const app = harness();
-		const cookies = await app.signInAs(1);
-
-		const { text } = await app.get("/", cookies);
-
-		expect(COPY.intro.signedInLines.length).toBeGreaterThan(0);
-		for (const line of COPY.intro.signedInLines) {
-			expect(text).toContain(line);
-			expect(COPY.intro.lines).toContain(line);
-		}
-		for (const line of COPY.intro.lines) {
-			if (!COPY.intro.signedInLines.some((kept) => kept === line)) {
-				expect(text).not.toContain(line);
-			}
-		}
-		// The description in the head serves search results, so the reader's own content is what the check covers.
-		const main = /<main>(.*?)<\/main>/su.exec(text)?.[1] ?? "";
-		expect(main).toContain(COPY.intro.toProjects);
-		expect(main).not.toMatch(/sign(?:ing|s)? in|GitHub|Register/iu);
+		// The start of a maker who signed in is the list of projects, so the introduction and a button toward the list would be a detour.
+		expect(status).toBe(303);
+		expect(response.headers.get("location")).toBe("/projects");
+		expect(text).toBe("");
+		expect((await app.get("/")).status).toBe(200);
 	});
 
 	it("answers an unknown path with its own page", async () => {
@@ -782,9 +764,9 @@ describe("a maker's projects", () => {
 		expect(reply.status).toBe(303);
 		expect(reply.response.headers.get("location")).toBe("/projects/little-app");
 		const { text } = await app.get("/projects", cookies);
-		// The list is a set of tiles, each with a mark made from the project's name; the link to share waits on the project's own page.
+		// The list is a set of tiles, each with the state of the project's mail as its mark; the link to share waits on the project's own page.
 		expect(text).toContain(
-			`<ul class="gallery"><li><a class="tile" href="/projects/little-app"><span class="monogram" aria-hidden="true">M</span><span class="tile-name">My little app</span><span class="tile-line">${COPY.projects.noteCount(0)}</span></a></li></ul>`,
+			`<ul class="gallery"><li><a class="tile" href="/projects/little-app"><span class="tile-mark"></span><span class="tile-name">My little app</span><span class="tile-line">${COPY.projects.noteCount(0)}</span></a></li></ul>`,
 		);
 		expect(text).not.toContain(`${ORIGIN}/to/maker-1/little-app`);
 		expect(text).not.toContain(COPY.projects.empty);
@@ -809,15 +791,44 @@ describe("a maker's projects", () => {
 		}
 		const read = await app.get("/projects", cookies);
 
-		// The mark is the name's first character as a capital, whatever script it comes from.
+		// The mark is the envelope, sealed while a note waits, and no letter of the name.
 		expect(waiting.text).toContain(
-			`<span class="monogram" aria-hidden="true">É</span><span class="tile-name">émile's zine</span><span class="tile-line"><span class="tile-new">${COPY.projects.newCount(2)}</span></span><span class="tile-soft">${COPY.projects.noteCount(3)}</span></a>`,
+			`<span class="tile-mark"></span><span class="tile-name">émile's zine</span><span class="tile-line"><span class="tile-new">${COPY.projects.newCount(2)}</span></span><span class="tile-soft">${COPY.projects.noteCount(3)}</span></a>`,
 		);
 		expect(count(waiting.markup, /<path class="heart"/gu)).toBe(1);
 		expect(read.text).toContain(
 			`<span class="tile-name">émile's zine</span><span class="tile-line">${COPY.projects.noteCount(3)}</span></a>`,
 		);
 		expect(read.text).not.toContain("tile-new");
+		// The mark shows the state of the mail and no letter of the name: a sealed envelope, and then an open one.
+		expect(waiting.markup).toMatch(
+			/<span class="tile-mark"><svg class="icon"[^>]*>.*?<path class="heart"/su,
+		);
+		expect(count(read.markup, /<path class="heart"/gu)).toBe(0);
+		expect(read.markup).toMatch(/<span class="tile-mark"><svg class="icon"/u);
+		expect(read.text).not.toMatch(/monogram|>É</u);
+	});
+
+	it("lists the tiles in the order of their names, whatever their case", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		for (const [slug, name] of [
+			["paperclip", "paperclip"],
+			["night-bus", "Night Bus"],
+			["zine", "Émile's zine"],
+			["apple", "apple"],
+		] as const) {
+			app.ports.clock += 1000;
+			await registered(app, cookies, slug, name);
+		}
+
+		const { text } = await app.get("/projects", cookies);
+
+		expect(
+			[...text.matchAll(/<span class="tile-name">([^<]*)<\/span>/gu)].map(
+				([, name]) => name,
+			),
+		).toEqual(["apple", "Émile's zine", "Night Bus", "paperclip"]);
 	});
 
 	it.each([
@@ -947,6 +958,59 @@ describe("a maker's projects", () => {
 		expect((await app.get("/projects/theirs", first)).status).toBe(404);
 		expect((await app.get("/projects/missing", first)).status).toBe(404);
 		expect((await app.get("/projects/Not%20A%20Slug", first)).status).toBe(404);
+	});
+});
+
+describe("a maker's own link", () => {
+	useEmptyStorage();
+
+	it("shows its maker a kind line and no form, and shows the form to everyone else", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		const other = await app.signInAs(2);
+		await registered(app, cookies, "yomydev", "yomydev app");
+
+		const own = await app.get("/to/maker-1/yomydev", cookies);
+		const spelled = await app.get("/to/MAKER-1/yomydev", cookies);
+
+		for (const { status, text, response } of [own, spelled]) {
+			expect(status).toBe(200);
+			expect(headingOf(text)).toBe(COPY.own.heading("yomydev app"));
+			expect(text).toContain(COPY.own.line);
+			expect(text).toContain(COPY.own.others);
+			expect(text).toContain(
+				`<a class="button primary" href="/projects/yomydev">${COPY.own.notes}</a>`,
+			);
+			expect(text).not.toMatch(/<form|<textarea|cf-turnstile/u);
+			expect(response.headers.get("content-security-policy")).not.toContain(
+				"frame-src",
+			);
+		}
+		for (const session of [other, undefined]) {
+			const { text } = await app.get("/to/maker-1/yomydev", session);
+			expect(headingOf(text)).toBe(COPY.send.heading("yomydev app"));
+			expect(text).toContain("<textarea");
+		}
+	});
+
+	it("stores nothing when its maker posts to it, and asks nothing about the post", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies, "yomydev", "yomydev app");
+
+		const reply = await app.post("/to/maker-1/yomydev", noteFields(), {
+			cookies,
+		});
+
+		expect(reply.status).toBe(403);
+		expect(headingOf(reply.text)).toBe(COPY.own.heading("yomydev app"));
+		expect(await rows("SELECT 1 FROM notes")).toEqual([]);
+		expect(app.ports.botChecked).toEqual([]);
+		expect(app.ports.burstKeys).toEqual([]);
+		// The same post from anyone else reaches the maker.
+		expect((await app.post("/to/maker-1/yomydev", noteFields())).status).toBe(
+			303,
+		);
 	});
 });
 
@@ -1965,7 +2029,6 @@ describe("the navigation", () => {
 		await registered(app, cookies);
 
 		for (const path of [
-			"/",
 			"/projects",
 			"/register-project",
 			"/projects/yomydev",

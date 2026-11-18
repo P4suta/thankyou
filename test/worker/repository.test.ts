@@ -286,21 +286,21 @@ describe("registerProject", () => {
 describe("projectsOf", () => {
 	useEmptyStorage();
 
-	it("lists a maker's projects with the notes a maker can still read, oldest project first", async () => {
+	it("lists a maker's projects with the notes a maker can still read, in the order of their names whatever their case", async () => {
 		const makerId = await maker(1);
 		const other = await maker(2);
 		await registerProject(db(), {
 			id: aProjectId(2),
 			makerId,
 			slug: aSlug("second"),
-			name: aName("Second"),
+			name: aName("apple pie"),
 			now: at(START + 2),
 		});
 		await registerProject(db(), {
 			id: aProjectId(1),
 			makerId,
 			slug: aSlug("first"),
-			name: aName("First"),
+			name: aName("Zebra"),
 			now: at(START + 1),
 		});
 		await project(3, other, "not-mine");
@@ -312,21 +312,22 @@ describe("projectsOf", () => {
 		await openNote(db(), makerId, aSlug("first"), aNoteId(4), START);
 
 		expect(await projectsOf(db(), makerId)).toEqual([
-			{
-				id: aProjectId(1),
-				slug: "first",
-				name: "First",
-				status: "accepting",
-				noteCount: 2,
-				unreadCount: 1,
-			},
+			// A small letter sorts with its capital, so `apple pie` comes before `Zebra`, though `Zebra` came first in time.
 			{
 				id: aProjectId(2),
 				slug: "second",
-				name: "Second",
+				name: "apple pie",
 				status: "accepting",
 				noteCount: 0,
 				unreadCount: 0,
+			},
+			{
+				id: aProjectId(1),
+				slug: "first",
+				name: "Zebra",
+				status: "accepting",
+				noteCount: 2,
+				unreadCount: 1,
 			},
 		]);
 	});
@@ -373,7 +374,7 @@ describe("projectsOf", () => {
 describe("projectForSender", () => {
 	useEmptyStorage();
 
-	it("shows a sender the project's name, status, and maker's login", async () => {
+	it("shows a sender the project's name, status, and maker's login, and names the maker so the maker's own link can step aside", async () => {
 		const makerId = await maker(1);
 		await project(1, makerId, "yomydev");
 
@@ -384,6 +385,7 @@ describe("projectForSender", () => {
 			slug: "yomydev",
 			name: "Project 1",
 			status: "accepting",
+			makerId,
 			makerLogin: "maker-1",
 		});
 	});

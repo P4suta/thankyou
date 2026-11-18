@@ -19,8 +19,9 @@ For that reason the contract claims nothing for [success criterion 2.4.5](https:
 A sender writes one note for a named project and learns that the maker has it.
 A maker signs in, registers a project, copies its link with one button, opens notes one at a time, and erases a note.
 A maker also deletes a project, signs out, and deletes the account.
-The send page has seven states.
-The states are the form, a validation error, a failed bot check, too many notes for now, the sent confirmation, a stopped project, and an unknown project.
+The send page has eight states.
+The states are the form, a validation error, a failed bot check, too many notes for now, the sent confirmation, a stopped project, an unknown project, and the link of a project of the maker's own.
+A maker who opens such a link meets a kind line in the place of the form and a way to the notes, and that maker's post stores nothing.
 The project list has two states: no project yet, and one or more projects.
 The registration page has two states: the form and a registration error.
 A project's page has three states: no note yet, notes, and a project the operator stopped.
@@ -30,7 +31,7 @@ Sign-in has four results: signed in, refused by the maker at GitHub, no answer f
 Each state keeps the facts for its decision on the page.
 The send form names the project and the GitHub login that receives the note before the first field.
 The introduction tells a visitor that sign-in reads only the public GitHub profile and that notes appear only to their maker.
-A signed-in maker's introduction leaves out the lines about signing in and registering, which that reader no longer needs.
+A signed-in maker's start is the project list, so the introduction never shows to one.
 An empty state names the next action and shows no sample data.
 The project list shows one link to the registration page, and the link stands out only while the list is empty.
 The account page holds the one way to sign out.
@@ -45,8 +46,10 @@ The account page sets its deletion apart from signing out in the same kind of se
 ## Projects as tiles and notes as envelopes
 
 The project list shows each project as a tile.
-A tile carries a mark made from the first character of the project's name, the name, and the count of its notes.
-The mark says nothing to assistive technology, because the name follows it.
+A tile carries the state of the project's mail as its mark, the name, and the count of its notes.
+The mark is a sealed envelope while a note waits, an open one once every note is read, and an empty tray before the first.
+A letter of the name or one icon for every project would tell a maker nothing, so the mark shows what the maker came to see.
+The tiles run in the order of their names, whatever their case.
 A tile of a project with notes nobody opened also says how many are new.
 A project's page shows each note as an envelope with its signature and its day, and with none of its words.
 A maker opens one note at a time, and the note's words appear on a page of its own.
@@ -111,6 +114,7 @@ The two links keep one order on every page, as [success criterion 3.2.3](https:/
 A visitor without a session gets no navigation.
 The navigation sits in a `nav` element inside the `header`, and the content sits in `main`.
 Every page ends with a `footer` that links to the terms, the privacy notice, and the operator's contact, in that order.
+The three links are small and flat, so they end a page without weighing on it, and each keeps its icon and its size as a target.
 The contact keeps one place on every page, as [success criterion 3.2.6](https://www.w3.org/TR/WCAG22/#consistent-help) requires of a contact that repeats.
 The terms and the privacy notice state what the code does under plain headings, and each names the outside parties that process data.
 A fault answers with a page that says the service failed and shows nothing of the fault.
@@ -209,7 +213,7 @@ A note, a name, or a link without spaces wraps inside the column.
 ## Links, lists, ornaments, and dates
 
 No link sits inside a sentence, and every link is a raised button or a raised tile, so shape and never color tells it from text, for [success criterion 1.4.1](https://www.w3.org/TR/WCAG22/#use-of-color).
-The service's name alone leads home as plain bold text beside its heart.
+The service's name leads home as plain bold text beside its heart, and the footer's three links are plain small text beside their icons.
 The text of each link states its destination within its sentence or list item, for [success criterion 2.4.4](https://www.w3.org/TR/WCAG22/#link-purpose-in-context).
 Projects and notes are items of one list each, and the notes run from the most recent.
 Every button and link carries a visible text label.

@@ -50,7 +50,11 @@ export type Project = {
 export type CountedProject = Project & { readonly noteCount: number };
 /** A project as its own maker meets it: with the count of its notes, and of those the maker hasn't opened yet. */
 export type ProjectSummary = CountedProject & { readonly unreadCount: number };
-export type ProjectForSender = Project & { readonly makerLogin: GithubLogin };
+/** A project as its link shows it: with the login the link names, and with its maker, so a maker's own link can step aside. */
+export type ProjectForSender = Project & {
+	readonly makerId: MakerId;
+	readonly makerLogin: GithubLogin;
+};
 
 export type Note = {
 	readonly id: NoteId;
@@ -303,6 +307,10 @@ const SUMMARIES = `SELECT p.id, p.slug, p.name, p.status,
 	FROM projects p
 	WHERE p.maker_id = ?1`;
 
+/** Names sort the way a reader looks one up: a small letter with its capital, an accented letter with its plain one, and a number by its value. */
+const BY_NAME = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+
+/** A maker's projects in the order of their names; projects of one name keep the order of their registration. */
 export async function projectsOf(
 	db: D1Database,
 	maker: MakerId,
@@ -311,7 +319,9 @@ export async function projectsOf(
 		.prepare(`${SUMMARIES} ORDER BY p.created_at, p.id`)
 		.bind(maker)
 		.all();
-	return results.map(summaryFrom);
+	return results
+		.map(summaryFrom)
+		.sort((one, other) => BY_NAME.compare(one.name, other.name));
 }
 
 /** One project of the maker's with its counts, or nothing when the maker holds no such project. */
@@ -338,7 +348,7 @@ export async function projectForSender(
 ): Promise<ProjectForSender | null> {
 	const row = await db
 		.prepare(
-			`SELECT p.id, p.slug, p.name, m.github_login,
+			`SELECT p.id, p.slug, p.name, p.maker_id, m.github_login,
 				CASE WHEN b.github_user_id IS NULL THEN p.status ELSE 'suspended' END AS status
 			FROM projects p
 				JOIN makers m ON m.id = p.maker_id
@@ -350,9 +360,12 @@ export async function projectForSender(
 	if (row === null) {
 		return null;
 	}
-	const { github_login } = z.object({ github_login: z.string() }).parse(row);
+	const { github_login, maker_id } = z
+		.object({ github_login: z.string(), maker_id: z.string() })
+		.parse(row);
 	return {
 		...projectFrom(row),
+		makerId: stored(makerId(maker_id), "maker id"),
 		makerLogin: stored(githubLogin(github_login), "GitHub login"),
 	};
 }

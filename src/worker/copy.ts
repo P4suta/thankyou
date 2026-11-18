@@ -48,10 +48,16 @@ export const COPY = {
 			INTRO_ALONE,
 			"Signing in reads only your public GitHub profile.",
 		],
-		/** A maker who signed in did register and did sign in, so the lines that invite either are left out. */
-		signedInLines: [INTRO_GLAD, INTRO_ALONE],
 		signIn: "Sign in with GitHub",
-		toProjects: "Go to your projects",
+	},
+	/** What a maker reads on the link of a project of their own, where everyone else finds the form. */
+	own: {
+		title: (project: string) => `Your own link for ${project}`,
+		heading: (project: string) => `You're the one who made ${project}`,
+		line: "You're welcome to thank yourself, of course, and a mirror delivers faster than this form would.",
+		others:
+			"Everyone else who opens this link gets the form. To see it as they do, open your link in a private window.",
+		notes: "Read your notes",
 	},
 	send: {
 		title: (project: string) => `Say thank you for ${project}`,

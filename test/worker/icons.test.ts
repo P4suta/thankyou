@@ -92,7 +92,6 @@ describe("every control", () => {
 				await app.get(`/projects/yomydev/notes/${note?.id}`, cookies),
 			],
 			["introduction", await app.get("/")],
-			["introduction, signed in", await app.get("/", cookies)],
 			["not found", await app.get("/nowhere")],
 			["terms", await app.get("/terms")],
 			["privacy", await app.get("/privacy")],

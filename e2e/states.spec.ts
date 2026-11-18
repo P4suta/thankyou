@@ -69,6 +69,21 @@ test("every state a reader can meet satisfies the interface criteria", async ({
 	await registerProject(page, "States project", slug);
 	await audit(page, titles);
 
+	// The start of a signed-in maker is the list of projects, and the maker's own link shows a kind line in the form's place.
+	await page.goto("/");
+	await expect(page).toHaveURL(/\/projects$/u);
+	await page.goto(`/to/${login}/${slug}`);
+	await expect(
+		page.getByRole("heading", {
+			level: 1,
+			name: COPY.own.heading("States project"),
+		}),
+	).toBeVisible();
+	await expect(page.getByLabel(COPY.send.textLabel)).toHaveCount(0);
+	await audit(page, titles);
+	await page.getByRole("link", { name: COPY.own.notes }).click();
+	await expect(page).toHaveURL(new RegExp(`/projects/${slug}$`, "u"));
+
 	const sender = await senderPage(browser);
 	await sender.goto(`/to/${login}/${slug}`);
 	await audit(sender, titles);

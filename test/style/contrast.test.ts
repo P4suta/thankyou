@@ -266,7 +266,20 @@ describe("the style sheet's colors", () => {
 			"var(--sunk-surface)",
 		);
 		// The mark of a project rests in a hollow of its tile.
-		expect(rule(".monogram").get("box-shadow")).toBe("var(--sunk-surface)");
+		expect(rule(".tile-mark").get("box-shadow")).toBe("var(--sunk-surface)");
+	});
+
+	it("keeps the three links that end every page quiet: flat and small, and still a full target", () => {
+		const quiet = rule(".site-footer a");
+
+		expect(quiet.get("box-shadow")).toBe("none");
+		expect(quiet.get("background-color")).toBe("transparent");
+		expect(quiet.get("color")).toBe("var(--ink-soft)");
+		expect(Number.parseFloat(quiet.get("font-size") ?? "")).toBeLessThan(1);
+		// The size a finger needs stays: the rule for every link sets it, and this one leaves it alone.
+		expect(quiet.has("min-block-size")).toBe(false);
+		expect(rule("a, summary").get("min-block-size")).toBe("2.7rem");
+		expect(rule(".site-footer a:active").get("box-shadow")).toBe("none");
 	});
 
 	it("keeps what a script has yet to show out of view, whatever shape its class gives it", () => {

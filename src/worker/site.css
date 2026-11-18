@@ -249,8 +249,22 @@ summary::-webkit-details-marker {
 	font-weight: 700;
 }
 
+/*
+ * The three links that end every page are small and flat: a reader finds them there and never has to look past them.
+ * Each keeps its icon and the size a finger needs.
+ */
 .site-footer a {
+	padding-inline: 0.35rem;
+	background-color: transparent;
+	box-shadow: none;
 	color: var(--ink-soft);
+	font-size: 0.85rem;
+	font-weight: 400;
+}
+
+.site-footer .icon {
+	inline-size: 1rem;
+	block-size: 1rem;
 }
 
 .site-header nav a {
@@ -368,8 +382,8 @@ summary::-webkit-details-marker {
 	font-weight: 700;
 }
 
-/* The mark of a project rests in a hollow of its tile. */
-.monogram {
+/* The mark of a project is the state of its mail, and it rests in a hollow of the tile. */
+.tile-mark {
 	display: grid;
 	place-items: center;
 	inline-size: 4rem;
@@ -377,9 +391,6 @@ summary::-webkit-details-marker {
 	margin-block-end: 0.3rem;
 	border-radius: 50%;
 	box-shadow: var(--sunk-surface);
-	font-size: 1.6rem;
-	font-weight: 700;
-	line-height: 1;
 }
 
 /* A pressed control and an open fold sink into the base. */
@@ -392,6 +403,10 @@ details[open] > summary {
 }
 
 .brand:active {
+	box-shadow: none;
+}
+
+.site-footer a:active {
 	box-shadow: none;
 }
 
@@ -665,7 +680,8 @@ details[open] > summary > .icon {
 			transform: translateY(-3px);
 		}
 
-		.brand:hover {
+		.brand:hover,
+		.site-footer a:hover {
 			transform: none;
 		}
 
@@ -682,7 +698,8 @@ details[open] > summary > .icon {
 		transform: translateY(1px);
 	}
 
-	.brand:active {
+	.brand:active,
+	.site-footer a:active {
 		transform: none;
 	}
 

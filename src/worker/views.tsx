@@ -205,31 +205,23 @@ const Page = ({ title, heading, description, head, children }: PageProps) => {
 	);
 };
 
-export const IntroPage = () => {
-	const { signedIn } = useContext(FrameContext);
-	return (
-		<Page
-			title={COPY.intro.title}
-			heading={COPY.intro.heading}
-			description={COPY.intro.description}
-		>
-			{(signedIn ? COPY.intro.signedInLines : COPY.intro.lines).map((line) => (
-				<p>{line}</p>
-			))}
-			<p class="actions">
-				{signedIn ? (
-					<Go to="/projects" icon="folder" kind="button primary">
-						{COPY.intro.toProjects}
-					</Go>
-				) : (
-					<Go to="/sign-in" icon="log-in" kind="button primary">
-						{COPY.intro.signIn}
-					</Go>
-				)}
-			</p>
-		</Page>
-	);
-};
+/** What a visitor meets at the start; a signed-in maker's start is the list of projects, so the route never shows this page to one. */
+export const IntroPage = () => (
+	<Page
+		title={COPY.intro.title}
+		heading={COPY.intro.heading}
+		description={COPY.intro.description}
+	>
+		{COPY.intro.lines.map((line) => (
+			<p>{line}</p>
+		))}
+		<p class="actions">
+			<Go to="/sign-in" icon="log-in" kind="button primary">
+				{COPY.intro.signIn}
+			</Go>
+		</p>
+	</Page>
+);
 
 export const NotFoundPage = () => (
 	<Page title={COPY.notFound.title} heading={COPY.notFound.heading}>
@@ -414,6 +406,33 @@ export const SentPage = ({
 	</Page>
 );
 
+/**
+ * What a maker meets at the link of a project of their own, where everyone else finds the form.
+ * A maker can't thank themselves through the service, and the page says so lightly and leads to the notes.
+ */
+export const OwnLinkPage = ({
+	project,
+}: {
+	readonly project: ProjectForSender;
+}) => (
+	<Page
+		title={COPY.own.title(project.name)}
+		heading={COPY.own.heading(project.name)}
+	>
+		<p>{COPY.own.line}</p>
+		<p>{COPY.own.others}</p>
+		<p class="actions">
+			<Go
+				to={`/projects/${project.slug}`}
+				icon="mail-open"
+				kind="button primary"
+			>
+				{COPY.own.notes}
+			</Go>
+		</p>
+	</Page>
+);
+
 /** What a sender meets at the link of a project that takes no notes. */
 export const ClosedPage = ({ project }: { readonly project: Project }) => (
 	<Page
@@ -424,20 +443,32 @@ export const ClosedPage = ({ project }: { readonly project: Project }) => (
 	</Page>
 );
 
-const GRAPHEMES = new Intl.Segmenter("en", { granularity: "grapheme" });
+const TILE_MARK_PX = 30;
 
-/** The mark on a project's tile: the first character of its name as a capital, whatever script the name comes from. */
-export function monogram(name: string): string {
-	const [first] = GRAPHEMES.segment(name);
-	return (first?.segment ?? "").toLocaleUpperCase("en");
-}
+/**
+ * The mark of a project's tile is the state of its mail: a sealed envelope while a note waits, an open one once every note is read, and an empty tray before the first.
+ * It tells one tile from the next by what the maker came to see, which a letter of the name or one icon for every project never did.
+ */
+const TileMark = ({ project }: { readonly project: ProjectSummary }) => (
+	<span class="tile-mark">
+		<Icon
+			name={
+				project.unreadCount > 0
+					? "mail-new"
+					: project.noteCount === 0
+						? "inbox"
+						: "mail-open"
+			}
+			size={TILE_MARK_PX}
+		/>
+	</span>
+);
 
-/** What a project's tile says of its notes: how many wait sealed, then how many there are; the envelope shows which. */
+/** What a project's tile says of its notes: how many wait sealed, then how many there are. */
 const TileCounts = ({ project }: { readonly project: ProjectSummary }) =>
 	project.unreadCount > 0 ? (
 		<>
 			<span class="tile-line">
-				<Icon name="mail-new" />
 				<span class="tile-new">
 					{COPY.projects.newCount(project.unreadCount)}
 				</span>
@@ -447,10 +478,7 @@ const TileCounts = ({ project }: { readonly project: ProjectSummary }) =>
 			</span>
 		</>
 	) : (
-		<span class="tile-line">
-			<Icon name={project.noteCount === 0 ? "inbox" : "mail-open"} />
-			{COPY.projects.noteCount(project.noteCount)}
-		</span>
+		<span class="tile-line">{COPY.projects.noteCount(project.noteCount)}</span>
 	);
 
 export const ProjectsPage = ({
@@ -466,10 +494,7 @@ export const ProjectsPage = ({
 				{projects.map((project) => (
 					<li>
 						<a class="tile" href={`/projects/${project.slug}`}>
-							{/* The name right after it says more than the mark, so assistive technology skips the mark. */}
-							<span class="monogram" aria-hidden="true">
-								{monogram(project.name)}
-							</span>
+							<TileMark project={project} />
 							<span class="tile-name">{project.name}</span>
 							<TileCounts project={project} />
 							{project.status === "suspended" ? (

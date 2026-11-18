@@ -71,10 +71,10 @@ function facts(targetPx: number): Facts {
 			bare.push(name(field));
 		}
 	}
-	// Every control but the service's name stands out from the base as a button does, and none reads as underlined text.
+	// Every control but the service's name and the three quiet links of the footer stands out from the base as a button does, and none reads as underlined text.
 	const flat: string[] = [];
 	for (const element of document.querySelectorAll(
-		"a:not(.brand), button, summary",
+		"a:not(.brand):not(.site-footer a), button, summary",
 	)) {
 		const style = getComputedStyle(element);
 		const rendered = element.getBoundingClientRect().width > 0;
