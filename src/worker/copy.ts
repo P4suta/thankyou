@@ -19,6 +19,7 @@ const projects = (count: number) =>
 /**
  * Every sentence a visitor reads, in one place, so tests and screens share one wording.
  * Each line says what the reader sees or can do, and none describes how the service works inside.
+ * The privacy notice is the one exception: it has to name who processes a note and why.
  */
 export const COPY = {
 	serviceName: "thankyou",
@@ -211,7 +212,7 @@ export const COPY = {
 				heading: "When you send a note",
 				lines: [
 					"Write thanks, and leave out links, advertising, threats, and insults.",
-					"The service may fold a note that looks unwelcome, and the maker may erase any note.",
+					"The maker may erase any note.",
 					"A note you sent stays with the maker, and you can't take it back yourself.",
 				],
 			},
@@ -252,9 +253,9 @@ export const COPY = {
 				lines: [
 					"The service stores your note, the name you typed if you typed one, and the time.",
 					"It stores no IP address, no details of your browser, and no cookie.",
-					"It counts the notes that arrive from one network within a minute to slow a flood, and keeps no record of the count.",
+					"It counts the notes that arrive from one network within a minute to slow a flood, and the count ends with that minute.",
 					"The note and the name appear to the maker of the project and on no other page.",
-					"The text of the note goes to TypeSafe, whose model answers whether the note looks like spam or abuse.",
+					"The text of the note goes to TypeSafe, whose model answers whether the note looks like spam or abuse, and the service stores that answer.",
 				],
 			},
 			{
@@ -262,7 +263,7 @@ export const COPY = {
 				lines: [
 					"GitHub tells the service your account id and your login, and nothing that isn't public.",
 					"The service stores both, with the time of your sign-in.",
-					"One cookie keeps you signed in for up to 30 days, and the service sets no other cookie.",
+					"One cookie carries the sign-in for the few minutes it takes, and one keeps you signed in for up to 30 days.",
 				],
 			},
 			{

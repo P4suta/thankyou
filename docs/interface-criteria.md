@@ -33,7 +33,8 @@ An empty state names the next action and shows no sample data.
 The project list shows one link to the registration page, and the link stands out only while the list is empty.
 The account page holds the one way to sign out.
 A note that the screening flags reaches the maker folded behind one line, and the maker opens it by choice.
-No page describes how the service works inside.
+No page describes how the service works inside, except the privacy notice.
+That notice names who processes a note and why, which a sender needs to know.
 
 ## Titles and headings
 
