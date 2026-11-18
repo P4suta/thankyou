@@ -74,9 +74,9 @@ test("an operator stops a project and blocks an account, and undoes both", async
 	).toBeVisible();
 	await audit(page, titles);
 
-	// Other tests block accounts of their own, so the unblock comes from this maker's page and not from the shared list.
+	// Other tests suspend accounts of their own, so the account comes back from this maker's page and not from the shared list.
 	await operator
-		.getByRole("button", { name: /^Unblock account \d+$/u })
+		.getByRole("button", { name: /^Restore account \d+$/u })
 		.click();
 	await expect(operator.getByText(COPY.operatorMaker.blocked)).toHaveCount(0);
 	await signInAs(page, login);

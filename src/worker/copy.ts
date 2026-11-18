@@ -34,7 +34,7 @@ export const COPY = {
 	nav: {
 		label: "Your pages",
 		account: "Account",
-		operator: "Operator",
+		operator: "Administration",
 	},
 	intro: {
 		title: "A place where people can thank you",
@@ -103,7 +103,7 @@ export const COPY = {
 	closed: {
 		title: (project: string) => `${project} isn't taking notes right now`,
 		heading: (project: string) => `${project} isn't taking notes right now`,
-		line: "Notes for this project are stopped for the moment. Thank you for coming to say thanks.",
+		line: "Notes for this project are paused for the moment. Thank you for coming to say thanks.",
 	},
 	notFound: {
 		title: "Page not found",
@@ -128,7 +128,7 @@ export const COPY = {
 			"Nothing here yet. Register your first project, and you get a link to share.",
 		noteCount: (count: number) => (count === 0 ? "No notes yet" : notes(count)),
 		newCount: (count: number) => `${count} new`,
-		suspended: "Stopped by the operator",
+		suspended: "Suspended",
 		register: "Register a project",
 	},
 	register: {
@@ -163,7 +163,7 @@ export const COPY = {
 		linkLine:
 			"Put this link on your project's public page, such as its README, its website, or its About screen.",
 		suspended:
-			"The operator stopped new notes for this project. The notes you have are still here.",
+			"This project is suspended, so it takes no new notes. The notes you have are still here. To ask about it, use the Contact link at the end of this page.",
 		notesHeading: "Notes",
 		empty: "No notes yet. Share your link, and the first one lands here.",
 		tally: (total: number, sealed: number) =>
@@ -270,7 +270,7 @@ export const COPY = {
 	terms: {
 		title: "Terms of use",
 		description:
-			"What thankyou expects of people who send notes and of makers who register projects, and what its operator may do.",
+			"What thankyou expects of people who send notes and of makers who register projects, and what we may do.",
 		heading: "Terms of use",
 		sections: [
 			{
@@ -297,10 +297,10 @@ export const COPY = {
 				],
 			},
 			{
-				heading: "The operator",
+				heading: "What we may do",
 				lines: [
-					"May stop a project or block an account that breaks these terms.",
-					"May change or end the service.",
+					"We may suspend a project or an account that breaks these terms.",
+					"We may change or end the service.",
 				],
 			},
 			{
@@ -365,45 +365,45 @@ export const COPY = {
 				lines: [
 					"A note stays until its maker erases it or deletes the project or the account.",
 					"Erasing removes the text and the name at once.",
-					"An account stays until deleted, and a blocked account's id while the block lasts.",
+					"An account stays until deleted, and a suspended account's id while it stays suspended.",
 				],
 			},
 			{
-				heading: "What the operator sees",
+				heading: "What we see",
 				lines: [
-					"No page shows a note to the operator.",
-					"The operator manages the database that holds the notes.",
+					"No page shows a note to us.",
+					"We manage the database that holds the notes.",
 				],
 			},
 			{
 				heading: "Your choices",
 				lines: [
 					"Makers: delete your account on the account page.",
-					"Senders: name the project and the time, and the operator can remove your note.",
+					"Senders: tell us the project and the time, and we can remove your note.",
 				],
 			},
 		],
 	},
 	blocked: {
-		title: "This account can't sign in",
-		heading: "This account can't sign in",
-		line: "The operator of this service stopped the account.",
+		title: "This account is suspended",
+		heading: "This account is suspended",
+		line: "A suspended account can't sign in. To ask about it, use the Contact link at the end of this page.",
 	},
 	operator: {
-		title: "Operator",
-		heading: "Operator",
+		title: "Administration",
+		heading: "Administration",
 		lookupHeading: "Look up a maker",
 		lookupLabel: "GitHub login",
 		lookup: "Look up",
-		stoppedHeading: "Stopped projects",
-		noStopped: "No project is stopped.",
-		blockedHeading: "Blocked accounts",
-		noBlocked: "No account is blocked.",
+		stoppedHeading: "Suspended projects",
+		noStopped: "No project is suspended.",
+		blockedHeading: "Suspended accounts",
+		noBlocked: "No account is suspended.",
 		account: (id: number) => `GitHub account ${id}`,
-		suspend: (project: string) => `Stop notes for ${project}`,
+		suspend: (project: string) => `Suspend ${project}`,
 		restore: (project: string) => `Restore ${project}`,
-		block: "Block this account",
-		unblock: (id: number) => `Unblock account ${id}`,
+		block: "Suspend this account",
+		unblock: (id: number) => `Restore account ${id}`,
 	},
 	operatorMaker: {
 		title: (login: string) => `Maker ${login}`,
@@ -412,10 +412,10 @@ export const COPY = {
 		noneHeading: "No maker has that login",
 		githubId: (id: number) => `GitHub account ${id}.`,
 		blocked:
-			"This account is blocked. It can't sign in, and its projects take no notes.",
+			"This account is suspended. It can't sign in, and its projects take no notes.",
 		projectsHeading: "Projects",
 		noProjects: "This maker has no project.",
-		stopped: "Stopped",
-		back: "Back to the operator page",
+		stopped: "Suspended",
+		back: "Back to administration",
 	},
 } as const;

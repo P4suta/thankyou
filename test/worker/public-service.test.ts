@@ -120,10 +120,11 @@ describe("the terms and the privacy notice", () => {
 		expect(text).toMatch(/counted for a minute/u);
 		expect(text).toMatch(/its network sees your IP address/u);
 		expect(text).toMatch(/reads the text to judge spam and abuse/u);
-		// It promises what the code holds: no page shows a note to anyone but its maker, and the operator still keeps the database.
+		// It promises what the code holds: no page shows a note to anyone but its maker, and whoever runs the service still keeps the database.
 		expect(text).toMatch(/No page shows a note to anyone but its maker\./u);
 		expect(text).not.toMatch(/no other person/u);
-		expect(text).toMatch(/The operator manages the database/u);
+		expect(text).toMatch(/We manage the database that holds the notes/u);
+		expect(text).toMatch(/No page shows a note to us\./u);
 	});
 
 	it("says each thing in a few plain words, under a heading that asks what the lines answer", () => {

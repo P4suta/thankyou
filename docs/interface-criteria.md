@@ -20,14 +20,14 @@ A sender writes one note for a named project and learns that the maker has it.
 A maker signs in, registers a project, copies its link with one button, opens notes one at a time, and erases a note.
 A maker also deletes a project, signs out, and deletes the account.
 The send page has eight states.
-The states are the form, a validation error, a failed bot check, too many notes for now, the sent confirmation, a stopped project, an unknown project, and the link of a project of the maker's own.
+The states are the form, a validation error, a failed bot check, too many notes for now, the sent confirmation, a suspended project, an unknown project, and the link of a project of the maker's own.
 A maker who opens such a link meets a kind line in the place of the form and a way to the notes, and that maker's post stores nothing.
 The project list has two states: no project yet, and one or more projects.
 The registration page has two states: the form and a registration error.
-A project's page has three states: no note yet, notes, and a project the operator stopped.
+A project's page has three states: no note yet, notes, and a suspended project.
 A note's page has three states: sealed, opened, and opened with its words folded.
 A project takes notes until its maker deletes it, and no maker action pauses one.
-Sign-in has four results: signed in, refused by the maker at GitHub, no answer from GitHub, and an account the operator blocked.
+Sign-in has four results: signed in, refused by the maker at GitHub, no answer from GitHub, and a suspended account.
 Each state keeps the facts for its decision on the page.
 The send form names the project and the GitHub login that receives the note before the first field.
 The introduction tells a visitor that sign-in reads only the public GitHub profile and that notes appear only to their maker.
@@ -106,6 +106,17 @@ The line under the signature field offers a name, a nickname, or a little title 
 No line promises more privacy than the privacy notice states.
 No page describes how the service works inside, except the privacy notice.
 That notice names who processes a note and why, which a sender needs to know.
+No line names a role of the service's own, such as an operator.
+The GOV.UK pattern for [a problem with the service](https://design-system.service.gov.uk/patterns/problem-with-the-service-pages/) asks for clear and concise content without jargon.
+A project or an account that the service turned off is suspended, in every line that names the state.
+The pages read on 2026-11-19 name no word for that state, so the word is a judgment that follows a review's request for the common wording.
+A sender reads that a project takes no notes, and nothing of why.
+A line about a suspension says where to ask, by the name of the Contact link that ends every page.
+The same pattern asks for contact information where it exists and helps a reader.
+The [contact pattern](https://design-system.service.gov.uk/patterns/contact-a-department-or-service-team/) asks for contact channels in one order throughout a service, which the footer keeps.
+The terms and the privacy notice speak as "we", and every other page addresses its reader as "you".
+Microsoft's guide on [person](https://learn.microsoft.com/en-us/style-guide/grammar/person) prefers the second person, and allows "we" where a reader has to know who speaks.
+The pages that manage suspensions carry the name Administration.
 
 ## Titles and headings
 
@@ -119,13 +130,13 @@ Each page has one `h1` that names the task or the content without repeating the 
 ## Navigation
 
 For a signed-in maker the service's name leads to the project list, and one navigation holds the link to the account.
-An operator gets a second link there, to the operator pages.
-Those pages show a lookup by login, the stopped projects, the blocked accounts, and one maker with each project's name, link, and count of notes.
-No operator page shows a note, and anyone who isn't an operator gets the not-found page for each of them.
+A maker who runs the service gets a second link there, named Administration.
+Those pages show a lookup by login, the suspended projects, the suspended accounts, and one maker with each project's name, link, and count of notes.
+None of those pages shows a note, and every other maker gets the not-found page for each of them.
 The links keep one order on every page, as [success criterion 3.2.3](https://www.w3.org/TR/WCAG22/#consistent-navigation) requires.
 A visitor without a session gets no navigation.
 The navigation sits in a `nav` element inside the `header`, and the content sits in `main`.
-Every page ends with a `footer` that links to the terms, the privacy notice, and the operator's contact, in that order.
+Every page ends with a `footer` that links to the terms, the privacy notice, and the contact, in that order.
 The three links are small and flat, so they end a page without weighing on it, and each keeps its icon and its size as a target.
 The contact keeps one place on every page, as [success criterion 3.2.6](https://www.w3.org/TR/WCAG22/#consistent-help) requires of a contact that repeats.
 The terms and the privacy notice state what the code does in a few short lines under plain headings.
@@ -255,7 +266,7 @@ Fifteen states pass the same audit in the dark scheme.
 A unit test computes, for the light scheme and for the dark one, the contrast of every text color and ring with the base, and of the field's lip blended over the base, and it fails below the two ratios.
 The same test refuses a background image, a gradient, a fixed layer, a drawn border, or a font the page has to load.
 It also keeps the shadows' colors and the heart's colors off text.
-A route test finds one icon in every link, button, fold, and label on every page, the operator's pages included.
+A route test finds one icon in every link, button, fold, and label on every page, the administration pages included.
 The browser tests find every control raised and every field sunk without a border, on every state they audit.
 A browser test moves the pointer over the send form, focuses a field, and finds the page unchanged.
 A style test finds no motion outside the reduced-motion guard, no animated property other than `transform`, and no motion longer than one second.
@@ -275,4 +286,4 @@ It requires the full score for accessibility and best practices on every page, a
 It holds performance to 95, and it fails on any other audit that `tools/lighthouse-verdict.ts` doesn't accept with a reason.
 The audit runs against the local server, so it establishes nothing about the deployed service's network.
 Direct review covers wording and whether each action says its real result.
-The terms and the privacy notice are drafts until their operator reviews them, and no test establishes that they meet any law.
+The terms and the privacy notice are drafts until whoever runs the service reviews them, and no test establishes that they meet any law.
