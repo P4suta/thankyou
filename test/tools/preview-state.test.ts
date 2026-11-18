@@ -112,14 +112,27 @@ describe("prepareState", () => {
 });
 
 describe("the stand-in's accounts", () => {
-	it("keeps the operator apart from every sample maker", () => {
-		const makers = sampleData(0).makers.map((maker) => maker.githubLogin);
+	it("keeps the operator an account of its own, apart from the two makers who meet the service as any maker does", () => {
+		const ordinary = Object.keys(NAMED_ACCOUNTS).filter(
+			(login) => login !== OPERATOR_LOGIN,
+		);
 
 		expect(Object.keys(NAMED_ACCOUNTS)).toContain(OPERATOR_LOGIN);
-		expect(makers).not.toContain(OPERATOR_LOGIN);
-		expect(
-			sampleData(0).makers.map((maker) => maker.githubUserId),
-		).not.toContain(NAMED_ACCOUNTS[OPERATOR_LOGIN]);
+		expect(ordinary).toEqual(["maker-one", "maker-two"]);
+	});
+
+	it("gives every named account sample projects, the operator's included", () => {
+		const { makers, projects } = sampleData(0);
+
+		expect(makers.map((maker) => maker.githubLogin)).toEqual(
+			Object.keys(NAMED_ACCOUNTS),
+		);
+		for (const maker of makers) {
+			expect(
+				projects.some((project) => project.makerId === maker.id),
+				maker.githubLogin,
+			).toBe(true);
+		}
 	});
 
 	it("gives every named account an id of its own", () => {

@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { noteWindowStart } from "../../src/core/caps.ts";
+import { noteWindowStart, PROJECTS_PER_MAKER } from "../../src/core/caps.ts";
 import { hasLink } from "../../src/core/links.ts";
 import { NOTES_PER_PAGE } from "../../src/core/note-cursor.ts";
 import { submission } from "../../src/core/note-intake.ts";
@@ -26,6 +26,7 @@ import {
 	signIn,
 	storeNote,
 } from "../../src/worker/repository.ts";
+import { NAMED_ACCOUNTS, OPERATOR_LOGIN } from "../../tools/accounts.ts";
 import {
 	SAMPLE_DAYS,
 	sampleData,
@@ -49,12 +50,18 @@ import {
 const DAY_MS = 86_400_000;
 const data = sampleData(START);
 
+/** As many statements as one batch carries, the way the preview's own seeding sends them in parts. */
+const SEED_BATCH = 500;
+
 async function seed(): Promise<void> {
-	await env.DB.batch(
-		sampleStatements(START).map(({ sql, params }) =>
-			env.DB.prepare(sql).bind(...params),
-		),
-	);
+	const statements = sampleStatements(START);
+	for (let start = 0; start < statements.length; start += SEED_BATCH) {
+		await env.DB.batch(
+			statements
+				.slice(start, start + SEED_BATCH)
+				.map(({ sql, params }) => env.DB.prepare(sql).bind(...params)),
+		);
+	}
 }
 
 /** Signs in as the stand-in account that the sample data belongs to, and returns the maker. */
@@ -128,13 +135,55 @@ describe("sampleData", () => {
 		expect(new Set(slugs).size).toBeLessThan(slugs.length);
 	});
 
-	it("belongs to the stand-in accounts a person can sign in as", () => {
+	it("belongs to every stand-in account a person can sign in as, the operator's included", () => {
 		expect(
-			data.makers.map((maker) => [maker.githubUserId, maker.githubLogin]),
-		).toEqual([
-			[1001, "maker-one"],
-			[1002, "maker-two"],
+			data.makers.map((maker) => [maker.githubLogin, maker.githubUserId]),
+		).toEqual(Object.entries(NAMED_ACCOUNTS));
+		expect(data.makers.map((maker) => maker.githubLogin)).toEqual([
+			"maker-one",
+			"maker-two",
+			OPERATOR_LOGIN,
 		]);
+	});
+
+	it("fills every account with many projects and notes, and leaves room to register one more", () => {
+		for (const maker of data.makers) {
+			const held = data.projects.filter(
+				(project) => project.makerId === maker.id,
+			);
+			const received = data.notes.filter((note) =>
+				held.some((project) => project.id === note.projectId),
+			);
+
+			expect(held.length, maker.githubLogin).toBeGreaterThanOrEqual(12);
+			expect(held.length, maker.githubLogin).toBeLessThan(PROJECTS_PER_MAKER);
+			expect(received.length, maker.githubLogin).toBeGreaterThanOrEqual(1000);
+			expect(
+				held.some((project) => project.status === "suspended"),
+				maker.githubLogin,
+			).toBe(true);
+			expect(
+				Math.max(
+					...held.map(
+						(project) =>
+							received.filter((note) => note.projectId === project.id).length,
+					),
+				),
+				maker.githubLogin,
+			).toBeGreaterThan(NOTES_PER_PAGE * 10);
+		}
+	});
+
+	it("registers every project before its first note arrives", () => {
+		const registered = new Map(
+			data.projects.map((project) => [project.id, project.createdAt]),
+		);
+
+		for (const note of data.notes) {
+			expect(note.createdAt).toBeGreaterThan(
+				registered.get(note.projectId) ?? Number.POSITIVE_INFINITY,
+			);
+		}
 	});
 
 	it("shows the first maker a project in every state a list can take", () => {
@@ -164,7 +213,12 @@ describe("sampleData", () => {
 	it("varies the notes the way real senders do", () => {
 		const texts = data.notes.map((note) => note.text);
 
-		expect(data.notes.length).toBeGreaterThanOrEqual(200);
+		expect(data.notes.length).toBeGreaterThanOrEqual(5000);
+		expect(new Set(texts).size).toBeGreaterThan(1500);
+		expect(
+			new Set(data.notes.map((note) => note.senderName)).size,
+		).toBeGreaterThan(40);
+		expect(texts.some((text) => /[぀-ヿ]/u.test(text))).toBe(true);
 		expect(data.notes.some((note) => note.senderName === null)).toBe(true);
 		expect(data.notes.some((note) => note.senderName !== null)).toBe(true);
 		expect(data.notes.some((note) => note.screening === "flagged")).toBe(true);
@@ -200,7 +254,7 @@ describe("sampleData", () => {
 describe("sampleStatements", () => {
 	useEmptyStorage();
 
-	it.each([0, 1])(
+	it.each([0, 1, 2])(
 		"fills an empty database with data the repository reads back for sample maker %d",
 		async (n) => {
 			await seed();

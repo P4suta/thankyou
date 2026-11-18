@@ -45,7 +45,7 @@ export default defineConfig({
 	],
 	// The preview starts the Worker in the `e2e` mode with stand-ins for GitHub, the bot check, and the screening model.
 	webServer: {
-		command: `node tools/preview.ts --fresh --state .cloudflare/e2e-state --port ${BROWSER_TEST_PORTS.worker} --stand-in-port ${BROWSER_TEST_PORTS.standIn}`,
+		command: `node tools/preview.ts --fresh --no-seed --state .cloudflare/e2e-state --port ${BROWSER_TEST_PORTS.worker} --stand-in-port ${BROWSER_TEST_PORTS.standIn}`,
 		url: `${ORIGIN}/`,
 		// Every run starts its own server on an empty database, so no earlier run and no person's preview can answer for it.
 		reuseExistingServer: false,

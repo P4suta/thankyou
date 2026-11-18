@@ -14,11 +14,13 @@ const READY_TIMEOUT_MS = 120_000;
 const READY_POLL_MS = 500;
 
 const { values } = parseArgs({
+	// `--no-seed` starts without the sample data, as the browser tests need.
+	allowNegative: true,
 	options: {
 		// Start from an empty database, as the browser tests need.
 		fresh: { type: "boolean", default: false },
-		// Fill the database with the sample makers, projects, and notes; running it again adds nothing twice.
-		seed: { type: "boolean", default: false },
+		// Fill the database with the sample makers, projects, and notes; running it again adds nothing twice, and it brings back a sample row someone deleted.
+		seed: { type: "boolean", default: true },
 		state: { type: "string", default: ".cloudflare/preview-state" },
 		// The browser tests pass ports of their own, so they never meet a preview that a person runs.
 		port: { type: "string", default: String(PREVIEW_PORTS.worker) },
@@ -58,7 +60,6 @@ if (preparation === "emptied-for-schema") {
 		[
 			"",
 			"The schema changed since this preview's data was made, so the preview starts with an empty database.",
-			...(values.seed ? [] : ["Add --seed to fill it with the sample data."]),
 			"",
 		].join("\n"),
 	);
@@ -89,6 +90,11 @@ console.info(
 		"Sign-in goes to a stand-in for GitHub on this machine, where you pick maker-one, maker-two, or operator.",
 		"The two makers meet the service as any maker does, and operator also gets the operator's pages.",
 		"Open a project's link in a private window to write a note as a sender.",
+		...(values.seed
+			? [
+					"Sample projects and notes for all three accounts arrive a few seconds after the start; --no-seed leaves them out.",
+				]
+			: []),
 		"",
 	].join("\n"),
 );
@@ -123,5 +129,7 @@ async function ready(): Promise<boolean> {
 
 if (values.seed && (await ready())) {
 	const rows = await seedPreview(ORIGIN);
-	console.info(`Sample data: ${rows} rows for maker-one and maker-two.`);
+	console.info(
+		`Sample data: ${rows} rows for maker-one, maker-two, and operator.`,
+	);
 }

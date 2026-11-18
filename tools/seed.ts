@@ -4,8 +4,8 @@ import { sampleStatements } from "./sample-data.ts";
 /** The preview's origin and the id `cloudflare.config.ts` gives its local D1 database. */
 const PREVIEW_ORIGIN = workerOrigin(PREVIEW_PORTS.worker);
 const LOCAL_DATABASE_ID = "00000000-0000-4000-8000-000000000001";
-/** How many inserts one request carries. */
-const BATCH_SIZE = 50;
+/** How many inserts one request carries: few enough for one request body, and enough to seed thousands of notes in seconds. */
+const BATCH_SIZE = 250;
 
 /**
  * Puts the sample makers, projects, and notes into a running preview through the dev server's own database API.
@@ -35,7 +35,7 @@ if (import.meta.main) {
 	try {
 		const rows = await seedPreview();
 		console.info(
-			`Sample data: ${rows} rows for maker-one and maker-two at ${PREVIEW_ORIGIN}.`,
+			`Sample data: ${rows} rows for maker-one, maker-two, and operator at ${PREVIEW_ORIGIN}.`,
 		);
 	} catch (error) {
 		console.error(

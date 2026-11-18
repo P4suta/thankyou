@@ -10,11 +10,11 @@ default:
 install:
     {{ pnpm }} install --frozen-lockfile
 
-# Run the Worker with stand-ins for GitHub, the bot check, and the screening model, so the whole loop works without any account.
+# Run the Worker with stand-ins for GitHub, the bot check, and the screening model, and fill it with sample projects and notes; `--no-seed` starts it empty.
 preview *args:
     mise x -- node tools/preview.ts "$@"
 
-# Put the sample makers, projects, and notes into the running preview; `just preview --seed` starts one that already holds them.
+# Put the sample makers, projects, and notes into the running preview again, which brings back any sample row someone deleted.
 seed:
     mise x -- node tools/seed.ts
 

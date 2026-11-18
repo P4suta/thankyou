@@ -1,4 +1,6 @@
-/** Sample rows for the preview: enough makers, projects, and notes to judge every list, page, and fold. */
+/** Sample rows for the preview: every stand-in account gets enough projects and notes to judge each list, page, and fold under load. */
+
+import { NAMED_ACCOUNTS } from "./accounts.ts";
 
 export type SampleMaker = {
 	readonly id: string;
@@ -37,46 +39,113 @@ export type Statement = {
 	readonly params: readonly string[];
 };
 
-/** How far back the oldest sample note lies. */
-export const SAMPLE_DAYS = 60;
+/** How far back the oldest sample note lies: a little over a year of thanks. */
+export const SAMPLE_DAYS = 420;
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 /** The newest sample note is older than the hour a project's cap counts, so seeding never closes a project to new notes. */
 const NEWEST_AGE_MS = 2 * HOUR_MS;
-/** Projects predate every note. */
-const PROJECT_AGE_DAYS = SAMPLE_DAYS + 10;
+/** Every project predates every note; the projects of one account lie an hour apart, so their list keeps one order. */
+const PROJECT_AGE_MS = (SAMPLE_DAYS + 10) * DAY_MS;
 const ID_WIDTH = 12;
 const SUBMISSION_PREFIX = "5eed";
 const SUBMISSION_WIDTH = 64;
 const HEX_RADIX = 16;
 
-/** The stand-in accounts of `tools/stand-in.ts`, by the ids it gives them. */
-const MAKERS = [
-	{ githubUserId: 1001, githubLogin: "maker-one" },
-	{ githubUserId: 1002, githubLogin: "maker-two" },
-] as const;
+type Login = keyof typeof NAMED_ACCOUNTS;
+
+type ProjectSpec = {
+	readonly maker: Login;
+	readonly slug: string;
+	readonly name: string;
+	readonly notes: number;
+	readonly suspended?: true;
+};
 
 /** One project per state a list can take: many pages, a few pages, one page and one more, a handful, one, none, and stopped by the operator. */
-const PROJECTS = [
-	{ maker: 0, slug: "pocket-planner", name: "Pocket Planner", notes: 137 },
-	{ maker: 0, slug: "tide-cli", name: "tide-cli", notes: 42 },
-	{ maker: 0, slug: "lantern", name: "Lantern", notes: 21 },
-	{ maker: 0, slug: "mdfmt", name: "mdfmt", notes: 8 },
-	{ maker: 0, slug: "quiet-timer", name: "Quiet Timer", notes: 1 },
-	{ maker: 0, slug: "paper-kite", name: "Paper Kite", notes: 0 },
+const STATE_PROJECTS: readonly ProjectSpec[] = [
 	{
-		maker: 0,
+		maker: "maker-one",
+		slug: "pocket-planner",
+		name: "Pocket Planner",
+		notes: 137,
+	},
+	{ maker: "maker-one", slug: "tide-cli", name: "tide-cli", notes: 42 },
+	{ maker: "maker-one", slug: "lantern", name: "Lantern", notes: 21 },
+	{ maker: "maker-one", slug: "mdfmt", name: "mdfmt", notes: 8 },
+	{ maker: "maker-one", slug: "quiet-timer", name: "Quiet Timer", notes: 1 },
+	{ maker: "maker-one", slug: "paper-kite", name: "Paper Kite", notes: 0 },
+	{
+		maker: "maker-one",
 		slug: "bento-grid",
 		name: "bento-grid",
 		notes: 5,
 		suspended: true,
 	},
-	{ maker: 1, slug: "harbor-notes", name: "Harbor Notes", notes: 12 },
+	{ maker: "maker-two", slug: "harbor-notes", name: "Harbor Notes", notes: 12 },
 	// The slug the first maker also holds: each maker's link names the maker first.
-	{ maker: 1, slug: "lantern", name: "Lantern", notes: 6 },
-	{ maker: 1, slug: "sprout", name: "sprout", notes: 3 },
+	{ maker: "maker-two", slug: "lantern", name: "Lantern", notes: 6 },
+	{ maker: "maker-two", slug: "sprout", name: "sprout", notes: 3 },
+];
+
+/** How many projects each account holds in all: plenty to scroll, and fewer than an account can hold, so a person can still register one. */
+const PROJECTS_HELD: Readonly<Record<Login, number>> = {
+	"maker-one": 17,
+	"maker-two": 15,
+	operator: 13,
+};
+
+/** Names for the projects that fill the accounts: things a person makes alone or with a few friends. */
+const PROJECT_NAMES = [
+	"Moss Garden",
+	"paperclip",
+	"Night Bus",
+	"kettle",
+	"Sundial",
+	"Hand Loom",
+	"birdsong",
+	"Tiny Atlas",
+	"Marmalade",
+	"Foghorn",
+	"inkwell",
+	"Driftwood",
+	"Nine Lives",
+	"postcard",
+	"Lighthouse",
+	"umbrella",
+	"Slow Radio",
+	"pebble",
+	"Beeswax",
+	"Cloud Diary",
+	"sidecar",
+	"Tea Timer",
+	"Paper Crane",
+	"plum",
+	"Snowglobe",
+	"Candlewick",
+	"bookmarklet",
+	"Rain Check",
+	"Rosemary",
+	"matchbox",
+	"Starling",
+	"Pocket Zine",
+	"windowsill",
+	"Otter Notes",
+	"cardigan",
+	"Field Guide",
+	"nightlight",
+	"Tangerine",
+	"Homing Pigeon",
+	"soft-reset",
 ] as const;
+
+/** How many notes a filling project holds: most have a few pages, and some have a great many. */
+const NOTE_COUNTS = [
+	0, 4, 11, 19, 20, 21, 36, 58, 90, 140, 210, 330, 480, 720,
+] as const;
+/** The filling project of each account that the operator stopped. */
+const STOPPED_FILLER = 1;
 
 /** Thanks as people write them: short and long, plain and excited, in more than one language; `{project}` becomes the project's name. */
 const KIND_NOTES = [
@@ -116,6 +185,84 @@ const KIND_NOTES = [
 	"Obrigado por {project}! Uso todos os dias no trabalho.",
 	"I don't usually write these. {project} deserved one.",
 	"It's 3 a.m., the deploy finally went through, and {project} is the reason. Good night and thank you.",
+	"Your talk about {project} was the reason I sent in my first proposal.",
+	"I printed the {project} cheat sheet and pinned it above my desk.",
+	"{project} runs on the computer at our community library. The kids love it.",
+	"My grandmother uses {project} now. She called me to say it was easy.",
+	"We shipped on Friday because of {project}, and nobody had to work the weekend.",
+	"I've recommended {project} to everyone in my bootcamp cohort.",
+	"The dark mode in {project} is the only one that doesn't hurt my eyes.",
+	"{project} made my thesis possible. It's in the acknowledgments.",
+	"I was having a bad day. Then I read the release notes for {project} and laughed out loud.",
+	"Thank you for answering my beginner question so patiently.",
+	"I translated the {project} docs for my study group, and everyone says hello.",
+	"{project} has run on my home server for 400 days without a restart.",
+	"Thanks for the accessibility work in {project}. I use a screen reader, and it shows.",
+	"I learned to code with {project}. Now I teach with it.",
+	"The little animation when a task completes in {project} gets me every time.",
+	"{project}がなかったら、卒業制作は間に合いませんでした。",
+	"毎朝{project}を開くのが楽しみです。",
+	"チーム全員で使っています。みんなからの感謝を代表して。",
+	"ドキュメントが丁寧で、初心者の私でも迷いませんでした。",
+	"地味だけど一番助かっている道具です。ありがとうございます。",
+	"Gracias por mantener {project} tan sencillo.",
+	"{project} est devenu indispensable dans notre petite association.",
+	"Ich habe {project} meinem Vater gezeigt, und jetzt nutzt er es jeden Tag.",
+	"Obrigada! {project} salvou o meu fim de semana.",
+	"I don't know how to contribute code, so here is a thank-you instead.",
+	"Came for the feature, stayed for the kindness in the issue tracker.",
+	"You fixed a bug I reported at midnight. I'm still amazed.",
+	"{project} is small, fast, and does one thing well. Thank you for resisting the urge to add more.",
+	"I use {project} offline on a boat. It never lets me down.",
+	"Our whole classroom said thank you out loud today. I'm just the one typing it.",
+	"My first contribution anywhere was a typo fix in {project}. You were so welcoming.",
+	"I finally understand recursion thanks to the examples in {project}.",
+	"A year in, {project} still makes me smile.",
+	"No notes. Only thanks.",
+	"10/10, would be grateful again.",
+	"{project} got our little shop through the holiday rush. Thank you from all four of us.",
+	"I showed {project} to my dad, who retired from engineering in 1998. He nodded. That's high praise.",
+	"Whenever something else breaks, {project} is the part I never have to worry about.",
+] as const;
+
+/** How a note sometimes begins before it gets to the point. */
+const OPENERS = [
+	"Hi!",
+	"Hello!",
+	"Hey there,",
+	"Dear maker,",
+	"Good morning from Lisbon.",
+	"Greetings from Osaka.",
+	"A quick note from a train:",
+	"こんにちは。",
+	"はじめまして。",
+	"Bonjour !",
+	"Hola,",
+	"Hallo!",
+	"Ciao!",
+	"Olá!",
+	"Hej!",
+] as const;
+
+/** How a note sometimes ends once the point is made. */
+const CLOSERS = [
+	"Thank you.",
+	"Thanks again!",
+	"Keep going.",
+	"Please never stop.",
+	"Wishing you a calm week.",
+	"You made my day.",
+	"Sending a little warmth your way.",
+	"これからも応援しています。",
+	"本当にありがとうございました。",
+	"Merci encore !",
+	"Gracias de nuevo.",
+	"Danke nochmal!",
+	"Grazie ancora!",
+	"Tack igen!",
+	"🙏",
+	"♥",
+	"✨",
 ] as const;
 
 /** One long note, close to the limit, as a sender with a story writes it. */
@@ -137,8 +284,11 @@ const FLAGGED_NOTES = [
 	"Boost your stars today! Cheap followers and reviews, limited offer!!! Search for star-boost-deals.",
 	"You should be ashamed of shipping this garbage.",
 	"Earn $500 a day from home. Message me for details.",
+	"Congratulations, you won a prize! Reply with your bank details to claim it.",
+	"This is the worst thing I have ever installed, and so are you.",
 ] as const;
 
+/** How senders sign: a name, a nickname, a place, or a little title, the way a poem has one. */
 const SENDER_NAMES = [
 	"Aiko",
 	"Marcus",
@@ -155,13 +305,64 @@ const SENDER_NAMES = [
 	"the team at a small bakery",
 	"Noor",
 	"Eli",
+	"Ingrid",
+	"Kofi",
+	"Mei",
+	"Arjun",
+	"Sofía",
+	"Björn",
+	"Chidi",
+	"Hana",
+	"Luca",
+	"Amara",
+	"Pavel",
+	"Zoë",
+	"はるか",
+	"さくら",
+	"ゆうと",
+	"Camille",
+	"Dmitri",
+	"Fatima",
+	"Gus",
+	"Ines",
+	"Jonas",
+	"Kiri",
+	"Leilani",
+	"Mateo",
+	"Nia",
+	"Oskar",
+	"Rin",
+	"Tariq",
+	"Uma",
+	"Wren",
+	"a night-shift nurse",
+	"your biggest fan in Nairobi",
+	"room 204",
+	"someone's mom",
+	"a tired student",
+	"the back row",
+	"A small song for the maintainers",
+	"Ode to a green build",
+	"Tuesday, 2 a.m.",
+	"Letter from the last stop",
+	"What the kettle said",
+	"Notes from a night shift",
+	"One of many",
+	"夜明け前のユーザーより",
+	"三年目の感謝",
 ] as const;
 
-const FLAGGED_SHARE = 0.06;
-const UNSCREENED_SHARE = 0.1;
-const NAMED_SHARE = 0.55;
+const FLAGGED_SHARE = 0.05;
+const UNSCREENED_SHARE = 0.08;
+const NAMED_SHARE = 0.6;
+const OPENER_SHARE = 0.3;
+const CLOSER_SHARE = 0.35;
+/** A closer follows its note on a line of its own this often, and on the same line otherwise. */
+const OWN_LINE_SHARE = 0.5;
 /** One note in this many is the long one. */
 const LONG_NOTE_EVERY = 45;
+/** Notes thin out toward the past: this power bends an even draw toward the recent weeks. */
+const RECENCY_POWER = 2;
 const SEED = 0x5eed_c0de;
 
 /** A small deterministic generator, so the same moment always yields the same sample. */
@@ -187,6 +388,53 @@ function sampleId(kind: number, n: number): string {
 	return `5eed000${kind}-0000-4000-8000-${String(n).padStart(ID_WIDTH, "0")}`;
 }
 
+/** The link ending a maker would choose for a name: its letters and digits in lowercase, joined by hyphens. */
+function slugOf(name: string): string {
+	return name
+		.toLowerCase()
+		.replaceAll(/[^a-z0-9]+/gu, "-")
+		.replaceAll(/^-|-$/gu, "");
+}
+
+/** The state projects of every account, then enough filling projects to bring each account to the number it holds. */
+function projectSpecs(random: () => number): ProjectSpec[] {
+	const names = [...PROJECT_NAMES];
+	return (Object.keys(NAMED_ACCOUNTS) as Login[]).flatMap((maker) => {
+		const states = STATE_PROJECTS.filter((spec) => spec.maker === maker);
+		const fillers = Array.from(
+			{ length: PROJECTS_HELD[maker] - states.length },
+			(_, index): ProjectSpec => {
+				const name = names.shift();
+				if (name === undefined) {
+					throw new Error("the sample has more projects than names for them");
+				}
+				// The first filler of each account is a busy one, so every account has a long list to page through.
+				const notes =
+					index === 0 ? Math.max(...NOTE_COUNTS) : pick(NOTE_COUNTS, random);
+				return {
+					maker,
+					slug: slugOf(name),
+					name,
+					notes,
+					...(index === STOPPED_FILLER ? { suspended: true as const } : {}),
+				};
+			},
+		);
+		return [...states, ...fillers];
+	});
+}
+
+/** A kind note as a sender composes it: sometimes a greeting first, always the point, sometimes a last word. */
+function kindNote(random: () => number): string {
+	const opener = random() < OPENER_SHARE ? `${pick(OPENERS, random)}\n` : "";
+	const body = pick(KIND_NOTES, random);
+	if (random() >= CLOSER_SHARE) {
+		return opener + body;
+	}
+	const gap = random() < OWN_LINE_SHARE ? "\n\n" : " ";
+	return opener + body + gap + pick(CLOSERS, random);
+}
+
 function noteWords(
 	project: string,
 	index: number,
@@ -198,7 +446,7 @@ function noteWords(
 	const template =
 		index % LONG_NOTE_EVERY === LONG_NOTE_EVERY - 1
 			? LONG_NOTE
-			: pick(KIND_NOTES, random);
+			: kindNote(random);
 	return {
 		text: template.replaceAll("{project}", project),
 		screening: random() < UNSCREENED_SHARE ? "unscreened" : "clean",
@@ -207,14 +455,19 @@ function noteWords(
 
 export function sampleData(now: number): SampleData {
 	const random = generator(SEED);
-	const makers = MAKERS.map((maker, index) => ({
-		...maker,
-		id: sampleId(1, index + 1),
-	}));
+	const makers = Object.entries(NAMED_ACCOUNTS).map(
+		([githubLogin, githubUserId], index) => ({
+			id: sampleId(1, index + 1),
+			githubUserId,
+			githubLogin,
+		}),
+	);
 	const projects: SampleProject[] = [];
 	const notes: SampleNote[] = [];
-	for (const [index, spec] of PROJECTS.entries()) {
-		const maker = makers[spec.maker];
+	for (const [index, spec] of projectSpecs(random).entries()) {
+		const maker = makers.find(
+			(candidate) => candidate.githubLogin === spec.maker,
+		);
 		if (maker === undefined) {
 			throw new Error(`the project ${spec.slug} names no sample maker`);
 		}
@@ -223,15 +476,17 @@ export function sampleData(now: number): SampleData {
 			makerId: maker.id,
 			slug: spec.slug,
 			name: spec.name,
-			status: "suspended" in spec ? "suspended" : "accepting",
-			createdAt: now - (PROJECT_AGE_DAYS - index) * DAY_MS,
+			status: spec.suspended === true ? "suspended" : "accepting",
+			createdAt: now - PROJECT_AGE_MS + index * HOUR_MS,
 		};
 		projects.push(project);
 		for (let n = 0; n < spec.notes; n += 1) {
 			const serial = notes.length + 1;
 			const age =
 				NEWEST_AGE_MS +
-				Math.floor(random() * (SAMPLE_DAYS * DAY_MS - NEWEST_AGE_MS));
+				Math.floor(
+					random() ** RECENCY_POWER * (SAMPLE_DAYS * DAY_MS - NEWEST_AGE_MS),
+				);
 			notes.push({
 				id: sampleId(3, serial),
 				projectId: project.id,
