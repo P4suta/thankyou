@@ -2,15 +2,13 @@
 :root {
 	--ink: #2a2233;
 	--ink-soft: #5d5368;
-	--accent: #c2255c;
-	--accent-ink: #ffffff;
+	--paper: #ffffff;
 	--line: #7a6f85;
-	--paper-from: #fdf3f7;
-	--paper-to: #eef4fd;
-	--panel: rgb(255 255 255 / 0.7);
-	--field: #ffffff;
-	--shadow: rgb(42 34 51 / 0.08);
-	--blur: 14px;
+	--alert: #b3261e;
+	/* The colors below only decorate: a heart and the edge of a card carry no meaning of their own. */
+	--hairline: #e6e0ec;
+	--heart: #ee4b83;
+	--heart-on-ink: #ff9dbb;
 }
 
 *,
@@ -21,10 +19,10 @@
 
 html {
 	min-block-size: 100%;
-	background: linear-gradient(160deg, var(--paper-from), var(--paper-to));
+	background-color: var(--paper);
 	color: var(--ink);
-	/* A rounded system face where the platform has one, and never a face that lacks a bold weight. */
-	font-family: ui-rounded, system-ui, sans-serif;
+	/* The reader's own system face: nothing to download, and nothing chosen for its looks. */
+	font-family: system-ui, sans-serif;
 	font-size: 112.5%;
 	line-height: 1.75;
 	overflow-wrap: anywhere;
@@ -85,7 +83,7 @@ a {
 	align-items: center;
 	min-block-size: 3rem;
 	min-inline-size: 3rem;
-	color: var(--accent);
+	color: var(--ink);
 	text-decoration: underline;
 	text-decoration-thickness: 0.09em;
 	text-underline-offset: 0.2em;
@@ -98,7 +96,6 @@ a {
 
 .brand {
 	gap: 0.35rem;
-	color: var(--ink);
 	font-weight: 800;
 	text-decoration: none;
 }
@@ -116,40 +113,26 @@ a {
 }
 
 .site-header nav a {
-	color: var(--ink);
 	font-weight: 700;
 }
 
+/* The heart is the one ornament, and the one place where the page shows a strong color. */
 .heart {
-	color: var(--accent);
+	color: var(--heart);
 }
 
+/* A card is an edge on the white page: no fill, no shadow. */
 .panel,
 .project,
 .note {
 	margin-block: 0 1rem;
 	padding: 1.25rem;
-	border: 1px solid var(--field);
+	border: 1px solid var(--hairline);
 	border-radius: 1.25rem;
-	background: var(--panel);
-	box-shadow: 0 0.5rem 2rem var(--shadow);
-	-webkit-backdrop-filter: blur(var(--blur));
-	backdrop-filter: blur(var(--blur));
 }
 
-/* Without a blur a translucent panel would let the background compete with the text. */
-@supports not (
-		(backdrop-filter: blur(1px)) or
-		(-webkit-backdrop-filter: blur(1px))
-	) {
-	.panel,
-	.project,
-	.note {
-		background: var(--field);
-	}
-}
-
-.panel > h2:first-child {
+.panel > h2:first-child,
+.irreversible > h2:first-child {
 	margin-block-start: 0;
 }
 
@@ -171,12 +154,12 @@ label {
 .notice {
 	margin-block: 0 0.5rem;
 	padding-inline-start: 0.75rem;
-	border-inline-start: 4px solid var(--accent);
+	border-inline-start: 4px solid var(--alert);
 	font-weight: 700;
 }
 
 .error {
-	color: var(--accent);
+	color: var(--alert);
 }
 
 input[type="text"],
@@ -187,7 +170,7 @@ textarea {
 	padding: 0.5rem 0.75rem;
 	border: 2px solid var(--line);
 	border-radius: 0.9rem;
-	background: var(--field);
+	background: transparent;
 	color: var(--ink);
 	font: inherit;
 }
@@ -197,7 +180,7 @@ textarea {
 }
 
 [aria-invalid="true"] {
-	border-color: var(--accent);
+	border-color: var(--alert);
 	border-width: 3px;
 }
 
@@ -219,7 +202,7 @@ textarea {
 	padding: 0.5rem 1.4rem;
 	border: 2px solid var(--line);
 	border-radius: 999px;
-	background: var(--field);
+	background: transparent;
 	color: var(--ink);
 	font: inherit;
 	font-weight: 700;
@@ -228,18 +211,18 @@ textarea {
 }
 
 .button.primary {
-	border-color: var(--accent);
-	background: var(--accent);
-	color: var(--accent-ink);
+	border-color: var(--ink);
+	background: var(--ink);
+	color: var(--paper);
 }
 
 .button.primary .heart {
-	color: inherit;
+	color: var(--heart-on-ink);
 }
 
 .button.danger {
-	border-color: var(--accent);
-	color: var(--accent);
+	border-color: var(--alert);
+	color: var(--alert);
 }
 
 .projects,
@@ -309,9 +292,17 @@ details[open] > summary {
 	margin-block-end: 0;
 }
 
-/* What ends a page and changes more than a note sits apart from the reading. */
+/* What ends a page and leads away from the reading sits apart from it. */
 .page-end {
 	margin-block: 2.5rem 0;
+}
+
+/* What can't be undone stands inside a fence of its own, far from anything a reader does every day. */
+.irreversible {
+	margin-block: 3rem 0;
+	padding: 1.25rem;
+	border: 2px solid var(--alert);
+	border-radius: 1.25rem;
 }
 
 .sent {
@@ -320,7 +311,7 @@ details[open] > summary {
 }
 
 .sent-heart {
-	color: var(--accent);
+	color: var(--heart);
 	/* The box is only as wide as the heart, so growing it never pushes the page sideways. */
 	justify-self: start;
 	font-size: 3rem;

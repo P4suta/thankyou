@@ -239,7 +239,13 @@ export const SendPage = ({
 					/>
 				</div>
 				<input type="hidden" name="submission" value={form.submission} />
-				<div class="cf-turnstile" data-sitekey={siteKey}></div>
+				{/* The check stays out of view unless it needs the sender, so most senders meet the two fields and the button alone. */}
+				<div
+					class="cf-turnstile"
+					data-sitekey={siteKey}
+					data-appearance="interaction-only"
+					data-theme="light"
+				></div>
 				<noscript>
 					<p>{COPY.send.noscript}</p>
 				</noscript>
@@ -509,6 +515,10 @@ export const ProjectPage = ({
 				<p class="notice">{COPY.project.suspended}</p>
 			) : null}
 		</section>
+		{/* Reading stays apart from changing: whatever alters the project waits one page further on, behind a link above the notes. */}
+		<p>
+			<a href={`/projects/${project.slug}/settings`}>{COPY.project.settings}</a>
+		</p>
 		<h2>{COPY.project.notesHeading}</h2>
 		{notes.length === 0 ? (
 			<p>{COPY.project.empty}</p>
@@ -531,9 +541,50 @@ export const ProjectPage = ({
 				</a>
 			</p>
 		)}
-		<p class="page-end">
-			<a href={`/projects/${project.slug}/delete`}>{COPY.project.delete}</a>
+	</Page>
+);
+
+/** What can't be undone sits inside one fence with its consequence, and leads to a page that asks once more. */
+const Irreversible = ({
+	heading,
+	line,
+	href,
+	label,
+}: {
+	readonly heading: string;
+	readonly line: string;
+	readonly href: string;
+	readonly label: string;
+}) => (
+	<section class="irreversible">
+		<h2>{heading}</h2>
+		<p>{line}</p>
+		<p class="actions">
+			<a class="button danger" href={href}>
+				{label}
+			</a>
 		</p>
+	</section>
+);
+
+export const ProjectSettingsPage = ({
+	project,
+}: {
+	readonly project: Project;
+}) => (
+	<Page
+		title={COPY.projectSettings.title(project.name)}
+		heading={COPY.projectSettings.heading(project.name)}
+	>
+		<p>
+			<a href={`/projects/${project.slug}`}>{COPY.projectSettings.back}</a>
+		</p>
+		<Irreversible
+			heading={COPY.projectSettings.deleteHeading}
+			line={COPY.projectSettings.deleteLine}
+			href={`/projects/${project.slug}/delete`}
+			label={COPY.projectSettings.delete}
+		/>
 	</Page>
 );
 
@@ -591,11 +642,12 @@ export const AccountPage = ({ login }: { readonly login: string }) => (
 				</button>
 			</p>
 		</form>
-		<h2>{COPY.account.deleteHeading}</h2>
-		<p>{COPY.account.deleteLine}</p>
-		<p>
-			<a href="/account/delete">{COPY.account.delete}</a>
-		</p>
+		<Irreversible
+			heading={COPY.account.deleteHeading}
+			line={COPY.account.deleteLine}
+			href="/account/delete"
+			label={COPY.account.delete}
+		/>
 	</Page>
 );
 

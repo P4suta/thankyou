@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { contrast, over, parseColor, type Rgba } from "./contrast.ts";
+import { contrast, parseColor, type Rgba } from "./contrast.ts";
 
 const TEXT_MINIMUM = 4.5;
 const BOUNDARY_MINIMUM = 3;
@@ -8,6 +8,14 @@ const BLACK_ON_WHITE = 21;
 const SHEET = readFileSync("public/site.css", "utf8");
 const ROOT_RULE = /:root\s*\{([^}]*)\}/u.exec(SHEET)?.[1] ?? "";
 const OUTSIDE_ROOT = SHEET.replace(/:root\s*\{[^}]*\}/u, "");
+/** The colors that only decorate, each with the properties that may use it: none of them ever colors text. */
+const ORNAMENTS: ReadonlyMap<string, RegExp> = new Map([
+	["hairline", /^border(?:-[a-z-]+)?$/u],
+	["heart", /^color$/u],
+	["heart-on-ink", /^color$/u],
+]);
+/** The selectors that may take a heart's color: the heart itself, large or small. */
+const HEART_SELECTOR = /\.(?:sent-)?heart\b/u;
 
 function tokens(): ReadonlyMap<string, string> {
 	return new Map(
@@ -26,17 +34,28 @@ function color(name: string): Rgba {
 	return parsed;
 }
 
-/** Every background that can lie behind text: both ends of the page's gradient, a panel over each end, and a field. */
-function backgrounds(): ReadonlyMap<string, Rgba> {
-	const from = color("paper-from");
-	const to = color("paper-to");
-	return new Map([
-		["paper-from", from],
-		["paper-to", to],
-		["panel over paper-from", over(color("panel"), from)],
-		["panel over paper-to", over(color("panel"), to)],
-		["field", color("field")],
-	]);
+type Use = {
+	readonly selector: string;
+	readonly property: string;
+	readonly token: string;
+};
+
+/** Every place outside the token list where a declaration names a token. */
+function uses(): Use[] {
+	const found: Use[] = [];
+	const rules = OUTSIDE_ROOT.replaceAll(/\/\*[\s\S]*?\*\//gu, "");
+	for (const [, selector = "", body = ""] of rules.matchAll(
+		/([^{}]+)\{([^{}]*)\}/gu,
+	)) {
+		for (const [, property = "", value = ""] of body.matchAll(
+			/([a-z-]+)\s*:\s*([^;]+);/gu,
+		)) {
+			for (const [, token = ""] of value.matchAll(/var\(--([a-z-]+)\)/gu)) {
+				found.push({ selector: selector.trim(), property, token });
+			}
+		}
+	}
+	return found;
 }
 
 describe("the contrast check itself", () => {
@@ -73,56 +92,83 @@ describe("the contrast check itself", () => {
 			expect(parseColor(text)).toBeNull();
 		}
 	});
-
-	it("blends a translucent color with what lies behind it", () => {
-		const half = { r: 255, g: 255, b: 255, a: 0.5 };
-		const black = { r: 0, g: 0, b: 0, a: 1 };
-
-		expect(over(half, black)).toEqual({ r: 127.5, g: 127.5, b: 127.5, a: 1 });
-	});
 });
 
 describe("the style sheet's colors", () => {
-	it("names every color once as a token, so this test covers all of them", () => {
+	it("names every color once as an opaque token, so this test covers all of them", () => {
 		expect(OUTSIDE_ROOT).not.toMatch(/#[0-9a-f]{3,8}\b/iu);
 		expect(OUTSIDE_ROOT).not.toMatch(/\b(?:rgb|rgba|hsl|hsla|oklch|color)\(/u);
 		expect(OUTSIDE_ROOT).not.toMatch(
 			/:\s*(?:white|black|red|pink|gray|grey|silver)\b/u,
 		);
 		for (const [name, value] of tokens()) {
-			if (name !== "blur") {
-				expect(parseColor(value), `--${name}: ${value}`).not.toBeNull();
+			expect(parseColor(value)?.a, `--${name}: ${value}`).toBe(1);
+		}
+	});
+
+	it("keeps the page plain white, with nothing painted behind it or over it", () => {
+		expect(color("paper")).toEqual({ r: 255, g: 255, b: 255, a: 1 });
+		expect(uses()).toContainEqual({
+			selector: "html",
+			property: "background-color",
+			token: "paper",
+		});
+		expect(OUTSIDE_ROOT).not.toMatch(/background-image|gradient\(/u);
+		expect(OUTSIDE_ROOT).not.toMatch(
+			/box-shadow|text-shadow|filter|opacity|mix-blend-mode/u,
+		);
+		expect(OUTSIDE_ROOT).not.toMatch(/@property|position:\s*(?:fixed|sticky)/u);
+	});
+
+	it.each(["ink", "ink-soft", "alert"])(
+		"keeps text in --%s readable on the white page",
+		(name) => {
+			expect(contrast(color(name), color("paper"))).toBeGreaterThanOrEqual(
+				TEXT_MINIMUM,
+			);
+		},
+	);
+
+	it("keeps the label of a filled button readable", () => {
+		expect(contrast(color("paper"), color("ink"))).toBeGreaterThanOrEqual(
+			TEXT_MINIMUM,
+		);
+	});
+
+	it.each(["line", "alert", "ink"])(
+		"keeps a boundary in --%s visible on the white page",
+		(name) => {
+			expect(contrast(color(name), color("paper"))).toBeGreaterThanOrEqual(
+				BOUNDARY_MINIMUM,
+			);
+		},
+	);
+
+	it("lets the colors that only decorate color nothing a reader has to read", () => {
+		const decorating = uses().filter(({ token }) => ORNAMENTS.has(token));
+
+		expect(new Set(decorating.map(({ token }) => token))).toEqual(
+			new Set(ORNAMENTS.keys()),
+		);
+		for (const { selector, property, token } of decorating) {
+			expect(property, `--${token} in ${selector}`).toMatch(
+				ORNAMENTS.get(token) ?? /^$/u,
+			);
+			if (token.startsWith("heart")) {
+				expect(selector, `--${token}`).toMatch(HEART_SELECTOR);
 			}
 		}
 	});
 
-	it.each(["ink", "ink-soft", "accent"])(
-		"keeps text in --%s readable on every background",
-		(name) => {
-			for (const [where, background] of backgrounds()) {
-				expect(
-					contrast(color(name), background),
-					`--${name} on ${where}`,
-				).toBeGreaterThanOrEqual(TEXT_MINIMUM);
-			}
-		},
-	);
+	it("uses the faces a reader's system already has", () => {
+		const families = [
+			...OUTSIDE_ROOT.matchAll(/font-family:\s*([^;]+);/gu),
+		].map(([, value = ""]) => value.trim());
 
-	it("keeps the label of an accent button readable", () => {
-		expect(
-			contrast(color("accent-ink"), color("accent")),
-		).toBeGreaterThanOrEqual(TEXT_MINIMUM);
+		expect(SHEET).not.toMatch(/@font-face|@import|url\(/u);
+		expect(families).toEqual([
+			"system-ui, sans-serif",
+			'ui-monospace, "SF Mono", Menlo, monospace',
+		]);
 	});
-
-	it.each(["line", "accent", "ink"])(
-		"keeps a boundary in --%s visible on every background",
-		(name) => {
-			for (const [where, background] of backgrounds()) {
-				expect(
-					contrast(color(name), background),
-					`--${name} on ${where}`,
-				).toBeGreaterThanOrEqual(BOUNDARY_MINIMUM);
-			}
-		},
-	);
 });

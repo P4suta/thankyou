@@ -87,10 +87,15 @@ describe("every response", () => {
 			["/to/maker-1/yomydev/sent", undefined],
 			["/projects", cookies],
 			["/projects/yomydev", cookies],
+			["/projects/yomydev/settings", cookies],
 		] as const) {
 			const { text } = await app.get(path, session);
 			expect(text.startsWith("<!DOCTYPE html>")).toBe(true);
 			expect(text).toContain('<html lang="en">');
+			// The service ships no script of its own: the one script on any page is the bot check's widget beside the send form.
+			expect(count(text, /<script/gu)).toBe(
+				path === "/to/maker-1/yomydev" ? 1 : 0,
+			);
 			expect(count(text, /<title>/gu)).toBe(1);
 			expect(count(text, /<h1[\s>]/gu)).toBe(1);
 			expect(titleOf(text)).not.toBe("");
@@ -109,6 +114,7 @@ describe("every response", () => {
 				["/to/maker-1/yomydev/sent", undefined],
 				["/projects", cookies],
 				["/projects/yomydev", cookies],
+				["/projects/yomydev/settings", cookies],
 				["/sign-in/callback", undefined],
 			].map(async ([path, session]) =>
 				titleOf((await app.get(path ?? "/", session)).text),
@@ -363,6 +369,7 @@ describe("sign-in", () => {
 		"/projects",
 		"/register-project",
 		"/projects/yomydev",
+		"/projects/yomydev/settings",
 		"/projects/yomydev/delete",
 		"/projects/yomydev/notes/x/erase",
 		"/account",
@@ -501,7 +508,7 @@ describe("a maker's projects", () => {
 		expect(text).not.toContain("<form");
 	});
 
-	it("labels the registration fields and states their limits before any input", async () => {
+	it("labels the registration fields and gives each a line of help that recites no limit", async () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 
@@ -520,8 +527,21 @@ describe("a maker's projects", () => {
 		expect(text).toMatch(
 			/<input[^>]*id="project-slug"[^>]*name="slug"[^>]*required[^>]*maxlength="40"[^>]*aria-describedby="project-slug-hint"/u,
 		);
-		expect(text).toContain(COPY.register.nameHint);
-		expect(text).toContain(COPY.register.slugHint(ORIGIN, "maker-1"));
+		expect(text).toContain(
+			`<p class="hint" id="project-name-hint">${COPY.register.nameHint}</p>`,
+		);
+		expect(text).toContain(
+			`<p class="hint" id="project-slug-hint">${COPY.register.slugHint(ORIGIN, "maker-1")}</p>`,
+		);
+		expect(COPY.register.slugHint(ORIGIN, "maker-1")).toContain(
+			`${ORIGIN}/to/maker-1/`,
+		);
+		for (const hint of [
+			COPY.register.nameHint,
+			COPY.register.slugHint("", "maker"),
+		]) {
+			expect(hint).not.toMatch(/\d|characters/u);
+		}
 		expect(text).not.toContain("aria-invalid");
 		expect(text).not.toMatch(/placeholder=/u);
 	});
@@ -695,7 +715,7 @@ describe("the send page", () => {
 		).toBeLessThan(text.indexOf("<textarea"));
 	});
 
-	it("labels the fields, states their limits, and marks which one is required", async () => {
+	it("labels the fields, marks which one is required, and gives each a line of help that recites no rule", async () => {
 		const app = harness();
 		await registered(app, await app.signInAs(1));
 
@@ -717,6 +737,16 @@ describe("the send page", () => {
 		expect(name).toContain('autocomplete="name"');
 		expect(name).toContain('aria-describedby="note-name-hint"');
 		expect(name).not.toContain("required");
+		expect(text).toContain(
+			`<p class="hint" id="note-text-hint">${COPY.send.textHint}</p>`,
+		);
+		expect(text).toContain(
+			`<p class="hint" id="note-name-hint">${COPY.send.nameHint}</p>`,
+		);
+		for (const hint of [COPY.send.textHint, COPY.send.nameHint]) {
+			expect(hint).not.toMatch(/\d|characters|links?\b/u);
+		}
+		expect(COPY.send.nameHint).toMatch(/name.*nickname.*title/u);
 		expect(text).not.toContain("aria-invalid");
 		expect(text).not.toMatch(/placeholder=/u);
 	});
@@ -732,8 +762,9 @@ describe("the send page", () => {
 		expect(fieldValue(first.text, "submission")).not.toBe(
 			fieldValue(second.text, "submission"),
 		);
+		// The check shows itself only when it needs the sender, and it keeps the light look of the page.
 		expect(first.text).toContain(
-			'class="cf-turnstile" data-sitekey="site-key"',
+			'<div class="cf-turnstile" data-sitekey="site-key" data-appearance="interaction-only" data-theme="light"></div>',
 		);
 		expect(first.text).toContain(
 			'<script src="https://challenges.test/turnstile/v0/api.js" async="" defer=""></script>',
@@ -1024,12 +1055,22 @@ describe("a project's notes", () => {
 		expect(headingOf(text)).toBe(COPY.project.heading("yomydev app"));
 		expect(text).toContain(`${ORIGIN}/to/maker-1/yomydev`);
 		expect(text).toContain(COPY.project.empty);
-		expect(text).toMatch(
-			new RegExp(
-				`<a href="/projects/yomydev/delete">${COPY.project.delete}</a>`,
-				"u",
-			),
+		expect(text).toContain(COPY.project.linkLine);
+		expect(COPY.project.linkLine).toMatch(/public page.*README/u);
+	});
+
+	it("leads to the project's settings and offers no deletion beside the notes", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies);
+		await app.post("/to/maker-1/yomydev", noteFields());
+
+		const { text } = await app.get("/projects/yomydev", cookies);
+
+		expect(text).toContain(
+			`<a href="/projects/yomydev/settings">${COPY.project.settings}</a>`,
 		);
+		expect(text).not.toContain("/projects/yomydev/delete");
 	});
 
 	it("lists notes from the most recent with name and time", async () => {
@@ -1049,7 +1090,9 @@ describe("a project's notes", () => {
 			text.indexOf("First note"),
 		);
 		expect(count(text, /<li class="note"/gu)).toBe(2);
-		expect(text).toContain("Aiko");
+		// The heart beside the service's name is the page's one ornament, however many notes it lists.
+		expect(count(text, /class="heart"/gu)).toBe(1);
+		expect(text).toContain('<p class="sender">Aiko</p>');
 		expect(text).toContain(COPY.project.anonymous);
 		expect(text).toMatch(/<time datetime="2023-11-14T22:14:20\.000Z">/u);
 		expect(text).not.toContain(COPY.project.empty);
@@ -1213,6 +1256,7 @@ describe("a project's notes", () => {
 
 		const replies = [
 			await app.get("/projects/yomydev", other),
+			await app.get("/projects/yomydev/settings", other),
 			await app.get("/projects/yomydev/delete", other),
 			await app.post("/projects/yomydev/delete", {}, { cookies: other }),
 			await app.get(`/projects/yomydev/notes/${note?.id}/erase`, other),
@@ -1224,7 +1268,7 @@ describe("a project's notes", () => {
 		];
 
 		expect(replies.map((reply) => reply.status)).toEqual([
-			404, 404, 404, 404, 404,
+			404, 404, 404, 404, 404, 404,
 		]);
 		expect(replies.every((reply) => !reply.text.includes("Thank you!"))).toBe(
 			true,
@@ -1249,6 +1293,50 @@ describe("a project's notes", () => {
 		expect(page.text).toContain("Thank you!");
 		expect(list.text).toContain(COPY.projects.suspended);
 	});
+});
+
+describe("a project's settings", () => {
+	useEmptyStorage();
+
+	it("fences the deletion off, says what goes with it, and leads back to the notes", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies, "yomydev", "yomydev app");
+
+		const { status, text } = await app.get(
+			"/projects/yomydev/settings",
+			cookies,
+		);
+
+		expect(status).toBe(200);
+		expect(headingOf(text)).toBe(COPY.projectSettings.heading("yomydev app"));
+		expect(titleOf(text)).toBe(COPY.projectSettings.title("yomydev app"));
+		expect(text).toContain(
+			`<a href="/projects/yomydev">${COPY.projectSettings.back}</a>`,
+		);
+		const fenced =
+			/<section class="irreversible">(.*?)<\/section>/su.exec(text)?.[1] ?? "";
+		expect(fenced).toContain(`<h2>${COPY.projectSettings.deleteHeading}</h2>`);
+		expect(fenced).toContain(COPY.projectSettings.deleteLine);
+		expect(fenced).toContain(
+			`<a class="button danger" href="/projects/yomydev/delete">${COPY.projectSettings.delete}</a>`,
+		);
+		expect(text.replace(fenced, "")).not.toContain("/projects/yomydev/delete");
+		expect(text).not.toContain("<form");
+	});
+
+	it.each(["missing", "Not%20A%20Slug"])(
+		"answers the unknown project %s with the not-found page",
+		async (slug) => {
+			const app = harness();
+			const cookies = await app.signInAs(1);
+			await registered(app, cookies);
+
+			expect(
+				(await app.get(`/projects/${slug}/settings`, cookies)).status,
+			).toBe(404);
+		},
+	);
 });
 
 describe("deleting a project", () => {
@@ -1323,9 +1411,16 @@ describe("the account", () => {
 		expect(headingOf(account.text)).toBe(COPY.account.heading);
 		expect(account.text).toContain(COPY.account.signedInAs("octocat"));
 		expect(count(account.text, /action="\/sign-out"/gu)).toBe(1);
-		expect(account.text).toContain(
-			`<a href="/account/delete">${COPY.account.delete}</a>`,
+		const fenced =
+			/<section class="irreversible">(.*?)<\/section>/su.exec(
+				account.text,
+			)?.[1] ?? "";
+		expect(fenced).toContain(`<h2>${COPY.account.deleteHeading}</h2>`);
+		expect(fenced).toContain(COPY.account.deleteLine);
+		expect(fenced).toContain(
+			`<a class="button danger" href="/account/delete">${COPY.account.delete}</a>`,
 		);
+		expect(account.text.replace(fenced, "")).not.toContain("/account/delete");
 		for (const path of ["/", "/projects", "/projects/yomydev"]) {
 			expect((await app.get(path, cookies)).text).not.toContain("/sign-out");
 		}
@@ -1393,6 +1488,7 @@ describe("the navigation", () => {
 			"/projects",
 			"/register-project",
 			"/projects/yomydev",
+			"/projects/yomydev/settings",
 			"/projects/yomydev/delete",
 			"/account",
 			"/account/delete",

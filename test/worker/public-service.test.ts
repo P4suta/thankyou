@@ -178,13 +178,16 @@ describe("a fault", () => {
 		);
 	});
 
-	it("answers a broken configuration with the same page", async () => {
-		const { status, text } = await harness({
+	it("answers a broken configuration with the same page, which may load this origin's style sheet alone", async () => {
+		const { status, text, response } = await harness({
 			PUBLIC_ORIGIN: "not an origin",
 		}).get("/");
 
 		expect(status).toBe(500);
 		expect(headingOf(text)).toBe(COPY.failed.heading);
+		expect(response.headers.get("content-security-policy")).toBe(
+			"default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+		);
 	});
 });
 

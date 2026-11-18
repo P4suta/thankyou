@@ -117,7 +117,9 @@ test("every state a reader can meet satisfies the interface criteria", async ({
 	await page.getByText(COPY.project.options).first().click();
 	await audit(page, titles);
 
-	await page.getByRole("link", { name: COPY.project.delete }).click();
+	await page.getByRole("link", { name: COPY.project.settings }).click();
+	await audit(page, titles);
+	await page.getByRole("link", { name: COPY.projectSettings.delete }).click();
 	await audit(page, titles);
 	await page.getByRole("link", { name: COPY.deleteProject.keep }).click();
 
@@ -130,6 +132,56 @@ test("every state a reader can meet satisfies the interface criteria", async ({
 	await audit(page, titles);
 	await page.getByRole("button", { name: COPY.deleteAccount.confirm }).click();
 	await audit(page, titles);
+});
+
+/** What paints the page and its note field: the page's own background, anything laid behind the content, and any shadow around the field. */
+function look() {
+	const root = document.documentElement;
+	const field = document.querySelector("textarea");
+	return {
+		page: getComputedStyle(root).backgroundColor,
+		pageImage: getComputedStyle(root).backgroundImage,
+		bodyImage: getComputedStyle(document.body).backgroundImage,
+		layer: getComputedStyle(root, "::before").content,
+		written: root.getAttributeNames().sort().join(" "),
+		scripts: [...document.scripts].map((script) => script.src),
+		glow: field === null ? "" : getComputedStyle(field).boxShadow,
+	};
+}
+
+const POINTER = { x: 200, y: 300 } as const;
+const WHITE = "rgb(255, 255, 255)";
+
+test("the page stays plain white wherever the pointer goes and whichever field holds the focus", async ({
+	page,
+	browser,
+}) => {
+	const slug = freshSlug();
+	const login = await signIn(page);
+	await registerProject(page, "White project", slug);
+	const sender = await senderPage(browser);
+	await sender.goto(`/to/${login}/${slug}`);
+
+	const still = await sender.evaluate(look);
+	expect(still).toMatchObject({
+		page: WHITE,
+		pageImage: "none",
+		bodyImage: "none",
+		layer: "none",
+		written: "lang",
+		glow: "none",
+	});
+	// The bot check's widget is the one script; the service adds none of its own.
+	expect(still.scripts).toHaveLength(1);
+
+	await sender.mouse.move(POINTER.x, POINTER.y);
+	await sender.mouse.move(POINTER.x * 2, POINTER.y);
+
+	expect(await sender.evaluate(look)).toEqual(still);
+
+	await sender.getByLabel(COPY.send.textLabel).focus();
+
+	expect(await sender.evaluate(look)).toEqual(still);
 });
 
 test("a sender completes the form with the keyboard alone", async ({

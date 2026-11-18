@@ -112,7 +112,10 @@ function exchange(form: URLSearchParams, grants: Map<string, Grant>): unknown {
 	};
 }
 
-/** The script that stands where Turnstile's widget loads: it gives every widget box the passing token and a visible mark. */
+/**
+ * The script that stands where Turnstile's widget loads: it gives every widget box the passing token.
+ * It adds no word to the page, as the real widget adds none while it needs nothing from the sender.
+ */
 const WIDGET_SCRIPT = `(() => {
 	const fill = () => {
 		for (const box of document.querySelectorAll(".cf-turnstile")) {
@@ -120,7 +123,7 @@ const WIDGET_SCRIPT = `(() => {
 			input.type = "hidden";
 			input.name = "cf-turnstile-response";
 			input.value = ${JSON.stringify(PASSING_TOKEN)};
-			box.append(input, "Stand-in check passed.");
+			box.append(input);
 		}
 	};
 	if (document.readyState === "loading") {

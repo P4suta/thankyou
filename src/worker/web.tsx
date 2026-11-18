@@ -84,6 +84,7 @@ import {
 	OperatorPage,
 	PrivacyPage,
 	ProjectPage,
+	ProjectSettingsPage,
 	ProjectsPage,
 	RegisterPage,
 	type RegistrationErrors,
@@ -629,6 +630,15 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 				next={next}
 			/>,
 		);
+	});
+
+	app.get("/projects/:slug/settings", async (c) => {
+		const slug = slugFromPath(c);
+		const project =
+			slug === null ? null : await projectOf(c.env.DB, signedIn(c).id, slug);
+		return project === null
+			? notFound(c)
+			: page(c, <ProjectSettingsPage project={project} />);
 	});
 
 	app.get("/projects/:slug/delete", async (c) => {

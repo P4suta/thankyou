@@ -37,6 +37,11 @@ test("a maker registers a project, a sender thanks them without an account, and 
 	await expect(
 		sender.getByText(COPY.send.receiver(login, "Loop project")),
 	).toBeVisible();
+	// The check works out of view: it fills its token and adds no word to the form.
+	await expect(
+		sender.locator('.cf-turnstile input[name="cf-turnstile-response"]'),
+	).toHaveCount(1);
+	await expect(sender.locator(".cf-turnstile")).toHaveText("");
 	await sendNote(
 		sender,
 		login,
@@ -69,7 +74,11 @@ test("a maker registers a project, a sender thanks them without an account, and 
 	await expect(page.getByText("It helped.")).toHaveCount(0);
 	await expect(page.getByText(COPY.project.empty)).toBeVisible();
 
-	await page.getByRole("link", { name: COPY.project.delete }).click();
+	await expect(
+		page.getByRole("link", { name: COPY.projectSettings.delete }),
+	).toHaveCount(0);
+	await page.getByRole("link", { name: COPY.project.settings }).click();
+	await page.getByRole("link", { name: COPY.projectSettings.delete }).click();
 	await expect(
 		page.getByRole("heading", {
 			level: 1,

@@ -3,7 +3,7 @@
 ## Scope and evidence
 
 The contract covers the introduction, the terms, the privacy notice, the send form and its results, the not-found page, and the page for a fault.
-It also covers a maker's project list, the registration page, one project's notes, the account page, and the sign-in results.
+It also covers a maker's project list, the registration page, one project's notes, one project's settings, the account page, and the sign-in results.
 Erasing a note, deleting a project, and deleting the account each have a confirmation page inside the contract.
 The source review occurred on November 18, 2026.
 The success criteria of the Web Content Accessibility Guidelines (WCAG) 2.2 and the requirements of the HTML Standard are normative.
@@ -33,6 +33,20 @@ An empty state names the next action and shows no sample data.
 The project list shows one link to the registration page, and the link stands out only while the list is empty.
 The account page holds the one way to sign out.
 A note that the screening flags reaches the maker folded behind one line, and the maker opens it by choice.
+Reading and changing stay on separate pages.
+The notes page of a project offers no deletion, and one link above the notes leads to the project's settings.
+The settings page holds the way to delete the project, inside a bordered section that states what goes with it.
+The account page sets its deletion apart from signing out in the same kind of section.
+
+## Wording
+
+The wording speaks to one person, warmly and plainly, and it never scolds.
+The send form asks the sender to tell the maker what the project means to them.
+It says that the note goes to the maker personally and never appears in public.
+A hint invites or gives an example, and no hint recites a length or the rule about links.
+A refusal names the length or the rule that caused it, so a sender learns a limit on reaching it.
+The line under the signature field offers a name, a nickname, or a little title as examples.
+No line promises more privacy than the privacy notice states.
 No page describes how the service works inside, except the privacy notice.
 That notice names who processes a note and why, which a sender needs to know.
 
@@ -67,11 +81,15 @@ The registration page says what a project is before its form, as the [instructio
 Every field has a visible `label` element, following [success criterion 3.3.2](https://www.w3.org/TR/WCAG22/#labels-or-instructions) and the [labeling tutorial](https://www.w3.org/WAI/tutorials/forms/labels/#associating-labels-explicitly).
 A required field says `(required)` in its label and carries the `required` attribute, as the [validation tutorial](https://www.w3.org/WAI/tutorials/forms/validation/#validating-required-input) shows.
 An optional field says `(optional)` in its label, which is a judgment the [instructions tutorial](https://www.w3.org/WAI/tutorials/forms/instructions/) leaves open.
-Each length limit is visible before any input, and its field references it through `aria-describedby`.
-The same hint says that a note, a sender's name, and a project's name take no links, so a sender learns the rule before the refusal.
+Each field has one line of help under its label, and the field references that line through `aria-describedby`.
+The label carries what success criterion 3.3.2 asks for, and the help adds an invitation or an example.
+The help for a link ending names the characters it takes and shows one, because nobody can guess that format.
+The earlier contract showed every length before any input, and this one gives that up for a warmer form.
+The cost is that a sender meets a length or the rule about links only in the refusal.
 No placeholder stands in for a label.
-The name field carries `autocomplete="name"` for [success criterion 1.3.5](https://www.w3.org/TR/WCAG22/#identify-input-purpose).
+The signature field carries `autocomplete="name"` for [success criterion 1.3.5](https://www.w3.org/TR/WCAG22/#identify-input-purpose).
 The browser counts `maxlength` in code units and the server counts characters, so the server accepts every note the browser lets a sender type.
+A field stops taking input at its `maxlength`.
 
 A refused form names the field and the fix in text beside the field, as criteria [3.3.1](https://www.w3.org/TR/WCAG22/#error-identification) and [3.3.3](https://www.w3.org/TR/WCAG22/#error-suggestion) require.
 The invalid field carries `aria-invalid="true"` and references its message, and no field carries `aria-invalid` on first display.
@@ -92,6 +110,8 @@ A flagged note keeps its erase link in view and outside its fold, so a maker can
 Sign-in is one control named `Sign in with GitHub`, and no page of the service asks for a password or a code.
 [Success criterion 3.3.8](https://www.w3.org/TR/WCAG22/#accessible-authentication-minimum) accepts that delegation.
 A `noscript` element says that a note needs JavaScript.
+The bot check's widget carries `data-appearance="interaction-only"`, so it stays out of view until it needs the sender.
+[Cloudflare's widget configuration](https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/) documents that mode.
 The widget keeps its automatic refresh, because its token expires after 300 seconds.
 A post with an expired or missing token returns the form with the typed values.
 
@@ -110,12 +130,15 @@ Project policy sets 48 by 48 CSS pixels for every link, button, and field outsid
 
 Each page is one column no wider than 65 characters, near the 75 that the [British government layout guidance](https://design-system.service.gov.uk/styles/layout/) names as usual.
 Body text and action labels use 18 CSS pixels through a relative unit, with a line height of 1.75, which is project policy.
-The look is light and translucent: pale panels over a soft background, near-black text, and one accent color.
+The page is plain white with near-black text, and a card is a thin edge without a fill or a shadow.
+A small heart is the one ornament and the one strong color.
+It stands beside the service's name, on the button that sends a note, and on the page that confirms one.
+Text uses the reader's system typeface, and the page loads no font.
+Nothing lies behind the page, nothing glows, and nothing moves with the pointer.
 Text keeps a contrast of at least 4.5 to 1 for [success criterion 1.4.3](https://www.w3.org/TR/WCAG22/#contrast-minimum).
 The boundary of each field and button keeps at least 3 to 1 for [success criterion 1.4.11](https://www.w3.org/TR/WCAG22/#non-text-contrast).
-Both ratios hold over the palest and the darkest background that can sit behind a translucent panel.
-A panel turns opaque where the browser can't blur what lies behind it.
-Motion is a short transition that stops under the reduced-motion preference.
+Both ratios hold on the white page, which is the one background.
+Motion is one short animation of the heart on the sent page, and it stops under the reduced-motion preference.
 Hierarchy comes from size, weight, and space, and color alone never carries a meaning.
 At a width of 320 CSS pixels no page scrolls sideways.
 [Success criterion 1.4.10](https://www.w3.org/TR/WCAG22/#reflow) requires that reflow.
@@ -139,7 +162,9 @@ Route tests read titles, headings, labels, error wiring, typed values, status co
 Browser tests drive the whole loop at desktop and narrow widths.
 They check reflow at 320 CSS pixels, enlarged text, the spacing values, focus outlines, target sizes, and keyboard order.
 An axe scan runs on every state, and it proves only what its rules cover.
-It can't judge contrast on a translucent panel, so the unit test carries that criterion.
-A unit test computes the contrast of every text and boundary color with each background it can meet, and it fails below the two ratios.
+A unit test computes the contrast of every text and boundary color with the white page, and it fails below the two ratios.
+The same test refuses a background image, a gradient, a shadow, a fixed layer, or a font the page has to load.
+It also keeps the decorating colors off text.
+A browser test moves the pointer over the send form, focuses a field, and finds the page unchanged.
 Direct review covers wording and whether each action says its real result.
 The terms and the privacy notice are drafts until their operator reviews them, and no test establishes that they meet any law.

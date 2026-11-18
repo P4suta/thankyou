@@ -18,8 +18,11 @@ const projects = (count: number) =>
 
 /**
  * Every sentence a visitor reads, in one place, so tests and screens share one wording.
+ * The voice is glad that someone came: it speaks to one person, plainly, and it never scolds.
  * Each line says what the reader sees or can do, and none describes how the service works inside.
- * The privacy notice is the one exception: it has to name who processes a note and why.
+ * A hint invites and gives an example, and only a refusal names the limit or the rule that caused it.
+ * No line promises more privacy than the privacy notice states.
+ * The privacy notice is the one exception to the plain voice: it has to name who processes a note and why.
  */
 export const COPY = {
 	serviceName: "thankyou",
@@ -30,101 +33,104 @@ export const COPY = {
 		operator: "Operator",
 	},
 	intro: {
-		title: "A link where people can thank you",
-		heading: "Get a link where people can thank you for what you made",
+		title: "A place where people can thank you",
+		heading: "Give people a place to thank you for what you made",
 		lines: [
-			"Register a project and share its link.",
-			"Anyone can leave you a thank-you note there, and they need no account.",
-			"Notes for your projects appear only to you.",
+			"You made something, and somewhere people are glad you did.",
+			"Register it here, share its link, and let them tell you.",
+			"Writing to you takes no account, and the notes appear to you alone.",
 			"Signing in reads only your public GitHub profile.",
 		],
 		signIn: "Sign in with GitHub",
 		toProjects: "Go to your projects",
 	},
 	send: {
-		title: (project: string) => `Say thanks for ${project}`,
-		heading: (project: string) => `Say thanks for ${project}`,
+		title: (project: string) => `Say thank you for ${project}`,
+		heading: (project: string) => `Say thank you for ${project}`,
 		receiver: (login: string, project: string) =>
-			`Write a few words to ${login}, who made ${project}. Your note goes to ${login} and never appears in public.`,
+			`Tell ${login} what ${project} means to you. Your note goes to ${login} personally and never appears in public.`,
 		textLabel: "Your note (required)",
-		textHint: "Up to 1,000 characters, without links.",
-		nameLabel: "Your name (optional)",
+		textHint: "Say it however you like. A few words are plenty.",
+		nameLabel: "Sign your note (optional)",
 		nameHint:
-			"Up to 50 characters, without links. Leave it empty to send without a name.",
-		submit: "Send note",
-		noscript: "Turn on JavaScript to send a note.",
-		errorTitle: (project: string) => `Error: Say thanks for ${project}`,
+			"Use your name, a nickname, or a little title, the way a poem has one.",
+		submit: "Send your thanks",
+		noscript: "Sending a note needs JavaScript. Please turn it on and reload.",
+		errorTitle: (project: string) => `Error: Say thank you for ${project}`,
 		errors: {
-			"text-empty": "Write your note before you send it.",
-			"text-too-long": "Shorten your note to 1,000 characters or fewer.",
+			"text-empty": "Please write a few words before you send.",
+			"text-too-long":
+				"Your note is a little too long to carry. Please shorten it to 1,000 characters or fewer.",
 			"text-has-link":
-				"Take the link out of your note. A note can't carry links.",
-			"name-too-long": "Shorten your name to 50 characters or fewer.",
-			"name-has-link": "Take the link out of your name.",
+				"A note can't carry links. Please take the link out and send again.",
+			"name-too-long":
+				"Please shorten your signature to 50 characters or fewer.",
+			"name-has-link": "Please take the link out of your signature.",
 			"bot-check-failed":
-				"Your note wasn't sent. Complete the check below the form, then send again.",
+				"Your note wasn't sent yet. If a check appears under the form, complete it, and then send again.",
 			"bot-check-unavailable":
-				"Your note wasn't sent. Please send again in a minute.",
+				"Your note wasn't sent yet. Please send it again in a minute.",
 			"too-many-from-client":
-				"Your note wasn't sent, because you sent several notes just now. Please send again in a minute.",
+				"Your note wasn't sent yet, because several notes came from you just now. Please send it again in a minute.",
 			"project-full":
-				"Your note wasn't sent, because this project received many notes in the last hour. Please send again in an hour.",
-			"form-stale": "Your note wasn't sent. Please send again.",
+				"Your note wasn't sent yet, because this project received a great many notes in the last hour. Please send it again in an hour.",
+			"form-stale": "Your note wasn't sent yet. Please send it again.",
 		} satisfies Record<SendError, string>,
 	},
 	sent: {
 		title: "Your note is sent",
 		heading: "Your note is sent",
 		line: (login: string) =>
-			`${login} can read it now. Thank you for taking the time.`,
+			`${login} can read it now. Thank you for taking a moment to say it.`,
 		again: "Write another note",
 	},
 	closed: {
-		title: (project: string) => `${project} isn't taking notes`,
-		heading: (project: string) => `${project} isn't taking notes`,
-		line: "Notes for this project are stopped for now.",
+		title: (project: string) => `${project} isn't taking notes right now`,
+		heading: (project: string) => `${project} isn't taking notes right now`,
+		line: "Notes for this project are stopped for the moment. Thank you for coming to say thanks.",
 	},
 	notFound: {
 		title: "Page not found",
 		heading: "This page doesn't exist",
-		line: "Check the link and try again.",
+		line: "The link may have a typo, or the project may be gone.",
 		home: "Go to the start page",
 	},
 	signInFailed: {
 		title: "Sign-in didn't finish",
 		heading: "Sign-in didn't finish",
-		retry: "Please start again.",
-		declined: "You declined at GitHub, so you aren't signed in.",
+		retry: "Something got lost along the way. Please start again.",
+		declined:
+			"You declined at GitHub, so you aren't signed in. You're welcome back any time.",
 		unavailable: "GitHub didn't answer. Please start again in a minute.",
 	},
 	projects: {
 		title: "Your projects",
 		heading: "Your projects",
-		empty: "You have no project yet. Register one to get a link you can share.",
-		noteCount: notes,
+		empty:
+			"Nothing here yet. Register your first project, and you get a link to share.",
+		noteCount: (count: number) => (count === 0 ? "No notes yet" : notes(count)),
 		suspended: "Stopped by the operator",
 		register: "Register a project",
 	},
 	register: {
 		title: "Register a project",
 		heading: "Register a project",
-		line: "A project is anything you made: an app, a site, a library, a talk.",
+		line: "A project is anything you made: an app, a site, a library, a talk, a zine.",
 		nameLabel: "Project name (required)",
-		nameHint:
-			"Up to 60 characters, without links. People see it when they thank you.",
+		nameHint: "People see this name when they thank you.",
 		slugLabel: "Link ending (required)",
 		slugHint: (origin: string, login: string) =>
-			`3 to 40 lowercase letters, digits, and hyphens. Your link becomes ${origin}/to/${login}/ followed by the ending.`,
+			`Your link will be ${origin}/to/${login}/ and then this ending. Use lowercase letters, numbers, and hyphens, like pocket-planner.`,
 		submit: "Register project",
 		errorTitle: "Error: Register a project",
 		errors: {
-			"name-empty": "Enter a project name.",
-			"name-too-long": "Shorten the name to 60 characters or fewer.",
-			"name-has-link": "Take the link out of the name.",
+			"name-empty": "Please give your project a name.",
+			"name-too-long": "Please shorten the name to 60 characters or fewer.",
+			"name-has-link": "Please take the link out of the name.",
 			"slug-invalid":
-				"Use 3 to 40 lowercase letters, digits, and hyphens, with no hyphen at either end.",
+				"Please use 3 to 40 lowercase letters, numbers, and hyphens, with no hyphen at either end.",
 			"slug-taken":
-				"You already have a project with that link ending. Choose another one.",
+				"You already have a project with that link ending. Please choose another one.",
 			"maker-full":
 				"You have 20 projects, which is the most one account can hold. Delete one to register another.",
 		} satisfies Record<RegistrationError, string>,
@@ -132,23 +138,33 @@ export const COPY = {
 	project: {
 		title: (project: string) => `Notes for ${project}`,
 		heading: (project: string) => `Notes for ${project}`,
-		linkHeading: "Link to share",
-		linkLine: "Put this link in your README, your app, or your site.",
+		linkHeading: "Your link",
+		linkLine:
+			"Put this link on your project's public page, such as its README, its website, or its About screen.",
 		suspended:
-			"The operator stopped new notes for this project. You can still read the notes it has.",
+			"The operator stopped new notes for this project. The notes you have are still here.",
 		notesHeading: "Notes",
-		empty: "No notes yet. Share the link, and notes appear here.",
-		anonymous: "No name given",
-		flagged: "This note may be unwelcome. Open it if you want to read it.",
+		empty: "No notes yet. Share your link, and the first one lands here.",
+		anonymous: "From someone who left no name",
+		flagged: "This note may be unkind. Open it only if you want to read it.",
 		options: "Options",
 		erase: "Erase this note",
 		older: "Older notes",
+		settings: "Project settings",
+	},
+	projectSettings: {
+		title: (project: string) => `Settings for ${project}`,
+		heading: (project: string) => `Settings for ${project}`,
+		back: "Back to the notes",
+		deleteHeading: "Delete this project",
+		deleteLine:
+			"Deleting takes the project, its link, and every note it received, and nothing brings them back.",
 		delete: "Delete this project",
 	},
 	erase: {
 		title: "Erase this note?",
 		heading: "Erase this note?",
-		line: "An erased note can't come back.",
+		line: "An erased note is gone for good.",
 		confirm: "Erase note",
 		keep: "Keep it",
 	},
@@ -156,7 +172,7 @@ export const COPY = {
 		title: (project: string) => `Delete ${project}?`,
 		heading: (project: string) => `Delete ${project}?`,
 		line: (count: number) =>
-			`Its link stops working, and its ${notes(count)} are deleted. A deleted project can't come back.`,
+			`Its link stops working, and its ${notes(count)} are deleted with it. A deleted project can't come back.`,
 		confirm: "Delete project",
 		keep: "Keep it",
 	},
@@ -165,9 +181,9 @@ export const COPY = {
 		heading: "Your account",
 		signedInAs: (login: string) => `You're signed in as ${login} on GitHub.`,
 		signOut: "Sign out",
-		deleteHeading: "Leave the service",
+		deleteHeading: "Delete your account",
 		deleteLine:
-			"Deleting your account deletes your projects, their notes, and their links.",
+			"Deleting your account takes your projects, their notes, and their links with it, and nothing brings them back.",
 		delete: "Delete your account",
 	},
 	deleteAccount: {
@@ -175,14 +191,14 @@ export const COPY = {
 		heading: "Delete your account?",
 		line: (count: number) =>
 			`Your ${projects(count)}, their notes, and their links are deleted, and they can't come back.`,
-		later: "You can sign in again later and start with no projects.",
+		later: "You're welcome to sign in again later and start afresh.",
 		confirm: "Delete account",
 		keep: "Keep it",
 	},
 	accountDeleted: {
 		title: "Your account is deleted",
 		heading: "Your account is deleted",
-		line: "Your projects, their notes, and their links are gone, and you're signed out.",
+		line: "Your projects, their notes, and their links are gone, and you're signed out. Thank you for having been here.",
 		home: "Go to the start page",
 	},
 	footer: {
@@ -193,7 +209,7 @@ export const COPY = {
 	failed: {
 		title: "Something went wrong",
 		heading: "Something went wrong",
-		line: "The service couldn't finish that. Please try again in a minute.",
+		line: "That didn't work, and it wasn't your doing. Please try again in a minute.",
 		home: "Go to the start page",
 	},
 	terms: {
