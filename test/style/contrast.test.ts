@@ -196,7 +196,7 @@ describe("the style sheet's colors", () => {
 		);
 		// The lip has no blur, so the whole of it has the color the line above measures.
 		expect(rule("html").get("--sunk-field")).toMatch(
-			/(?:^|, )inset 2px 2px 0 var\(--lip\)(?:,|$)/u,
+			/^inset 2px 2px 0 var\(--lip\),/u,
 		);
 		const field = rule('input[type="text"], textarea');
 		expect(field.get("box-shadow")).toBe("var(--sunk-field)");
@@ -263,10 +263,16 @@ describe("the style sheet's colors", () => {
 		);
 	});
 
+	it("leaves the service's name flat while pressed, as it is at rest", () => {
+		expect(rule(".brand").get("box-shadow")).toBe("none");
+		expect(rule(".brand:active").get("box-shadow")).toBe("none");
+	});
+
+	// A shadow list paints its first entry on top, so the ring and the lip come first and no highlight covers them.
 	it("marks the focus by a solid outline and a refused field by a red ring", () => {
 		expect(rule(":focus-visible").get("outline")).toBe("3px solid var(--ink)");
 		expect(rule('[aria-invalid="true"]').get("box-shadow")).toBe(
-			"var(--sunk-surface), inset 0 0 0 3px var(--alert)",
+			"inset 0 0 0 3px var(--alert), var(--sunk-surface)",
 		);
 	});
 

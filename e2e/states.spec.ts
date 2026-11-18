@@ -211,6 +211,10 @@ test("a page shows after one request of its own, with the icon as the one file b
 	const icon = await page.request.get("/favicon.svg");
 	expect(icon.status()).toBe(200);
 	expect(icon.headers()["content-type"]).toContain("image/svg+xml");
+	// The icons' license asks that its notice travel with them, so the service serves it.
+	const notice = await page.request.get("/third-party-notices.txt");
+	expect(notice.status()).toBe(200);
+	expect(await notice.text()).toContain("Copyright (c) 2013-2023 Cole Bemis");
 });
 
 test("a sender completes the form with the keyboard alone", async ({

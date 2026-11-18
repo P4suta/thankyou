@@ -38,10 +38,10 @@ html {
 		inset 3px 3px 7px var(--shade-control), inset -3px -3px 7px var(--paper);
 	--sunk-control:
 		inset 2px 2px 5px var(--shade-press), inset -2px -2px 5px var(--paper);
-	/* The lip is hard, so the whole of it has the contrast that marks where a field begins. */
+	/* The lip is hard, so the whole of it has the contrast that marks where a field begins; it comes first, so it paints on top. */
 	--sunk-field:
-		inset 3px 3px 7px var(--shade-control), inset -3px -3px 7px var(--paper),
-		inset 2px 2px 0 var(--lip);
+		inset 2px 2px 0 var(--lip), inset 3px 3px 7px var(--shade-control),
+		inset -3px -3px 7px var(--paper);
 	min-block-size: 100%;
 	background-color: var(--mist);
 	color: var(--ink);
@@ -235,6 +235,10 @@ details[open] > summary {
 	box-shadow: var(--sunk-control);
 }
 
+.brand:active {
+	box-shadow: none;
+}
+
 /* The focus is the one drawn line: a solid ring that stands off from what it marks. */
 :focus-visible {
 	outline: 3px solid var(--ink);
@@ -307,8 +311,8 @@ textarea {
 /* A refused field wears a red ring inside its hollow, beside the words that say what to change. */
 [aria-invalid="true"] {
 	box-shadow:
-		var(--sunk-surface),
-		inset 0 0 0 3px var(--alert);
+		inset 0 0 0 3px var(--alert),
+		var(--sunk-surface);
 }
 
 .actions {
