@@ -2,8 +2,11 @@ import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
 const D1_MIGRATIONS = "./migrations";
-/** The model-based tests run hundreds of D1 statements, which a shared CI runner can take over ten seconds for. */
-const WORKER_TEST_TIMEOUT_MS = 30_000;
+/**
+ * The model-based tests run hundreds of D1 statements.
+ * The test of isolation takes under two seconds on a developer's Mac and took 34 in a Linux container, so the limit leaves room for a slow disk.
+ */
+const WORKER_TEST_TIMEOUT_MS = 90_000;
 
 export default defineConfig({
 	test: {

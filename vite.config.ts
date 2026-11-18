@@ -14,7 +14,9 @@ export default defineConfig({
 		}),
 	],
 	server: {
-		host: "localhost",
+		// The IPv4 loopback by its number: Linux binds the name `localhost` to the IPv6 loopback alone, where Node's fetch finds nobody.
+		// A browser and Node both reach this address under the name `localhost`, which stays the origin.
+		host: "127.0.0.1",
 		port:
 			THANKYOU_DEV_PORT === undefined
 				? DEFAULT_PORT
