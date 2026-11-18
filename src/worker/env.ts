@@ -36,6 +36,7 @@ const ORIGIN_VARIABLES = [
 	"TURNSTILE_VERIFY_URL",
 	"TURNSTILE_SCRIPT_URL",
 	"SCREENING_ENDPOINT",
+	"ANTHROPIC_API_ORIGIN",
 ] as const;
 
 const ConfigSchema = z
@@ -56,6 +57,16 @@ const ConfigSchema = z
 		SCREENING_MODEL: z.string().min(1),
 		/** Without the key no note is screened, and every note reads as an ordinary one. */
 		TYPESAFE_API_KEY: z.string().min(1).optional(),
+		/**
+		 * Whether notes get translated for makers who chose a language.
+		 * The shipped position is off, where no page, no line of the privacy notice, and no call differs from a service without the feature.
+		 */
+		TRANSLATION: z.enum(["on", "off"]).default("off"),
+		TRANSLATION_MODEL: z.string().min(1).default("claude-opus-5-5"),
+		/** Where the translating model's provider answers; a local mode may name a stand-in on the same machine. */
+		ANTHROPIC_API_ORIGIN: Origin.default("https://api.anthropic.com"),
+		/** The key of the translating model's provider; a key alone turns nothing on. */
+		ANTHROPIC_API_KEY: z.string().min(1).optional(),
 		/** Where a reader reaches the operator: a mail address or an encrypted page, which every page links to. */
 		OPERATOR_CONTACT_URL: z.url().refine(
 			(url) => {
@@ -82,11 +93,15 @@ const ConfigSchema = z
 			}),
 	})
 	.superRefine((config, context) => {
-		if (!config.LIVE) {
-			return;
+		if (config.TRANSLATION === "on" && config.ANTHROPIC_API_KEY === undefined) {
+			context.addIssue({
+				code: "custom",
+				path: ["ANTHROPIC_API_KEY"],
+				message: "translation needs the key of the model's provider",
+			});
 		}
 		for (const name of ORIGIN_VARIABLES) {
-			if (!isPublicAndEncrypted(config[name])) {
+			if (config.LIVE && !isPublicAndEncrypted(config[name])) {
 				context.addIssue({
 					code: "custom",
 					path: [name],

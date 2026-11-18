@@ -1,11 +1,19 @@
 import { env } from "cloudflare:workers";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { ZodError } from "zod";
 import { PROJECTS_PER_MAKER } from "../../src/core/caps.ts";
 import { NOTES_PER_PAGE } from "../../src/core/note-cursor.ts";
+import {
+	language,
+	sourceLanguage,
+	translatedText,
+} from "../../src/core/translation.ts";
 import type { Instant, MakerId, NoteId } from "../../src/core/types.ts";
 import {
 	blockedAccounts,
+	eraseNote,
+	makerLanguage,
 	type Note,
 	noteOf,
 	notesOf,
@@ -15,8 +23,11 @@ import {
 	projectsOf,
 	registerProject,
 	sessionMaker,
+	setMakerLanguage,
 	signIn,
 	stoppedProjects,
+	storeTranslation,
+	translationOf,
 } from "../../src/worker/repository.ts";
 import { useEmptyStorage } from "./d1.ts";
 import {
@@ -98,6 +109,12 @@ const A_NOTE = {
 	screening: "clean",
 };
 const AN_ACCOUNT = { github_user_id: 7, github_login: null };
+const A_CHOICE = { language: "ja" };
+const A_TRANSLATION = {
+	translation: "Thank you!",
+	translation_language: "en",
+	translation_source: "fr",
+};
 
 const READERS = {
 	session: (database: D1Database) => sessionMaker(database, "a-hash"),
@@ -109,6 +126,9 @@ const READERS = {
 	note: (database: D1Database) =>
 		noteOf(database, aMakerId(1), aSlug("yomydev"), aNoteId(1)),
 	accounts: (database: D1Database) => blockedAccounts(database),
+	choice: (database: D1Database) => makerLanguage(database, aMakerId(1)),
+	translation: (database: D1Database) =>
+		translationOf(database, aMakerId(1), aNoteId(1)),
 } as const;
 
 describe("a row that storage holds against a rule of today", () => {
@@ -119,6 +139,12 @@ describe("a row that storage holds against a rule of today", () => {
 		expect(await READERS.suspended(holding(A_PROJECT))).toHaveLength(1);
 		expect(await READERS.note(holding(A_NOTE))).not.toBeNull();
 		expect(await READERS.accounts(holding(AN_ACCOUNT))).toHaveLength(1);
+		expect(await READERS.choice(holding(A_CHOICE))).toBe("ja");
+		expect(await READERS.translation(holding(A_TRANSLATION))).toEqual({
+			text: "Thank you!",
+			language: "en",
+			source: "fr",
+		});
 	});
 
 	it.each([
@@ -140,6 +166,22 @@ describe("a row that storage holds against a rule of today", () => {
 		["note", A_NOTE, "created_at", -1, "note time"],
 		["note", A_NOTE, "screening", "odd", "screening"],
 		["accounts", AN_ACCOUNT, "github_user_id", 0, "GitHub user id"],
+		["choice", A_CHOICE, "language", "xx", "language"],
+		["translation", A_TRANSLATION, "translation", " padded ", "translation"],
+		[
+			"translation",
+			A_TRANSLATION,
+			"translation_language",
+			"xx",
+			"translation language",
+		],
+		[
+			"translation",
+			A_TRANSLATION,
+			"translation_source",
+			"FR",
+			"translation source",
+		],
 	] as const)(
 		"fails the %s reader and names the column when %j holds %j",
 		async (reader, row, column, value, name) => {
@@ -149,6 +191,97 @@ describe("a row that storage holds against a rule of today", () => {
 			).rejects.toThrow(new Error(`a stored ${name} is invalid`));
 		},
 	);
+
+	it.each(["translation_language", "translation_source"] as const)(
+		"fails on a translation that holds its words and no %s, since the three hold values together",
+		async (column) => {
+			await expect(
+				READERS.translation(holding({ ...A_TRANSLATION, [column]: null })),
+			).rejects.toThrow(ZodError);
+		},
+	);
+
+	it("reads a note without words of a translation as a note without one, whatever its other columns hold", async () => {
+		expect(
+			await READERS.translation(
+				holding({ ...A_TRANSLATION, translation: null }),
+			),
+		).toBeNull();
+	});
+});
+
+describe("a translation in storage", () => {
+	useEmptyStorage();
+
+	const A_KEPT = {
+		text: must(translatedText("Thank you!"), "translation"),
+		language: must(language("en"), "language"),
+		source: must(sourceLanguage("fr"), "source language"),
+	};
+
+	async function aNote(): Promise<MakerId> {
+		const makerId = await maker(1);
+		await register(makerId, 1, "yomydev");
+		await db()
+			.prepare(
+				"INSERT INTO notes (id, project_id, maker_id, text, submission, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+			)
+			.bind(
+				aNoteId(1),
+				aProjectId(1),
+				makerId,
+				"Merci !",
+				aSubmission(1),
+				START,
+			)
+			.run();
+		return makerId;
+	}
+
+	it("reads back as it was kept, for the note's maker and for nobody else", async () => {
+		const makerId = await aNote();
+		const other = await maker(2);
+
+		expect(await translationOf(db(), makerId, aNoteId(1))).toBeNull();
+		await storeTranslation(db(), aNoteId(1), A_KEPT);
+
+		expect(await translationOf(db(), makerId, aNoteId(1))).toEqual(A_KEPT);
+		expect(await translationOf(db(), other, aNoteId(1))).toBeNull();
+		expect(await translationOf(db(), makerId, aNoteId(2))).toBeNull();
+	});
+
+	it("goes with an erased note, and an erased note takes none afterwards", async () => {
+		const makerId = await aNote();
+		await storeTranslation(db(), aNoteId(1), A_KEPT);
+
+		await eraseNote(db(), makerId, aSlug("p-1"), aNoteId(1), START);
+		await storeTranslation(db(), aNoteId(1), A_KEPT);
+
+		expect(
+			await db()
+				.prepare(
+					"SELECT translation, translation_language, translation_source FROM notes",
+				)
+				.first(),
+		).toEqual({
+			translation: null,
+			translation_language: null,
+			translation_source: null,
+		});
+	});
+
+	it("keeps each maker's language apart, and nothing for a maker who chose none or who is unknown", async () => {
+		const makerId = await maker(1);
+		const other = await maker(2);
+
+		await setMakerLanguage(db(), makerId, A_KEPT.language);
+
+		expect(await makerLanguage(db(), makerId)).toBe("en");
+		expect(await makerLanguage(db(), other)).toBeNull();
+		expect(await makerLanguage(db(), aMakerId(3))).toBeNull();
+		await setMakerLanguage(db(), makerId, null);
+		expect(await makerLanguage(db(), makerId)).toBeNull();
+	});
 });
 
 describe("the order of a maker's projects", () => {

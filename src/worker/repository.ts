@@ -17,6 +17,13 @@ import { type ProjectSlug, projectSlug } from "../core/project-slug.ts";
 import { type ProjectStatus, projectStatus } from "../core/project-status.ts";
 import { type Screening, screeningFromText } from "../core/screening.ts";
 import {
+	type Language,
+	language,
+	sourceLanguage,
+	type Translation,
+	translatedText,
+} from "../core/translation.ts";
+import {
 	type GithubLogin,
 	type GithubUserId,
 	githubLogin,
@@ -764,6 +771,89 @@ export async function neighborsOf(
 	return { newer, older };
 }
 
+const LanguageRow = z.object({ language: z.string().nullable() });
+
+/** The language a maker chose to read notes in, or nothing while the maker chose none. */
+export async function makerLanguage(
+	db: D1Database,
+	maker: MakerId,
+): Promise<Language | null> {
+	const row = await db
+		.prepare("SELECT language FROM makers WHERE id = ?1")
+		.bind(maker)
+		.first();
+	const chosen = LanguageRow.nullable().parse(row)?.language ?? null;
+	return chosen === null ? null : stored(language(chosen), "language");
+}
+
+export async function setMakerLanguage(
+	db: D1Database,
+	maker: MakerId,
+	chosen: Language | null,
+): Promise<void> {
+	await db
+		.prepare("UPDATE makers SET language = ?1 WHERE id = ?2")
+		.bind(chosen, maker)
+		.run();
+}
+
+/** Keeps a note's translation beside the note; a note that its maker erased in the meantime keeps none. */
+export async function storeTranslation(
+	db: D1Database,
+	note: NoteId,
+	translation: Translation,
+): Promise<void> {
+	await db
+		.prepare(
+			`UPDATE notes SET translation = ?1, translation_language = ?2, translation_source = ?3
+			WHERE id = ?4 AND erased_at IS NULL`,
+		)
+		.bind(translation.text, translation.language, translation.source, note)
+		.run();
+}
+
+/** A note's three columns for a translation, which hold values together or not at all. */
+const TranslationRow = z.union([
+	z.object({ translation: z.null() }),
+	z.object({
+		translation: z.string(),
+		translation_language: z.string(),
+		translation_source: z.string(),
+	}),
+]);
+const NO_TRANSLATION = { translation: null };
+
+/** The translation kept with one note of the maker's, or nothing; its three columns hold values together or not at all. */
+export async function translationOf(
+	db: D1Database,
+	maker: MakerId,
+	note: NoteId,
+): Promise<Translation | null> {
+	const row = await db
+		.prepare(
+			`SELECT translation, translation_language, translation_source
+			FROM notes WHERE id = ?1 AND maker_id = ?2 AND erased_at IS NULL`,
+		)
+		.bind(note, maker)
+		.first();
+	// A note that isn't this maker's reads as a note without a translation.
+	const held = TranslationRow.parse(row ?? NO_TRANSLATION);
+	if (held.translation === null) {
+		return null;
+	}
+	return {
+		text: stored(translatedText(held.translation), "translation"),
+		language: stored(
+			language(held.translation_language),
+			"translation language",
+		),
+		source: stored(
+			sourceLanguage(held.translation_source),
+			"translation source",
+		),
+	};
+}
+
 /** Empties the text and the name and keeps the row; whether this call erased a note of the maker's project. */
 export async function eraseNote(
 	db: D1Database,
@@ -774,7 +864,8 @@ export async function eraseNote(
 ): Promise<boolean> {
 	const result = await db
 		.prepare(
-			`UPDATE notes SET text = '', sender_name = NULL, erased_at = ?1
+			`UPDATE notes SET text = '', sender_name = NULL, erased_at = ?1,
+				translation = NULL, translation_language = NULL, translation_source = NULL
 			WHERE id = ?2 AND maker_id = ?3 AND erased_at IS NULL
 				AND project_id = (SELECT id FROM projects WHERE slug = ?4 AND maker_id = ?3)`,
 		)

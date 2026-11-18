@@ -14,9 +14,10 @@ import {
 	nextIntakeStep,
 	submission,
 } from "../core/note-intake.ts";
-import { noteText, senderName } from "../core/note-text.ts";
+import { type NoteText, noteText, senderName } from "../core/note-text.ts";
 import { projectName } from "../core/project-name.ts";
 import { type ProjectSlug, projectSlug } from "../core/project-slug.ts";
+import type { Screening } from "../core/screening.ts";
 import { isLive, sessionExpiry } from "../core/session.ts";
 import {
 	decideCallback,
@@ -26,11 +27,18 @@ import {
 	SIGN_IN_LIFETIME_MS,
 } from "../core/sign-in.ts";
 import {
+	language,
+	shownTranslation,
+	translationFrom,
+	translationTarget,
+} from "../core/translation.ts";
+import {
 	type GithubUserId,
 	githubLogin,
 	githubUserIdFrom,
 	loginKey,
 	makerId,
+	type NoteId,
 	noteId,
 	projectId,
 } from "../core/types.ts";
@@ -50,6 +58,7 @@ import {
 	isBlocked,
 	type Maker,
 	makerForOperator,
+	makerLanguage,
 	neighborsOf,
 	noteOf,
 	notesOf,
@@ -63,11 +72,14 @@ import {
 	recordScreening,
 	registerProject,
 	sessionMaker,
+	setMakerLanguage,
 	setProjectStatus,
 	signIn,
 	stoppedProjects,
 	storeNote,
+	storeTranslation,
 	summaryOf,
+	translationOf,
 	unblockAccount,
 } from "./repository.ts";
 import {
@@ -202,6 +214,40 @@ function page(c: AppContext, node: Child, status: ContentfulStatusCode = 200) {
 }
 
 const notFound = (c: AppContext) => page(c, <NotFoundPage />, 404);
+
+/** Whether this deployment translates notes; every use of a language or a translation asks here first, so a service with the switch off does none of it. */
+const translates = (c: AppContext) => c.get("config").TRANSLATION === "on";
+
+/**
+ * Gives a stored note its translation where the decision names a language to translate into.
+ * Anything short of an answer that passes a note's own rules leaves the note as it came.
+ */
+async function translateStored(
+	c: AppContext,
+	project: ProjectForSender,
+	id: NoteId,
+	text: NoteText,
+	screening: Screening,
+): Promise<void> {
+	const enabled = translates(c);
+	const target = translationTarget({
+		enabled,
+		// A service that translates nothing asks storage nothing about a language.
+		makerLanguage: enabled
+			? await makerLanguage(c.env.DB, project.makerId)
+			: null,
+		screening,
+	});
+	if (target === null) {
+		return;
+	}
+	const answer = await c.get("ports").translate(text, target);
+	const translation =
+		answer === null ? null : translationFrom(answer, target, text);
+	if (translation !== null) {
+		await storeTranslation(c.env.DB, id, translation);
+	}
+}
 
 /** Answers with the send form, and records the nonce that lets this one response run the widget's script. */
 function sendPage(
@@ -389,7 +435,9 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 			: c.redirect("/projects", 303),
 	);
 	app.get("/terms", (c) => page(c, <TermsPage />));
-	app.get("/privacy", (c) => page(c, <PrivacyPage />));
+	app.get("/privacy", (c) =>
+		page(c, <PrivacyPage translating={translates(c)} />),
+	);
 
 	app.get("/sign-in", async (c) => {
 		const config = c.get("config");
@@ -534,11 +582,11 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 						now: ports.now(),
 					});
 					facts = { ...facts, stored: outcome };
-					screenings.push(() =>
-						ports
-							.screen(text)
-							.then((found) => recordScreening(c.env.DB, id, found)),
-					);
+					screenings.push(async () => {
+						const found = await ports.screen(text);
+						await recordScreening(c.env.DB, id, found);
+						await translateStored(c, project, id, text, found);
+					});
 					break;
 				}
 				case "accepted":
@@ -817,6 +865,15 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 				project={project}
 				note={note}
 				neighbors={await neighborsOf(c.env.DB, maker.id, project.id, note)}
+				translation={
+					// A sealed note shows no words, and a service that translates nothing asks storage for no translation.
+					translates(c) && note.readAt !== null
+						? shownTranslation(
+								await translationOf(c.env.DB, maker.id, note.id),
+								await makerLanguage(c.env.DB, maker.id),
+							)
+						: null
+				}
 			/>,
 		);
 	});
@@ -856,9 +913,32 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		return erased ? c.redirect(`/projects/${slug}`, 303) : notFound(c);
 	});
 
-	app.get("/account", (c) =>
-		page(c, <AccountPage login={signedIn(c).githubLogin} />),
-	);
+	app.get("/account", async (c) => {
+		const maker = signedIn(c);
+		return page(
+			c,
+			<AccountPage
+				login={maker.githubLogin}
+				translating={
+					translates(c)
+						? { chosen: await makerLanguage(c.env.DB, maker.id) }
+						: null
+				}
+			/>,
+		);
+	});
+
+	// The choice exists only where the service translates notes; anywhere else its address names nothing.
+	app.post("/account/language", async (c) => {
+		const raw = field(await c.req.parseBody(), "language");
+		const chosen = language(raw);
+		// An empty choice asks for no translation, and any other text has to name a language of the list.
+		if (!translates(c) || (raw !== "" && chosen === null)) {
+			return notFound(c);
+		}
+		await setMakerLanguage(c.env.DB, signedIn(c).id, chosen);
+		return c.redirect("/account", 303);
+	});
 
 	app.get("/account/delete", async (c) =>
 		page(

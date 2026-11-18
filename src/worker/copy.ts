@@ -202,6 +202,10 @@ export const COPY = {
 		openNewer: "Open the newer note",
 		openOlder: "Open the older note",
 		back: "All notes",
+		/** The line over a translation, which says who made it; the language is named where the page can name it. */
+		translated: "Translated by a machine",
+		translatedFrom: (language: string) =>
+			`Translated by a machine from ${language}`,
 	},
 	projectSettings: {
 		title: (project: string) => `Settings for ${project}`,
@@ -236,6 +240,12 @@ export const COPY = {
 		deleteLine:
 			"Deleting your account takes your projects, their notes, and their links with it, and nothing brings them back.",
 		delete: "Delete your account",
+		languageHeading: "Language of your notes",
+		languageLine:
+			"A note written in another language arrives with a translation into the language you choose. The note itself always comes first. Notes that arrived earlier stay as they are.",
+		languageLabel: "Translate notes into",
+		languageNone: "Don't translate",
+		languageSave: "Save language",
 	},
 	deleteAccount: {
 		title: "Delete your account?",
@@ -419,3 +429,38 @@ export const COPY = {
 		back: "Back to administration",
 	},
 } as const;
+
+type NoticeSection = (typeof COPY.privacy.sections)[number];
+type Section = {
+	readonly heading: string;
+	readonly lines: readonly string[];
+};
+
+/** What the privacy notice says differently while notes get translated, under the heading of the section it belongs to. */
+const WHILE_TRANSLATING: Partial<
+	Record<NoticeSection["heading"], readonly string[]>
+> = {
+	"Who reads a note": [
+		"No page shows a note to anyone but its maker.",
+		"TypeSafe's model reads the text to judge spam and abuse, and the answer is stored.",
+		"Anthropic's model reads the text to translate it for its maker, and that is stored too.",
+	],
+	"Who else processes data": [
+		"Cloudflare runs the service and its database, and its network sees your IP address.",
+		"Cloudflare also runs the check under the send form.",
+		"GitHub handles sign-in, TypeSafe screens notes, and Anthropic translates them.",
+	],
+};
+
+/**
+ * The sections of the privacy notice for a service that translates notes, or for one that doesn't.
+ * The switch that turns translation on decides which, so the notice names the model's provider whenever a note reaches it.
+ */
+export function privacyNotice(translating: boolean): readonly Section[] {
+	return translating
+		? COPY.privacy.sections.map((section) => {
+				const lines = WHILE_TRANSLATING[section.heading];
+				return lines === undefined ? section : { ...section, lines };
+			})
+		: COPY.privacy.sections;
+}

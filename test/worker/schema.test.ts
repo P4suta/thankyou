@@ -154,6 +154,7 @@ describe("notes", () => {
 	useEmptyStorage();
 
 	it("holds nothing about a sender beyond the text and the optional name", async () => {
+		// The three columns of a translation hold the same words in the maker's language, and the language the words came in.
 		expect(await columns("notes")).toEqual([
 			"id",
 			"project_id",
@@ -165,6 +166,20 @@ describe("notes", () => {
 			"erased_at",
 			"screening",
 			"read_at",
+			"translation",
+			"translation_language",
+			"translation_source",
+		]);
+	});
+
+	it("holds one choice of a maker beyond the account: the language that maker reads", async () => {
+		expect(await columns("makers")).toEqual([
+			"id",
+			"github_user_id",
+			"github_login",
+			"login_checked_at",
+			"created_at",
+			"language",
 		]);
 	});
 

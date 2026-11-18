@@ -7,7 +7,14 @@ import {
 } from "../core/note-text.ts";
 import { PROJECT_NAME_MAX_LENGTH } from "../core/project-name.ts";
 import { SLUG_MAX_LENGTH } from "../core/project-slug.ts";
-import { COPY, type RegistrationError, type SendError } from "./copy.ts";
+import type { Language, Translation } from "../core/translation.ts";
+import { LANGUAGE_TAGS, namedSource } from "../core/translation.ts";
+import {
+	COPY,
+	privacyNotice,
+	type RegistrationError,
+	type SendError,
+} from "./copy.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import type {
 	BlockedAccount,
@@ -644,12 +651,53 @@ function shortDate(iso: string): string {
 	return `${iso.slice(0, MINUTE_PRECISION).replace("T", " ")} UTC`;
 }
 
+// Stryker disable next-line ArrayDeclaration: the runtime's own language is English as well, so its own list names each language the same.
+const ENGLISH_NAMES = new Intl.DisplayNames(["en"], { type: "language" });
+
+/** A language under the name this page's own language gives it, or nothing where the list of languages knows none by the tag and answers with the tag itself. */
+function nameOf(tag: string): string | null {
+	const name = ENGLISH_NAMES.of(tag) ?? tag;
+	return name === tag ? null : name;
+}
+
+/**
+ * A note's translation, under a line that says a machine made it.
+ * It follows the sender's own words and never stands in their place, and it carries its language as they carry theirs.
+ */
+const Translated = ({ translation }: { readonly translation: Translation }) => {
+	const source = namedSource(translation);
+	const from = source === null ? null : nameOf(source);
+	return (
+		<>
+			<p class="hint">
+				{from === null ? COPY.note.translated : COPY.note.translatedFrom(from)}
+			</p>
+			<p class="note-text" lang={translation.language}>
+				{translation.text}
+			</p>
+		</>
+	);
+};
+
 /** What the sender wrote: the text and the name, folded when the screening flagged the note, so a maker reads neither by accident. */
-const NoteWords = ({ note }: { readonly note: Note }) => {
+const NoteWords = ({
+	note,
+	translation,
+}: {
+	readonly note: Note;
+	readonly translation: Translation | null;
+}) => {
 	const words = (
 		<>
-			<p class="note-text">{note.text}</p>
+			{/* The words carry the language they came in once the page knows one, so a screen reader speaks them in it. */}
+			<p
+				class="note-text"
+				lang={(translation && namedSource(translation)) ?? undefined}
+			>
+				{note.text}
+			</p>
 			<p class="sender">{note.senderName ?? COPY.project.anonymous}</p>
+			{translation === null ? null : <Translated translation={translation} />}
 		</>
 	);
 	return note.screening === "flagged" ? (
@@ -874,10 +922,13 @@ export const NotePage = ({
 	project,
 	note,
 	neighbors,
+	translation,
 }: {
 	readonly project: Project;
 	readonly note: Note;
 	readonly neighbors: Neighbors;
+	/** The translation to show under an opened note, or nothing where there is none for the language its maker reads. */
+	readonly translation: Translation | null;
 }) => {
 	const iso = new Date(note.createdAt).toISOString();
 	const when = shortDate(iso);
@@ -925,7 +976,7 @@ export const NotePage = ({
 			heading={COPY.note.heading(project.name)}
 		>
 			<article class="panel sheet">
-				<NoteWords note={note} />
+				<NoteWords note={note} translation={translation} />
 				<p class="sheet-date">
 					<time datetime={iso}>{when}</time>
 				</p>
@@ -1007,7 +1058,7 @@ export const ErasePage = ({
 }) => (
 	<Page title={COPY.erase.title} heading={COPY.erase.heading}>
 		<div class="panel">
-			<NoteWords note={note} />
+			<NoteWords note={note} translation={null} />
 		</div>
 		<p>{COPY.erase.line}</p>
 		<form method="post" action={`/projects/${slug}/notes/${note.id}/erase`}>
@@ -1046,7 +1097,47 @@ export const DeleteProjectPage = ({
 	</Page>
 );
 
-export const AccountPage = ({ login }: { readonly login: string }) => (
+/** A language under the name its own readers know it by, as the platform's own list of languages spells it. */
+function ownName(tag: Language): string {
+	return new Intl.DisplayNames([tag], { type: "language" }).of(tag) ?? tag;
+}
+
+/** The choice of the language that arriving notes get translated into; each language reads in itself, so the option says which it is. */
+const LanguageChoice = ({ chosen }: { readonly chosen: Language | null }) => (
+	<section>
+		<h2>{COPY.account.languageHeading}</h2>
+		<p>{COPY.account.languageLine}</p>
+		<form class="panel" method="post" action="/account/language">
+			<div class="field">
+				<FieldLabel field="account-language" icon="globe">
+					{COPY.account.languageLabel}
+				</FieldLabel>
+				<select id="account-language" name="language">
+					<option value="" selected={chosen === null}>
+						{COPY.account.languageNone}
+					</option>
+					{LANGUAGE_TAGS.map((tag) => (
+						<option value={tag} lang={tag} selected={tag === chosen}>
+							{ownName(tag)}
+						</option>
+					))}
+				</select>
+			</div>
+			<p class="actions">
+				<Act icon="check">{COPY.account.languageSave}</Act>
+			</p>
+		</form>
+	</section>
+);
+
+export const AccountPage = ({
+	login,
+	translating,
+}: {
+	readonly login: string;
+	/** The language the maker reads notes in, where the service translates notes; nothing where it doesn't, and the page then shows no choice. */
+	readonly translating: { readonly chosen: Language | null } | null;
+}) => (
 	<Page title={COPY.account.title} heading={COPY.account.heading}>
 		<p>{COPY.account.signedInAs(login)}</p>
 		<form method="post" action="/sign-out">
@@ -1054,6 +1145,9 @@ export const AccountPage = ({ login }: { readonly login: string }) => (
 				<Act icon="log-out">{COPY.account.signOut}</Act>
 			</p>
 		</form>
+		{translating === null ? null : (
+			<LanguageChoice chosen={translating.chosen} />
+		)}
 		<Irreversible
 			heading={COPY.account.deleteHeading}
 			line={COPY.account.deleteLine}
@@ -1137,7 +1231,11 @@ const DocumentPage = ({
 );
 
 export const TermsPage = () => <DocumentPage {...COPY.terms} />;
-export const PrivacyPage = () => <DocumentPage {...COPY.privacy} />;
+export const PrivacyPage = ({
+	translating,
+}: {
+	readonly translating: boolean;
+}) => <DocumentPage {...COPY.privacy} sections={privacyNotice(translating)} />;
 
 /** What an account reads when the operator stopped it and it tries to sign in. */
 export const BlockedPage = () => (

@@ -272,7 +272,7 @@ describe("the style sheet's colors", () => {
 		).toBeGreaterThan(
 			contrast(color("lip", "light"), { r: 0, g: 0, b: 0, a: 1 }),
 		);
-		const field = rule('input[type="text"], textarea');
+		const field = rule('input[type="text"], select, textarea');
 		expect(field.get("box-shadow")).toBe("var(--sunk-field)");
 		expect(field.get("border")).toBe("0");
 		expect(field.get("background-color")).toBe("var(--mist)");

@@ -7,9 +7,11 @@ import type { BurstKey } from "../../src/core/burst-key.ts";
 import type { BotCheck, Burst } from "../../src/core/note-intake.ts";
 import type { NoteText } from "../../src/core/note-text.ts";
 import type { Screening } from "../../src/core/screening.ts";
+import type { Language } from "../../src/core/translation.ts";
 import type { Instant } from "../../src/core/types.ts";
 import type { GithubIdentity } from "../../src/worker/github.ts";
 import type { Ports } from "../../src/worker/ports.ts";
+import type { ModelAnswer } from "../../src/worker/translation.ts";
 import { createApp } from "../../src/worker/web.tsx";
 import { LOCAL_VARIABLES } from "./config.ts";
 import { aGithubUserId, aLogin, at, START } from "./support.ts";
@@ -32,6 +34,11 @@ export class FakePorts implements Ports {
 	readonly botChecked: string[] = [];
 	readonly burstKeys: BurstKey[] = [];
 	readonly screened: NoteText[] = [];
+	translationAnswer: ModelAnswer | null = {
+		source: "fr",
+		text: "Thank you!",
+	};
+	readonly translated: { text: NoteText; target: Language }[] = [];
 	#ids = 0;
 	#tokens = 0;
 
@@ -62,6 +69,10 @@ export class FakePorts implements Ports {
 		return Promise.resolve(this.burstAnswer);
 	};
 
+	translate = (text: NoteText, target: Language) => {
+		this.translated.push({ text, target });
+		return Promise.resolve(this.translationAnswer);
+	};
 	screen = (text: NoteText) => {
 		this.screened.push(text);
 		return Promise.resolve(this.screeningAnswer);
@@ -89,7 +100,14 @@ export type Reply = {
 export function harness(
 	variables: Readonly<
 		Partial<
-			Record<keyof typeof LOCAL_VARIABLES | "OPERATOR_GITHUB_USER_IDS", string>
+			Record<
+				| keyof typeof LOCAL_VARIABLES
+				| "OPERATOR_GITHUB_USER_IDS"
+				| "TRANSLATION"
+				| "TRANSLATION_MODEL"
+				| "ANTHROPIC_API_KEY",
+				string
+			>
 		>
 	> = {},
 ) {

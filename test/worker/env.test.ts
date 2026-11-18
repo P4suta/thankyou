@@ -10,6 +10,7 @@ const ORIGIN_VARIABLES = [
 	"TURNSTILE_VERIFY_URL",
 	"TURNSTILE_SCRIPT_URL",
 	"SCREENING_ENDPOINT",
+	"ANTHROPIC_API_ORIGIN",
 ] as const;
 
 describe("readConfig", () => {
@@ -108,6 +109,11 @@ describe("a refused configuration", () => {
 			"an origin holds a scheme, a host, and an optional port, and nothing else",
 		],
 		[
+			"ANTHROPIC_API_ORIGIN",
+			"https://api.anthropic.com/v1",
+			"an origin holds a scheme, a host, and an optional port, and nothing else",
+		],
+		[
 			"OPERATOR_CONTACT_URL",
 			"tel:+100000000",
 			"a contact is a mailto: address or an https: page",
@@ -162,6 +168,70 @@ describe("a refused configuration", () => {
 				SCREENING_ENDPOINT: "https://localhost/v1",
 			}).map((issue) => issue.name),
 		).toEqual(["GITHUB_WEB_ORIGIN", "SCREENING_ENDPOINT"]);
+	});
+});
+
+describe("the switch for translation", () => {
+	it("ships off, with the model that translates named for the day it turns on", () => {
+		const config = configWith();
+
+		expect(config.TRANSLATION).toBe("off");
+		expect(config.TRANSLATION_MODEL).toBe("claude-opus-5-5");
+		expect(config.ANTHROPIC_API_KEY).toBeUndefined();
+	});
+
+	it("reaches the model's provider at its public address, unless a mode names another", () => {
+		expect(configWith().ANTHROPIC_API_ORIGIN).toBe("https://api.anthropic.com");
+		expect(
+			configWith({ ANTHROPIC_API_ORIGIN: "http://127.0.0.1:5298" })
+				.ANTHROPIC_API_ORIGIN,
+		).toBe("http://127.0.0.1:5298");
+	});
+
+	it("stays off while a key is present, since the key alone decides nothing", () => {
+		expect(configWith({ ANTHROPIC_API_KEY: "a-key" }).TRANSLATION).toBe("off");
+	});
+
+	it("turns on with the key of the model's provider, and takes another model by name", () => {
+		const config = configWith({
+			TRANSLATION: "on",
+			ANTHROPIC_API_KEY: "a-key",
+			TRANSLATION_MODEL: "another-model",
+		});
+
+		expect(config.TRANSLATION).toBe("on");
+		expect(config.TRANSLATION_MODEL).toBe("another-model");
+	});
+
+	it("refuses to turn on without that key, and names the key", () => {
+		expect(refusal({ ...LOCAL_VARIABLES, TRANSLATION: "on" })).toEqual([
+			{
+				name: "ANTHROPIC_API_KEY",
+				message: "translation needs the key of the model's provider",
+				kind: "custom",
+			},
+		]);
+	});
+
+	it.each(["yes", "ON", "true", ""])(
+		"refuses %j as a position of the switch",
+		(value) => {
+			expect(
+				refusal({ ...LOCAL_VARIABLES, TRANSLATION: value }).map(
+					(issue) => issue.name,
+				),
+			).toEqual(["TRANSLATION"]);
+		},
+	);
+
+	it("names both a live mode's stand-in and a switch without its key", () => {
+		expect(
+			refusal({
+				...LIVE_VARIABLES,
+				TRANSLATION: "on",
+				SCREENING_ENDPOINT: "http://service.test",
+			}).map((issue) => issue.name),
+		).toEqual(["ANTHROPIC_API_KEY", "SCREENING_ENDPOINT"]);
 	});
 });
 

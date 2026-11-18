@@ -110,6 +110,44 @@ describe("the ports a deployed Worker runs with", () => {
 	});
 });
 
+describe("the port that translates", () => {
+	it("reaches the model's provider with the configured key, and returns what the model wrote", async () => {
+		const asked: string[] = [];
+		vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+			asked.push(
+				`${new URL(url).origin} ${new Headers(init.headers).get("authorization")}`,
+			);
+			return Promise.resolve(
+				json({
+					id: "msg_1",
+					type: "message",
+					role: "assistant",
+					model: "claude-opus-5-5",
+					content: [
+						{
+							type: "text",
+							text: JSON.stringify({ source: "fr", text: "Thank you!" }),
+						},
+					],
+					stop_reason: "end_turn",
+					stop_sequence: null,
+					usage: { input_tokens: 10, output_tokens: 10 },
+				}),
+			);
+		});
+		const { translate } = productionPorts(
+			{ ...env, BURST_LIMITER: limiterRefusing("nobody") },
+			configWith({ TRANSLATION: "on", ANTHROPIC_API_KEY: "a-key" }),
+		);
+
+		expect(await translate(aText("Merci !"), "en")).toEqual({
+			source: "fr",
+			text: "Thank you!",
+		});
+		expect(asked).toEqual(["https://api.anthropic.com Bearer a-key"]);
+	});
+});
+
 describe("the daily cleanup's clock", () => {
 	it("fails by name when the schedule reports no instant, and cleans nothing", () => {
 		const context = createExecutionContext();

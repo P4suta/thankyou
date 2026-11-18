@@ -498,6 +498,7 @@ label {
 }
 
 input[type="text"],
+select,
 textarea {
 	display: block;
 	inline-size: 100%;

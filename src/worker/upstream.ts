@@ -13,6 +13,12 @@ export function answered(response: Response, who: string): Response {
 	return response;
 }
 
+/**
+ * How long the platform lets work go on after an answer went out; all the work behind one answer shares it.
+ * https://developers.cloudflare.com/workers/runtime-apis/context/#waituntil
+ */
+export const AFTER_RESPONSE_ALLOWANCE_MS = 30_000;
+
 /** How long another service may take to answer before the Worker treats it as unavailable. */
 export const UPSTREAM_TIMEOUT_MS = 10_000;
 

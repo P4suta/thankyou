@@ -98,6 +98,11 @@ export default defineConfig(({ mode }) => {
 				SCREENING_MODEL: bindings.text("jev-latest"),
 				// Optional: without it no note is screened.
 				TYPESAFE_API_KEY: bindings.secret(),
+				// Translation ships off: turning it on takes the key below, and changes the privacy notice by itself.
+				TRANSLATION: bindings.text("off"),
+				TRANSLATION_MODEL: bindings.text("claude-opus-5-5"),
+				// Optional: translation can't turn on without it.
+				ANTHROPIC_API_KEY: bindings.secret(),
 				OPERATOR_CONTACT_URL: bindings.text(
 					live ? LIVE_CONTACT_URL : LOCAL_CONTACT_URL,
 				),
