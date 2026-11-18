@@ -73,6 +73,7 @@ The contact keeps one place on every page, as [success criterion 3.2.6](https://
 The terms and the privacy notice state what the code does under plain headings, and each names the outside parties that process data.
 A fault answers with a page that says the service failed and shows nothing of the fault.
 Search engines may index the introduction, the terms, and the privacy notice.
+Those three pages and the send form each carry a `meta` description, which a search result or a link preview shows.
 Every other response carries `X-Robots-Tag: noindex`, which [Google documents](https://developers.google.com/search/docs/crawling-indexing/block-indexing) for pages a crawler can still reach.
 
 ## Forms
@@ -134,6 +135,7 @@ The page is plain white with near-black text, and a card is a thin edge without 
 A small heart is the one ornament and the one strong color.
 It stands beside the service's name, on the button that sends a note, and on the page that confirms one.
 Text uses the reader's system typeface, and the page loads no font.
+Each page carries its styles inside itself and loads no style sheet, so it shows after one request.
 Nothing lies behind the page, nothing glows, and nothing moves with the pointer.
 Text keeps a contrast of at least 4.5 to 1 for [success criterion 1.4.3](https://www.w3.org/TR/WCAG22/#contrast-minimum).
 The boundary of each field and button keeps at least 3 to 1 for [success criterion 1.4.11](https://www.w3.org/TR/WCAG22/#non-text-contrast).
@@ -166,5 +168,9 @@ A unit test computes the contrast of every text and boundary color with the whit
 The same test refuses a background image, a gradient, a shadow, a fixed layer, or a font the page has to load.
 It also keeps the decorating colors off text.
 A browser test moves the pointer over the send form, focuses a field, and finds the page unchanged.
+`just lighthouse` audits nine pages with Lighthouse at the release gate.
+It requires the full score for accessibility and best practices on every page, and for search on the three indexed pages.
+It holds performance to 95, and it fails on any other audit that `tools/lighthouse-verdict.ts` doesn't accept with a reason.
+The audit runs against the local server, so it establishes nothing about the deployed service's network.
 Direct review covers wording and whether each action says its real result.
 The terms and the privacy notice are drafts until their operator reviews them, and no test establishes that they meet any law.

@@ -19,7 +19,7 @@ import {
 } from "../../src/worker/repository.ts";
 import { LOCAL_VARIABLES } from "./config.ts";
 import { useEmptyStorage } from "./d1.ts";
-import { count, harness, headingOf, titleOf } from "./harness.ts";
+import { count, harness, headingOf, styleHash, titleOf } from "./harness.ts";
 import {
 	aGithubUserId,
 	aLogin,
@@ -178,15 +178,16 @@ describe("a fault", () => {
 		);
 	});
 
-	it("answers a broken configuration with the same page, which may load this origin's style sheet alone", async () => {
-		const { status, text, response } = await harness({
+	it("answers a broken configuration with the same page, which may apply its own styles and load this origin's icon alone", async () => {
+		const { status, text, styles, response } = await harness({
 			PUBLIC_ORIGIN: "not an origin",
 		}).get("/");
 
 		expect(status).toBe(500);
 		expect(headingOf(text)).toBe(COPY.failed.heading);
+		expect(styles).toContain("font-family:");
 		expect(response.headers.get("content-security-policy")).toBe(
-			"default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+			`default-src 'none'; style-src '${await styleHash(styles)}'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'`,
 		);
 	});
 });

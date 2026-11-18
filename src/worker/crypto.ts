@@ -18,10 +18,14 @@ export async function sha256Hex(text: string): Promise<string> {
 	return hex(await sha256(text));
 }
 
+/** The digest in padded base64, the form a content security policy names a hash in. */
+export async function sha256Base64(text: string): Promise<string> {
+	return btoa(String.fromCharCode(...(await sha256(text))));
+}
+
 /** The `S256` code challenge of RFC 7636: the verifier's SHA-256 digest in unpadded base64url. */
 export async function pkceChallenge(verifier: string): Promise<string> {
-	const digest = await sha256(verifier);
-	return btoa(String.fromCharCode(...digest))
+	return (await sha256Base64(verifier))
 		.replaceAll("+", "-")
 		.replaceAll("/", "_")
 		.replaceAll("=", "");

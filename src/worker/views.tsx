@@ -1,3 +1,4 @@
+import { raw } from "hono/html";
 import { type Child, createContext, useContext } from "hono/jsx";
 import { encodeCursor, type NoteCursor } from "../core/note-cursor.ts";
 import {
@@ -16,6 +17,7 @@ import type {
 	ProjectSummary,
 	StoppedProject,
 } from "./repository.ts";
+import { SHEET } from "./sheet.ts";
 
 /** What every page shows around its content, whichever page it is. */
 export type Frame = {
@@ -50,12 +52,17 @@ const Heart = () => (
 type PageProps = {
 	readonly title: string;
 	readonly heading: string;
+	/** What a search result or a link preview says of a page that a stranger can open; a maker's own pages carry none. */
+	readonly description?: string;
 	readonly head?: Child;
 	readonly children: Child;
 };
 
-/** The frame of every page: one title, one main heading, one column, and for a signed-in maker the same two links. */
-const Page = ({ title, heading, head, children }: PageProps) => {
+/**
+ * The frame of every page: one title, one main heading, one column, and for a signed-in maker the same two links.
+ * The page carries its styles inside itself, so it shows after one request.
+ */
+const Page = ({ title, heading, description, head, children }: PageProps) => {
 	const { signedIn, operator, contact } = useContext(FrameContext);
 	return (
 		<html lang="en">
@@ -63,7 +70,11 @@ const Page = ({ title, heading, head, children }: PageProps) => {
 				<meta charset="utf-8" />
 				<meta name="viewport" content="width=device-width, initial-scale=1" />
 				<title>{title}</title>
-				<link rel="stylesheet" href="/site.css" />
+				{description === undefined ? null : (
+					<meta name="description" content={description} />
+				)}
+				<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+				<style>{raw(SHEET)}</style>
 				{head}
 			</head>
 			<body>
@@ -99,7 +110,11 @@ const Page = ({ title, heading, head, children }: PageProps) => {
 export const IntroPage = () => {
 	const { signedIn } = useContext(FrameContext);
 	return (
-		<Page title={COPY.intro.title} heading={COPY.intro.heading}>
+		<Page
+			title={COPY.intro.title}
+			heading={COPY.intro.heading}
+			description={COPY.intro.description}
+		>
 			{COPY.intro.lines.map((line) => (
 				<p>{line}</p>
 			))}
@@ -166,12 +181,15 @@ export const SendPage = ({
 	error,
 	siteKey,
 	scriptUrl,
+	nonce,
 }: {
 	readonly project: ProjectForSender;
 	readonly form: SendForm;
 	readonly error: SendError | null;
 	readonly siteKey: string;
 	readonly scriptUrl: string;
+	/** The value this response's policy names, so the widget's script runs and no other script does. */
+	readonly nonce: string;
 }) => {
 	const textInvalid = error !== null && TEXT_ERRORS.includes(error);
 	const nameInvalid = error !== null && NAME_ERRORS.includes(error);
@@ -184,7 +202,14 @@ export const SendPage = ({
 					: COPY.send.errorTitle(project.name)
 			}
 			heading={COPY.send.heading(project.name)}
-			head={<script src={scriptUrl} async defer></script>}
+			description={COPY.send.description(project.makerLogin, project.name)}
+			head={
+				<>
+					{/* The connection to the widget's origin opens while the page still parses. */}
+					<link rel="preconnect" href={new URL(scriptUrl).origin} />
+					<script src={scriptUrl} async defer nonce={nonce}></script>
+				</>
+			}
 		>
 			<p>{COPY.send.receiver(project.makerLogin, project.name)}</p>
 			<form class="panel" method="post" action={sendPath(project)}>
@@ -698,13 +723,15 @@ type DocumentSection = {
 const DocumentPage = ({
 	title,
 	heading,
+	description,
 	sections,
 }: {
 	readonly title: string;
 	readonly heading: string;
+	readonly description: string;
 	readonly sections: readonly DocumentSection[];
 }) => (
-	<Page title={title} heading={heading}>
+	<Page title={title} heading={heading} description={description}>
 		{sections.map((section) => (
 			<section>
 				<h2>{section.heading}</h2>

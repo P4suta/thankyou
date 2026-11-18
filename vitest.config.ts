@@ -44,6 +44,8 @@ export default defineConfig({
 				test: {
 					name: "worker",
 					include: ["test/worker/**/*.test.{ts,tsx}"],
+					// The Worker carries its style sheet as text, and without this the test runner hands it an empty one.
+					css: true,
 					setupFiles: ["test/worker/apply-migrations.ts"],
 					testTimeout: WORKER_TEST_TIMEOUT_MS,
 				},

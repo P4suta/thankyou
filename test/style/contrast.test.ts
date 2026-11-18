@@ -5,7 +5,7 @@ import { contrast, parseColor, type Rgba } from "./contrast.ts";
 const TEXT_MINIMUM = 4.5;
 const BOUNDARY_MINIMUM = 3;
 const BLACK_ON_WHITE = 21;
-const SHEET = readFileSync("public/site.css", "utf8");
+const SHEET = readFileSync("src/worker/site.css", "utf8");
 const ROOT_RULE = /:root\s*\{([^}]*)\}/u.exec(SHEET)?.[1] ?? "";
 const OUTSIDE_ROOT = SHEET.replace(/:root\s*\{[^}]*\}/u, "");
 /** The colors that only decorate, each with the properties that may use it: none of them ever colors text. */

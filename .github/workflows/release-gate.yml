@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   gate:
-    name: fast gate and mutation
+    name: fast gate, mutation, and Lighthouse
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -46,3 +46,4 @@ jobs:
       - run: just e2e-install --with-deps
       - run: just check
       - run: just mutation
+      - run: just lighthouse

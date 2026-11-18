@@ -71,7 +71,10 @@ export class FakePorts implements Ports {
 export type Reply = {
 	readonly response: Response;
 	readonly status: number;
+	/** The page's markup with its `style` element emptied, so a test of the markup never meets a selector. */
 	readonly text: string;
+	/** The styles the page carries inside its `style` element. */
+	readonly styles: string;
 	/** The value of the cookie the response sets, or nothing when it sets none by that name. */
 	readonly cookie: (name: string) => string | null;
 	readonly setCookie: (name: string) => string | null;
@@ -109,11 +112,14 @@ export function harness(
 		const setCookies = response.headers.getSetCookie();
 		const setCookie = (name: string) =>
 			setCookies.find((line) => line.startsWith(`${name}=`)) ?? null;
+		// Hono writes an apostrophe as a character reference; reading it back keeps the copy comparable and changes no markup.
+		const sent = (await response.text()).replaceAll("&#39;", "'");
+		const styles = /<style>(.*?)<\/style>/su.exec(sent)?.[1] ?? "";
 		return {
 			response,
 			status: response.status,
-			// Hono writes an apostrophe as a character reference; reading it back keeps the copy comparable and changes no markup.
-			text: (await response.text()).replaceAll("&#39;", "'"),
+			text: sent.replace(styles, ""),
+			styles,
 			setCookie,
 			cookie: (name) => {
 				const line = setCookie(name);
@@ -192,4 +198,12 @@ export function headingOf(html: string): string | null {
 
 export function count(html: string, pattern: RegExp): number {
 	return [...html.matchAll(pattern)].length;
+}
+
+/** The source a policy has to name for a page's own styles to apply: the SHA-256 digest of the text inside its `style` element. */
+export async function styleHash(styles: string): Promise<string> {
+	const digest = new Uint8Array(
+		await crypto.subtle.digest("SHA-256", new TextEncoder().encode(styles)),
+	);
+	return `sha256-${btoa(String.fromCharCode(...digest))}`;
 }

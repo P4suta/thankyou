@@ -14,6 +14,7 @@ import {
 	harness,
 	headingOf,
 	ORIGIN,
+	styleHash,
 	titleOf,
 } from "./harness.ts";
 
@@ -61,19 +62,96 @@ describe("every response", () => {
 	useEmptyStorage();
 
 	it.each(["/", "/to/maker-1/missing", "/nowhere", "/projects"])(
-		"sends the protective headers for %s",
+		"sends the protective headers for %s, with a policy that lets no script run",
 		async (path) => {
-			const { response } = await harness().get(path);
+			const app = harness();
+			// A redirect carries no page, so the introduction supplies the styles that every page shares.
+			const styles = await styleHash((await app.get("/")).styles);
+
+			const { response } = await app.get(path);
 
 			expect(response.headers.get("content-security-policy")).toBe(
-				"default-src 'none'; style-src 'self'; img-src 'self'; script-src https://challenges.test; frame-src https://challenges.test; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+				`default-src 'none'; style-src '${styles}'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
 			);
 			expect(response.headers.get("x-frame-options")).toBe("DENY");
 			expect(response.headers.get("x-content-type-options")).toBe("nosniff");
 			expect(response.headers.get("referrer-policy")).toBe("same-origin");
+			// Sign-in leaves for GitHub and comes back; with an opener policy, WebKit under test lost the page on that round trip.
+			expect(response.headers.get("cross-origin-opener-policy")).toBeNull();
 			expect(response.headers.get("cache-control")).toBe("no-store");
 		},
 	);
+
+	it("lets the bot check's widget run on the send page alone, by a nonce that no two responses share", async () => {
+		const app = harness();
+		await registered(app, await app.signInAs(1));
+
+		const first = await app.get("/to/maker-1/yomydev");
+		const second = await app.get("/to/maker-1/yomydev");
+
+		const nonce =
+			/<script src="https:\/\/challenges\.test\/turnstile\/v0\/api\.js" async="" defer="" nonce="([0-9a-f]{64})"><\/script>/u.exec(
+				first.text,
+			)?.[1] ?? "";
+		expect(nonce).not.toBe("");
+		expect(first.response.headers.get("content-security-policy")).toBe(
+			`default-src 'none'; style-src '${await styleHash(first.styles)}'; img-src 'self'; script-src 'nonce-${nonce}' 'strict-dynamic'; frame-src https://challenges.test; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+		);
+		expect(second.text).not.toContain(nonce);
+		expect(first.text).toContain(
+			'<link rel="preconnect" href="https://challenges.test"/>',
+		);
+	});
+
+	it("carries its styles inside every page, compact, so a page needs no second request before it shows", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+
+		for (const [path, session] of [
+			["/", undefined],
+			["/nowhere", undefined],
+			["/projects", cookies],
+		] as const) {
+			const { text, styles } = await app.get(path, session);
+
+			expect(count(text, /<style>/gu)).toBe(1);
+			expect(text).not.toContain('rel="stylesheet"');
+			expect(styles).toContain("font-family:");
+			expect(styles).not.toMatch(/\/\*|\n|\t| {2}/u);
+			expect(text).toContain(
+				'<link rel="icon" href="/favicon.svg" type="image/svg+xml"/>',
+			);
+		}
+	});
+
+	it("describes each page a stranger can open, and none that belongs to a maker", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1, "octocat");
+		await registered(app, cookies, "yomydev", "yomydev app");
+		const description = (text: string) =>
+			/<meta name="description" content="([^"]*)"\/>/u.exec(text)?.[1] ?? null;
+
+		expect(description((await app.get("/")).text)).toBe(COPY.intro.description);
+		expect(description((await app.get("/terms")).text)).toBe(
+			COPY.terms.description,
+		);
+		expect(description((await app.get("/privacy")).text)).toBe(
+			COPY.privacy.description,
+		);
+		expect(description((await app.get("/to/octocat/yomydev")).text)).toBe(
+			COPY.send.description("octocat", "yomydev app"),
+		);
+		for (const path of ["/projects", "/projects/yomydev", "/account"]) {
+			expect(description((await app.get(path, cookies)).text)).toBeNull();
+		}
+		const lengths = [
+			COPY.intro.description,
+			COPY.terms.description,
+			COPY.privacy.description,
+		].map((text) => text.length);
+		expect(Math.min(...lengths)).toBeGreaterThanOrEqual(50);
+		expect(Math.max(...lengths)).toBeLessThanOrEqual(160);
+	});
 
 	it("declares English and one title and one main heading on every page", async () => {
 		const app = harness();
@@ -766,8 +844,8 @@ describe("the send page", () => {
 		expect(first.text).toContain(
 			'<div class="cf-turnstile" data-sitekey="site-key" data-appearance="interaction-only" data-theme="light"></div>',
 		);
-		expect(first.text).toContain(
-			'<script src="https://challenges.test/turnstile/v0/api.js" async="" defer=""></script>',
+		expect(first.text).toMatch(
+			/<script src="https:\/\/challenges\.test\/turnstile\/v0\/api\.js" async="" defer="" nonce="[0-9a-f]{64}"><\/script>/u,
 		);
 		expect(first.text).toContain(
 			`<noscript><p>${COPY.send.noscript}</p></noscript>`,

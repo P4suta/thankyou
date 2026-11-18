@@ -34,6 +34,8 @@ export const COPY = {
 	},
 	intro: {
 		title: "A place where people can thank you",
+		description:
+			"Register what you made, share its link, and read the thank-you notes people leave. Writing a note takes no account.",
 		heading: "Give people a place to thank you for what you made",
 		lines: [
 			"You made something, and somewhere people are glad you did.",
@@ -46,6 +48,8 @@ export const COPY = {
 	},
 	send: {
 		title: (project: string) => `Say thank you for ${project}`,
+		description: (login: string, project: string) =>
+			`Leave ${login} a thank-you note for ${project}. It takes a minute and no account.`,
 		heading: (project: string) => `Say thank you for ${project}`,
 		receiver: (login: string, project: string) =>
 			`Tell ${login} what ${project} means to you. Your note goes to ${login} personally and never appears in public.`,
@@ -214,6 +218,8 @@ export const COPY = {
 	},
 	terms: {
 		title: "Terms of use",
+		description:
+			"What thankyou expects of people who send notes and of makers who register projects, and what its operator may do.",
 		heading: "Terms of use",
 		sections: [
 			{
@@ -262,6 +268,8 @@ export const COPY = {
 	},
 	privacy: {
 		title: "Privacy notice",
+		description:
+			"What thankyou stores when you send a note or sign in as a maker, who else processes it, and how long it stays.",
 		heading: "Privacy notice",
 		sections: [
 			{

@@ -66,6 +66,7 @@ import {
 	storeNote,
 	unblockAccount,
 } from "./repository.ts";
+import { sheetSource } from "./sheet.ts";
 import {
 	AccountDeletedPage,
 	AccountPage,
@@ -88,6 +89,7 @@ import {
 	ProjectsPage,
 	RegisterPage,
 	type RegistrationErrors,
+	type SendForm,
 	SendPage,
 	SentPage,
 	SignInFailedPage,
@@ -103,6 +105,8 @@ type AppEnv = {
 		config: Config;
 		ports: Ports;
 		maker: Maker | null;
+		/** The nonce of the widget's script on the page this response carries, or null for a page without the widget. */
+		widgetNonce: string | null;
 	};
 };
 
@@ -115,9 +119,9 @@ const FORM_TYPE = "application/x-www-form-urlencoded";
 const HSTS = "max-age=31536000";
 /** The pages a search engine may list: what the service is and what it promises. */
 const INDEXED_PATHS: ReadonlySet<string> = new Set(["/", "/terms", "/privacy"]);
-/** What the page for a fault may load when no configuration is at hand: this origin's own styles. */
-const FAULT_POLICY =
-	"default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'";
+/** What the page for a fault may use when no configuration is at hand: the styles it carries and this origin's icon. */
+const faultPolicy = (styles: string) =>
+	`default-src 'none'; style-src ${styles}; img-src 'self'; base-uri 'none'; frame-ancestors 'none'`;
 /** More turns than the intake decision can ever take, so a fault in it ends in an error and never in a loop. */
 const INTAKE_TURNS = 8;
 const BURST_RETRY_S = 60;
@@ -173,15 +177,51 @@ function page(c: AppContext, node: Child, status: ContentfulStatusCode = 200) {
 
 const notFound = (c: AppContext) => page(c, <NotFoundPage />, 404);
 
-/** Only the widget's own origin may run script or open a frame; everything else stays on this origin or nowhere. */
-function contentSecurityPolicy(config: Config): string {
+/** Answers with the send form, and records the nonce that lets this one response run the widget's script. */
+function sendPage(
+	c: AppContext,
+	project: ProjectForSender,
+	form: SendForm,
+	error: SendError | null,
+) {
+	const config = c.get("config");
+	const nonce = c.get("ports").token();
+	c.set("widgetNonce", nonce);
+	return page(
+		c,
+		<SendPage
+			project={project}
+			form={form}
+			error={error}
+			siteKey={config.TURNSTILE_SITE_KEY}
+			scriptUrl={config.TURNSTILE_SCRIPT_URL}
+			nonce={nonce}
+		/>,
+		error === null ? 200 : SEND_STATUS[error],
+	);
+}
+
+/**
+ * A page applies the styles it carries and nothing else, and it runs no script.
+ * The send page alone runs the widget's script, which this response's nonce admits, and frames the widget's origin.
+ * Cloudflare recommends the nonce with `strict-dynamic` for the widget over naming its host.
+ */
+function contentSecurityPolicy(
+	config: Config,
+	styles: string,
+	widgetNonce: string | null,
+): string {
 	const widget = new URL(config.TURNSTILE_SCRIPT_URL).origin;
 	return [
 		"default-src 'none'",
-		"style-src 'self'",
+		`style-src ${styles}`,
 		"img-src 'self'",
-		`script-src ${widget}`,
-		`frame-src ${widget}`,
+		...(widgetNonce === null
+			? []
+			: [
+					`script-src 'nonce-${widgetNonce}' 'strict-dynamic'`,
+					`frame-src ${widget}`,
+				]),
 		"connect-src 'self'",
 		"form-action 'self'",
 		"base-uri 'none'",
@@ -218,8 +258,12 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		c.set("config", config);
 		c.set("ports", portsFor(c.env, config));
 		c.set("maker", null);
+		c.set("widgetNonce", null);
 		await next();
-		c.header("Content-Security-Policy", contentSecurityPolicy(config));
+		c.header(
+			"Content-Security-Policy",
+			contentSecurityPolicy(config, await sheetSource(), c.get("widgetNonce")),
+		);
 		c.header("X-Frame-Options", "DENY");
 		c.header("X-Content-Type-Options", "nosniff");
 		c.header("Referrer-Policy", "same-origin");
@@ -234,13 +278,13 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 	});
 
 	// A fault shows nothing of itself: the page says that the service failed, and the log line names the fault alone.
-	app.onError((error, c) => {
+	app.onError(async (error, c) => {
 		// A refusal that a middleware raised, such as a form from another site, keeps its own answer.
 		if (error instanceof HTTPException) {
 			return error.getResponse();
 		}
 		console.error(`request failed: ${error.name}`);
-		c.header("Content-Security-Policy", FAULT_POLICY);
+		c.header("Content-Security-Policy", faultPolicy(await sheetSource()));
 		c.header("X-Content-Type-Options", "nosniff");
 		c.header("Cache-Control", "no-store");
 		c.header("X-Robots-Tag", "noindex");
@@ -383,7 +427,6 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		c: AppContext,
 		project: ProjectForSender,
 	): Promise<Response> {
-		const config = c.get("config");
 		const ports = c.get("ports");
 		const body = await c.req.parseBody();
 		const form = {
@@ -445,20 +488,15 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 				if (retryAfter !== undefined) {
 					c.header("Retry-After", String(retryAfter));
 				}
-				return page(
+				return sendPage(
 					c,
-					<SendPage
-						project={project}
-						form={{
-							text: form.text,
-							name: form.name,
-							submission: facts.submission ?? ports.token(),
-						}}
-						error={step.reason}
-						siteKey={config.TURNSTILE_SITE_KEY}
-						scriptUrl={config.TURNSTILE_SCRIPT_URL}
-					/>,
-					SEND_STATUS[step.reason],
+					project,
+					{
+						text: form.text,
+						name: form.name,
+						submission: facts.submission ?? ports.token(),
+					},
+					step.reason,
 				);
 			}
 		}
@@ -483,16 +521,11 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		if (project.status !== "accepting") {
 			return page(c, <ClosedPage project={project} />);
 		}
-		const config = c.get("config");
-		return page(
+		return sendPage(
 			c,
-			<SendPage
-				project={project}
-				form={{ text: "", name: "", submission: c.get("ports").token() }}
-				error={null}
-				siteKey={config.TURNSTILE_SITE_KEY}
-				scriptUrl={config.TURNSTILE_SCRIPT_URL}
-			/>,
+			project,
+			{ text: "", name: "", submission: c.get("ports").token() },
+			null,
 		);
 	});
 

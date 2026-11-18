@@ -19,7 +19,8 @@ mise x -- just preview
 # Every start fills maker-one, maker-two, and operator with sample projects and thousands of notes; `--no-seed` leaves them out.
 # Sign in as operator to stop a project or block an account; the two makers get no operator pages.
 # Open a project's link in a private window and leave a note of your own.
-# `just check` runs every check, and `just --list` shows the other recipes.
+# `just check` runs the fast gate, and `just release-gate` adds the mutation campaign and a Lighthouse audit.
+# `just --list` shows the other recipes.
 # docs/adr/ records the decisions behind the service.
 ```
 

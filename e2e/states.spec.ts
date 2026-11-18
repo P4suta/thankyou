@@ -184,6 +184,33 @@ test("the page stays plain white wherever the pointer goes and whichever field h
 	expect(await sender.evaluate(look)).toEqual(still);
 });
 
+test("a page shows after one request of its own, with the icon as the one file beside it", async ({
+	page,
+}) => {
+	const fetched: string[] = [];
+	const refused: string[] = [];
+	page.on("request", (request) =>
+		fetched.push(new URL(request.url()).pathname),
+	);
+	page.on("console", (message) => {
+		if (message.type() === "error") {
+			refused.push(message.text());
+		}
+	});
+
+	await page.goto("/");
+	await expect(
+		page.getByRole("heading", { level: 1, name: COPY.intro.heading }),
+	).toBeVisible();
+
+	expect(fetched.filter((path) => path !== "/favicon.svg")).toEqual(["/"]);
+	// A policy that refused the page's own styles would say so here.
+	expect(refused).toEqual([]);
+	const icon = await page.request.get("/favicon.svg");
+	expect(icon.status()).toBe(200);
+	expect(icon.headers()["content-type"]).toContain("image/svg+xml");
+});
+
 test("a sender completes the form with the keyboard alone", async ({
 	page,
 	browser,
