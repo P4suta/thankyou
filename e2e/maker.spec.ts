@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { COPY } from "../src/worker/copy.ts";
+import { COPY, privacyNotice } from "../src/worker/copy.ts";
 import {
 	freshSlug,
 	registerProject,
@@ -310,4 +310,25 @@ test("a maker who reaches the link to older notes by keyboard finds the focus on
 	// The one note that arrived is the oldest, at the end of the list.
 	await expect(tiles.last()).toContainText(COPY.project.from("Sender 1"));
 	await expect(tiles.last()).toBeFocused();
+});
+
+test("the service as it ships translates nothing: the account offers no language, and the privacy notice names no translator", async ({
+	page,
+}) => {
+	await signIn(page);
+	await page.getByRole("link", { name: COPY.nav.account }).click();
+	await expect(
+		page.getByRole("heading", { level: 1, name: COPY.account.heading }),
+	).toBeVisible();
+
+	await expect(page.locator("select")).toHaveCount(0);
+	await expect(page.getByText(COPY.account.languageHeading)).toHaveCount(0);
+
+	await page.goto("/privacy");
+	for (const section of privacyNotice(false)) {
+		for (const line of section.lines) {
+			await expect(page.getByText(line, { exact: true })).toBeVisible();
+		}
+	}
+	await expect(page.getByText(/Anthropic|translat/iu)).toHaveCount(0);
 });

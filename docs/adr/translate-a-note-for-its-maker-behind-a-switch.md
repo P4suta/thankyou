@@ -12,7 +12,7 @@ Translation adds a second processor of every note.
 
 ## Decision
 
-A configuration switch turns translation on, and it ships off.
+A configuration switch, shipped off, turns translation on.
 With it on, a maker chooses a language, and an unflagged note gets a translation after its sender has an answer.
 The Worker calls Claude through Anthropic's SDK and treats the answer as untrusted text.
 The original stays first, and the translation follows, marked as a machine's.
@@ -26,10 +26,11 @@ A plain translation service would lose a note's tone.
 ## Consequences
 
 Each translated note costs one model call.
-The send form stays in English for now.
+The send form stays in English.
 
 ## Confirmation
 
 Route tests pin that nothing differs while the switch is off.
-No test calls the provider, and nothing measures quality yet.
+Browser tests run it on beside a stand-in model.
+No test calls the provider or measures quality.
 Reconsider the model once an evaluation exists.

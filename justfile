@@ -10,7 +10,7 @@ default:
 install:
     {{ pnpm }} install --frozen-lockfile
 
-# Run the Worker with stand-ins for GitHub, the bot check, and the screening model, and fill it with sample projects and notes; `--no-seed` starts it empty.
+# Run the Worker with stand-ins for GitHub, the bot check, the screening model, and the translating model, and fill it with sample projects and notes; `--no-seed` starts it empty, and `--translating` turns on the translation that ships off.
 preview *args:
     mise x -- node tools/preview.ts "$@"
 
@@ -18,7 +18,7 @@ preview *args:
 seed:
     mise x -- node tools/seed.ts
 
-# Run the browser tests against the preview server in three engines and an installed Chrome, passing extra arguments to Playwright.
+# Run the browser tests in three engines and an installed Chrome, against a preview as the service ships and a second one with translation on, passing extra arguments to Playwright.
 e2e *args:
     {{ pnpm }} exec playwright test "$@"
 

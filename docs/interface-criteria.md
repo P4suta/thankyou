@@ -9,7 +9,7 @@ The source review occurred on November 18, 2026.
 The success criteria of the Web Content Accessibility Guidelines (WCAG) 2.2 and the requirements of the HTML Standard are normative.
 Tutorials, Understanding documents, and design-system guidance are informative, and project policy makes the applicable ones completion criteria.
 GitHub's sign-in pages and the inside of the Turnstile widget belong to their providers, so no test of this service establishes their conformance.
-Text that a sender or a maker writes counts as uncontrolled content under [partial conformance](https://www.w3.org/TR/WCAG22/#conformance-partial), and the service doesn't mark its language.
+Text that a sender or a maker writes counts as uncontrolled content under [partial conformance](https://www.w3.org/TR/WCAG22/#conformance-partial), and the service marks its language only on a note that carries a translation.
 Nobody exercised a screen reader for this contract.
 A project's link stays unlisted on purpose, and a maker reaches a project's page from the project list alone.
 For that reason the contract claims nothing for [success criterion 2.4.5](https://www.w3.org/TR/WCAG22/#multiple-ways).
@@ -256,6 +256,28 @@ Assistive technology announces no icon, because the label beside it already name
 Every date is a `time` element with a machine-readable `datetime`.
 Every page declares `lang="en"`, for [success criterion 3.1.1](https://www.w3.org/TR/WCAG22/#language-of-page).
 
+## Translation
+
+Translation ships off, and with the switch off no page, no line of the privacy notice, and no request differs from a service without it.
+The source review for this section occurred on November 19, 2026.
+With the switch on, the account page gains one form with one `select`, where a maker names the language to read notes in or chooses no translation.
+GOV.UK calls a select a [last resort](https://design-system.service.gov.uk/components/select/) for a public-facing question, and the same page lets a setting carry a preselected option.
+This contract keeps the select, because the choice is a setting with twelve options, and twelve radio buttons would take twelve targets of 48 CSS pixels each.
+The select changes nothing by itself, and a button sends the choice, which [Understanding 3.2.2](https://www.w3.org/WAI/WCAG22/Understanding/on-input.html) lists as a sufficient technique.
+The sheet removes each engine's own drawing of the select, so the field keeps the hollow and the target size of every other field.
+An icon at its end says that it opens.
+WebKit drew the unstyled select 24 CSS pixels high, under the 48 that this contract asks of every target.
+Each language in the select reads in itself and carries its own `lang`, as the language links do in an example of [Understanding 3.1.2](https://www.w3.org/WAI/WCAG22/Understanding/language-of-parts.html), which is informative.
+The form says that the note comes first and that earlier notes stay unchanged, because the choice reaches only the notes that arrive after it.
+An opened note shows the sender's words and name first, then one line that says a machine made the translation, then the translation.
+The line names the language the sender wrote in when the model named one.
+The sender's words carry that language in `lang` and the translation carries the maker's, for [success criterion 3.1.2](https://www.w3.org/TR/WCAG22/#language-of-parts).
+Words that the model read as no one language carry no `lang`, and the line then names no language.
+No source read for this contract says how to label a machine translation, so the line's wording is a judgment.
+A sealed note, a project's list of notes, and a flagged note show no translation.
+While the switch is on, the privacy notice names the translating model's provider in its lines about who reads a note and who processes data.
+The send form stays in English, so a sender who reads no English still meets an English form.
+
 ## Verification
 
 Route tests read titles, headings, labels, error wiring, typed values, status codes, and the refusal of state changes over safe requests.
@@ -281,6 +303,11 @@ One loop runs with motion in each engine, and finds that each act starts its mot
 Keyboard tests read a note by keys alone, and find the focus on the first older note that arrives.
 Browser tests walk from a note to its neighbors, count the notes on a project's mailbox, and read the tiles in the order of their names.
 They refuse a maker's own note from a form opened before signing in, and leave the link to older notes in place when its fetch fails.
+The browser tests of translation meet a second preview with the switch on, beside a stand-in for the translating model, in each engine.
+They choose a language, read a translated note, a note the model failed on, and a note after its maker changed the language.
+They hold the select to the target size and the hollow in each engine, and the layout audit passes the account page and a translated note on both bases.
+One browser test finds no select and no translator on the service as it ships.
+No test calls the translating model's provider, and nothing measures the quality of a translation.
 `just lighthouse` audits ten pages with Lighthouse at the release gate.
 Route tests show each refusal at the field that caused it, and a refusal that no field caused above the fields.
 They read every page's states: a suspended project, a flagged note, the notes beside a note, and each state of the administration pages.

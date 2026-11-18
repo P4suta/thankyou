@@ -1,10 +1,12 @@
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { language, translationFrom } from "../../src/core/translation.ts";
 import { pkceChallenge } from "../../src/worker/crypto.ts";
 import { type Config, readConfig } from "../../src/worker/env.ts";
 import { authorizeUrl, identifyWithGithub } from "../../src/worker/github.ts";
 import { screenWithJev } from "../../src/worker/screening.ts";
+import { translateWithClaude } from "../../src/worker/translation.ts";
 import { checkWithTurnstile } from "../../src/worker/turnstile.ts";
 import { NAMED_ACCOUNTS, signInLink } from "../../tools/accounts.ts";
 import {
@@ -12,9 +14,12 @@ import {
 	NEW_ACCOUNT_LINK,
 	PASSING_TOKEN,
 	STAND_IN_SECRETS,
+	STAND_IN_SOURCE,
+	standInTranslation,
 	startStandIn,
+	UNTRANSLATED_MARKER,
 } from "../../tools/stand-in.ts";
-import { aText } from "../worker/support.ts";
+import { aText, must } from "../worker/support.ts";
 
 /*
  * The browser tests and the preview run the Worker beside this stand-in.
@@ -41,6 +46,7 @@ beforeAll(async () => {
 		TURNSTILE_SCRIPT_URL: `${standIn}/turnstile/v0/api.js`,
 		SCREENING_ENDPOINT: `${standIn}/v1/systemone`,
 		SCREENING_MODEL: "jev-latest",
+		ANTHROPIC_API_ORIGIN: standIn,
 		OPERATOR_CONTACT_URL: "mailto:contact@thankyou.test",
 		...STAND_IN_SECRETS,
 	});
@@ -163,6 +169,50 @@ describe("the stand-in for the screening model", () => {
 		expect(await screenWithJev(config, aText(`Buy it ${FLAG_MARKER}`))).toBe(
 			"flagged",
 		);
+	});
+});
+
+describe("the stand-in for the translating model", () => {
+	it("answers the Worker's own call with a translation that the note's rules keep", async () => {
+		const note = aText("Merci pour ce projet !");
+
+		const answer = await translateWithClaude(config, note, "en");
+
+		expect(answer).toEqual({
+			source: STAND_IN_SOURCE,
+			text: standInTranslation("en", note),
+		});
+		expect(
+			answer && translationFrom(answer, must(language("en"), "language"), note),
+		).toEqual({ language: "en", source: "fr", text: answer?.text });
+		// Each language a maker can choose gets words of its own, so a page shows which one it asked for.
+		expect((await translateWithClaude(config, note, "ja"))?.text).toBe(
+			standInTranslation("ja", note),
+		);
+	});
+
+	it("fails for a note that holds the marker, and for any key but the one the modes run with", async () => {
+		const logged = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+		expect(
+			await translateWithClaude(
+				config,
+				aText(`Merci ${UNTRANSLATED_MARKER}`),
+				"en",
+			),
+		).toBeNull();
+		expect(
+			await translateWithClaude(
+				{ ...config, ANTHROPIC_API_KEY: "another-key" },
+				aText("Merci !"),
+				"en",
+			),
+		).toBeNull();
+		expect(logged.mock.calls).toEqual([
+			["translation is unavailable", "the translating model answered 500"],
+			["translation is unavailable", "the translating model answered 401"],
+		]);
+		logged.mockRestore();
 	});
 });
 

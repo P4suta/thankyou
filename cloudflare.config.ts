@@ -22,9 +22,12 @@ const CLEANUP_SCHEDULE = "17 4 * * *";
 // The GitHub account ids of the live service's operators, between commas; nobody operates it while the text is empty.
 const LIVE_OPERATOR_GITHUB_USER_IDS: string = "";
 const LOCAL_ORIGIN = "http://localhost:5173";
-// The stand-in that `tools/stand-in.ts` runs on this machine in place of GitHub, Turnstile, and the screening model.
+// Translation ships off; the live service translates once its secret ANTHROPIC_API_KEY holds a key and this text says "on".
+const LIVE_TRANSLATION: string = "off";
+// The stand-in that `tools/stand-in.ts` runs on this machine in place of GitHub, Turnstile, the screening model, and the translating model.
 // The launcher names the ports: a person's preview takes the defaults, and the browser tests pass ports of their own.
-const { THANKYOU_DEV_PORT, THANKYOU_STAND_IN_PORT } = process.env;
+const { THANKYOU_DEV_PORT, THANKYOU_STAND_IN_PORT, THANKYOU_TRANSLATION } =
+	process.env;
 const STAND_IN_ORIGIN = standInOrigin(
 	THANKYOU_STAND_IN_PORT ?? PREVIEW_PORTS.standIn,
 );
@@ -49,6 +52,8 @@ export default defineConfig(({ mode }) => {
 		);
 	}
 	const turnstileOrigin = standIn ? STAND_IN_ORIGIN : TURNSTILE_ORIGIN;
+	// The launcher turns translation on for a preview, where the stand-in answers for the model.
+	const translatingBesideTheStandIn = standIn && THANKYOU_TRANSLATION === "on";
 	return {
 		worker: {
 			name: "thankyou",
@@ -98,8 +103,14 @@ export default defineConfig(({ mode }) => {
 				SCREENING_MODEL: bindings.text("jev-latest"),
 				// Optional: without it no note is screened.
 				TYPESAFE_API_KEY: bindings.secret(),
-				// Translation ships off: turning it on takes the key below, and changes the privacy notice by itself.
-				TRANSLATION: bindings.text("off"),
+				// Translation ships off: turning it on takes the key below, and changes the account page and the privacy notice by itself.
+				TRANSLATION: bindings.text(
+					live ? LIVE_TRANSLATION : translatingBesideTheStandIn ? "on" : "off",
+				),
+				// Beside the stand-in, the stand-in answers for the provider, so a preview and a test send no note off this machine.
+				ANTHROPIC_API_ORIGIN: bindings.text(
+					standIn ? STAND_IN_ORIGIN : "https://api.anthropic.com",
+				),
 				TRANSLATION_MODEL: bindings.text("claude-opus-5-5"),
 				// Optional: translation can't turn on without it.
 				ANTHROPIC_API_KEY: bindings.secret(),

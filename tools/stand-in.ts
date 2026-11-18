@@ -13,6 +13,7 @@ export const STAND_IN_SECRETS = {
 	GITHUB_CLIENT_SECRET: "stand-in-client-secret",
 	TURNSTILE_SECRET_KEY: "stand-in-turnstile-secret",
 	TYPESAFE_API_KEY: "stand-in-screening-key",
+	ANTHROPIC_API_KEY: "stand-in-translation-key",
 } as const;
 /** The link that signs in as an account nobody used before, so each browser test gets a maker of its own. */
 export const NEW_ACCOUNT_LINK = "Sign in as a new maker";
@@ -22,6 +23,15 @@ const NEW_LOGIN_BYTES = 4;
 export const PASSING_TOKEN = "stand-in-pass";
 /** A note that holds this word is judged as selling by the stand-in screening model. */
 export const FLAG_MARKER = "SELLSELL";
+/** The language the stand-in translating model says it read every note in. */
+export const STAND_IN_SOURCE = "fr";
+/** A note that holds this word gets no translation: the stand-in fails as a provider in trouble does. */
+export const UNTRANSLATED_MARKER = "NOTRANSLATION";
+
+/** What the stand-in translating model writes for a note: words that show which language the Worker asked for. */
+export function standInTranslation(target: string, note: string): string {
+	return `Stand-in translation into ${target}: ${note}`;
+}
 
 const SELLING_PROBABILITY = 0.95;
 const QUIET_PROBABILITY = 0.05;
@@ -155,6 +165,64 @@ function screening(body: string): unknown {
 	};
 }
 
+/** The tag in the line of the Worker's instructions that names the language to translate into. */
+const TARGET_TAG = /^Translate the note into .+ \(([A-Za-z-]+)\)\.$/mu;
+
+const failure = (type: string, message: string) => ({
+	type: "error",
+	error: { type, message },
+});
+
+/** Answers as the translating model's provider does: a message whose text holds the language of the note and its translation. */
+function translation(
+	authorization: string | undefined,
+	body: string,
+): { readonly status: number; readonly body: unknown } {
+	if (authorization !== `Bearer ${STAND_IN_SECRETS.ANTHROPIC_API_KEY}`) {
+		return {
+			status: 401,
+			body: failure("authentication_error", "the key is not the stand-in's"),
+		};
+	}
+	const parsed = JSON.parse(body) as {
+		model?: unknown;
+		system?: unknown;
+		messages?: readonly { content?: unknown }[];
+	};
+	const note = parsed.messages?.[0]?.content;
+	const target = TARGET_TAG.exec(String(parsed.system))?.[1];
+	if (typeof note !== "string" || target === undefined) {
+		return {
+			status: 400,
+			body: failure("invalid_request_error", "no note or no language"),
+		};
+	}
+	if (note.includes(UNTRANSLATED_MARKER)) {
+		return { status: 500, body: failure("api_error", "the stand-in fails") };
+	}
+	return {
+		status: 200,
+		body: {
+			id: "msg_stand_in",
+			type: "message",
+			role: "assistant",
+			model: parsed.model,
+			content: [
+				{
+					type: "text",
+					text: JSON.stringify({
+						source: STAND_IN_SOURCE,
+						text: standInTranslation(target, note),
+					}),
+				},
+			],
+			stop_reason: "end_turn",
+			stop_sequence: null,
+			usage: { input_tokens: 0, output_tokens: 0 },
+		},
+	};
+}
+
 async function answer(
 	request: IncomingMessage,
 	response: ServerResponse,
@@ -199,12 +267,18 @@ async function answer(
 		});
 	} else if (route === "POST /v1/systemone") {
 		json(response, screening(await readBody(request)));
+	} else if (route === "POST /v1/messages") {
+		const said = translation(
+			request.headers.authorization,
+			await readBody(request),
+		);
+		json(response, said.body, said.status);
 	} else {
 		send(response, 404, "text/plain", "Not found");
 	}
 }
 
-/** Starts the stand-in for GitHub, Turnstile, and the screening model that `cloudflare.config.ts` points the `e2e` mode at. */
+/** Starts the stand-in for GitHub, Turnstile, the screening model, and the translating model that `cloudflare.config.ts` points the `e2e` mode at. */
 export function startStandIn(port: number): Promise<Server> {
 	const grants = new Map<string, Grant>();
 	const ids = new Map<string, number>(Object.entries(NAMED_ACCOUNTS));

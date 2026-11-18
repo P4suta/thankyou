@@ -44,7 +44,7 @@ function facts(targetPx: number): Facts {
 	}
 	const smallTargets: string[] = [];
 	for (const element of document.querySelectorAll(
-		'a, button, input:not([type="hidden"]), textarea, summary',
+		'a, button, input:not([type="hidden"]), select, textarea, summary',
 	)) {
 		const box = element.getBoundingClientRect();
 		const rendered = box.width > 0 && box.height > 0;
@@ -57,7 +57,7 @@ function facts(targetPx: number): Facts {
 	const oneIcon = (element: Element | null) =>
 		element?.querySelectorAll("svg.icon").length === 1;
 	const fields = document.querySelectorAll(
-		'input:not([type="hidden"]), textarea',
+		'input:not([type="hidden"]), select, textarea',
 	);
 	// Every link, button, and fold holds one icon, and so does the label of every field.
 	const bare: string[] = [];
@@ -162,7 +162,7 @@ export async function audit(
 				document.documentElement.clientWidth;
 			const cramped = [
 				...document.querySelectorAll(
-					'a, button, input:not([type="hidden"]), textarea',
+					'a, button, input:not([type="hidden"]), select, textarea',
 				),
 			].filter((element) => {
 				const box = element.getBoundingClientRect();

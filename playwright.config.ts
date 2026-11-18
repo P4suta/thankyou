@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
-import { BROWSER_TEST_PORTS, workerOrigin } from "./tools/ports.ts";
+import {
+	BROWSER_TEST_PORTS,
+	TRANSLATING_TEST_PORTS,
+	workerOrigin,
+} from "./tools/ports.ts";
 
 /** The browser tests' own origin, which `tools/preview.ts` serves on the ports the command passes. */
 const ORIGIN = workerOrigin(BROWSER_TEST_PORTS.worker);
@@ -60,12 +64,22 @@ export default defineConfig({
 			},
 		},
 	],
-	// The preview starts the Worker in the `e2e` mode with stand-ins for GitHub, the bot check, and the screening model.
-	webServer: {
-		command: `node tools/preview.ts --fresh --no-seed --state .cloudflare/e2e-state --port ${BROWSER_TEST_PORTS.worker} --stand-in-port ${BROWSER_TEST_PORTS.standIn}`,
-		url: `${ORIGIN}/`,
-		// Every run starts its own server on an empty database, so no earlier run and no person's preview can answer for it.
-		reuseExistingServer: false,
-		timeout: SERVER_START_TIMEOUT_MS,
-	},
+	// The preview starts the Worker in the `e2e` mode with stand-ins for GitHub, the bot check, the screening model, and the translating model.
+	// Every run starts its own servers on empty databases, so no earlier run and no person's preview can answer for them.
+	webServer: [
+		// The service as it ships, with translation off: every spec but the two about translation runs against it.
+		{
+			command: `node tools/preview.ts --fresh --no-seed --state .cloudflare/e2e-state --port ${BROWSER_TEST_PORTS.worker} --stand-in-port ${BROWSER_TEST_PORTS.standIn}`,
+			url: `${ORIGIN}/`,
+			reuseExistingServer: false,
+			timeout: SERVER_START_TIMEOUT_MS,
+		},
+		// The same service with translation on, which the two specs about translation name as their own origin.
+		{
+			command: `node tools/preview.ts --fresh --no-seed --translating --state .cloudflare/e2e-translating-state --port ${TRANSLATING_TEST_PORTS.worker} --stand-in-port ${TRANSLATING_TEST_PORTS.standIn}`,
+			url: `${workerOrigin(TRANSLATING_TEST_PORTS.worker)}/`,
+			reuseExistingServer: false,
+			timeout: SERVER_START_TIMEOUT_MS,
+		},
+	],
 });

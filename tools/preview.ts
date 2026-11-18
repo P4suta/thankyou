@@ -25,6 +25,8 @@ const { values } = parseArgs({
 		// The browser tests pass ports of their own, so they never meet a preview that a person runs.
 		port: { type: "string", default: String(PREVIEW_PORTS.worker) },
 		"stand-in-port": { type: "string", default: String(PREVIEW_PORTS.standIn) },
+		// Translation ships off; this turns it on beside a stand-in for the translating model, so its pages can be seen.
+		translating: { type: "boolean", default: false },
 	},
 });
 
@@ -36,6 +38,7 @@ const env: NodeJS.ProcessEnv = {
 	THANKYOU_DEV_PORT: values.port,
 	THANKYOU_STAND_IN_PORT: values["stand-in-port"],
 	THANKYOU_STATE_DIR: values.state,
+	THANKYOU_TRANSLATION: values.translating ? "on" : "off",
 };
 
 function run(args: readonly string[]): Promise<void> {
@@ -90,6 +93,11 @@ console.info(
 		"Sign-in goes to a stand-in for GitHub on this machine, where you pick maker-one, maker-two, or operator.",
 		"The two makers meet the service as any maker does, and operator also gets the operator's pages.",
 		"Open a project's link in a private window to write a note as a sender.",
+		...(values.translating
+			? [
+					"Translation is on: choose a language on the account page, and a stand-in translates each note that arrives after.",
+				]
+			: []),
 		...(values.seed
 			? [
 					"Sample projects and notes for all three accounts arrive a few seconds after the start; --no-seed leaves them out.",
