@@ -2,13 +2,20 @@
 :root {
 	--ink: #2a2233;
 	--ink-soft: #5d5368;
+	/* The light edge of everything raised, and the label on the filled button. */
 	--paper: #ffffff;
-	--line: #7a6f85;
+	/* The base of every page: a tint faint enough to read as white, and enough for a light edge to show on it. */
+	--mist: #f1eff5;
 	--alert: #b3261e;
-	/* The colors below only decorate: a heart and the edge of a card carry no meaning of their own. */
-	--hairline: #e6e0ec;
+	/* The heart is the one ornament, and the one place where the page shows a strong color. */
 	--heart: #ee4b83;
 	--heart-on-ink: #ff9dbb;
+	/* The dark of each shadow, and the lip that gives a field its edge. */
+	--shade-card: rgb(42 34 51 / 0.13);
+	--shade-control: rgb(42 34 51 / 0.17);
+	--shade-main: rgb(42 34 51 / 0.36);
+	--shade-press: rgb(42 34 51 / 0.22);
+	--lip: rgb(42 34 51 / 0.58);
 }
 
 *,
@@ -17,9 +24,26 @@
 	box-sizing: border-box;
 }
 
+/*
+ * Depth is the whole look: what a reader can press stands out from the base, and what takes input or stays put sinks into it.
+ * Nothing has a drawn border.
+ * Light falls from the upper left, so a raised edge is light there and a hollow is dark there.
+ */
 html {
+	--raised-card: -8px -8px 18px var(--paper), 8px 8px 20px var(--shade-card);
+	--raised-control:
+		-4px -4px 10px var(--paper), 4px 4px 10px var(--shade-control);
+	--raised-main: -4px -4px 10px var(--paper), 5px 6px 14px var(--shade-main);
+	--sunk-surface:
+		inset 3px 3px 7px var(--shade-control), inset -3px -3px 7px var(--paper);
+	--sunk-control:
+		inset 2px 2px 5px var(--shade-press), inset -2px -2px 5px var(--paper);
+	/* The lip is hard, so the whole of it has the contrast that marks where a field begins. */
+	--sunk-field:
+		inset 3px 3px 7px var(--shade-control), inset -3px -3px 7px var(--paper),
+		inset 2px 2px 0 var(--lip);
 	min-block-size: 100%;
-	background-color: var(--paper);
+	background-color: var(--mist);
 	color: var(--ink);
 	/* The reader's own system face: nothing to download, and nothing chosen for its looks. */
 	font-family: system-ui, sans-serif;
@@ -47,18 +71,24 @@ main,
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: 0 1.25rem;
+	gap: 0.55rem 1.25rem;
 	padding-block-start: 1rem;
 }
 
-.site-header nav {
+.site-header nav,
+.site-footer {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0 1.25rem;
+	gap: 0.55rem 0.8rem;
 }
 
 main {
-	padding-block: 0.5rem 4rem;
+	padding-block: 0.5rem 2.25rem;
+}
+
+/* The same three links end every page, quieter than anything a reader came for. */
+.site-footer {
+	padding-block-end: 2.5rem;
 }
 
 h1 {
@@ -77,245 +107,22 @@ p {
 	margin-block: 0 1rem;
 }
 
-/* No link sits inside a sentence, so each one is a target of its own and takes the full target height. */
-a {
-	display: inline-flex;
-	align-items: center;
-	min-block-size: 3rem;
-	min-inline-size: 3rem;
-	color: var(--ink);
-	text-decoration: underline;
-	text-decoration-thickness: 0.09em;
-	text-underline-offset: 0.2em;
+.icon {
+	flex: none;
 }
 
-:focus-visible {
-	outline: 3px solid var(--ink);
-	outline-offset: 3px;
-}
-
-.brand {
-	gap: 0.35rem;
-	font-weight: 800;
-	text-decoration: none;
-}
-
-/* The same three links end every page, quieter than anything a reader came for. */
-.site-footer {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0 1.25rem;
-	padding-block-end: 2rem;
-}
-
-.site-footer a {
-	color: var(--ink-soft);
-}
-
-.site-header nav a {
-	font-weight: 700;
-}
-
-/* The heart is the one ornament, and the one place where the page shows a strong color. */
 .heart {
 	color: var(--heart);
 }
 
-/* A card is an edge on the white page: no fill, no shadow. */
-.panel,
-.project,
-.note {
-	margin-block: 0 1rem;
-	padding: 1.25rem;
-	border: 1px solid var(--hairline);
-	border-radius: 1.25rem;
-}
-
-.panel > h2:first-child,
-.irreversible > h2:first-child {
-	margin-block-start: 0;
-}
-
-.field {
-	margin-block-end: 1.25rem;
-}
-
-label {
-	display: block;
-	font-weight: 700;
-}
-
-.hint {
-	margin-block: 0 0.35rem;
-	color: var(--ink-soft);
-}
-
-.error,
-.notice {
-	margin-block: 0 0.5rem;
-	padding-inline-start: 0.75rem;
-	border-inline-start: 4px solid var(--alert);
-	font-weight: 700;
-}
-
-.error {
-	color: var(--alert);
-}
-
-input[type="text"],
-textarea {
-	display: block;
-	inline-size: 100%;
-	min-block-size: 3rem;
-	padding: 0.5rem 0.75rem;
-	border: 2px solid var(--line);
-	border-radius: 0.9rem;
-	background: transparent;
-	color: var(--ink);
-	font: inherit;
-}
-
-textarea {
-	resize: vertical;
-}
-
-[aria-invalid="true"] {
-	border-color: var(--alert);
-	border-width: 3px;
-}
-
-.actions {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.5rem 1.25rem;
-	margin-block: 1.25rem 0;
-}
-
-.button {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: 0.5rem;
-	min-block-size: 3rem;
-	min-inline-size: 3rem;
-	padding: 0.5rem 1.4rem;
-	border: 2px solid var(--line);
-	border-radius: 999px;
-	background: transparent;
-	color: var(--ink);
-	font: inherit;
-	font-weight: 700;
-	text-decoration: none;
-	cursor: pointer;
-}
-
-.button.primary {
-	border-color: var(--ink);
-	background: var(--ink);
-	color: var(--paper);
-}
-
-.button.primary .heart {
-	color: var(--heart-on-ink);
-}
-
-.button.danger {
-	border-color: var(--alert);
-	color: var(--alert);
-}
-
-.projects,
-.notes {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-.project {
-	display: grid;
-	gap: 0.15rem;
-}
-
-.project-name {
-	font-size: 1.15rem;
-	font-weight: 700;
-}
-
-.url {
-	font-family: ui-monospace, "SF Mono", Menlo, monospace;
-	font-size: 0.95rem;
-	user-select: all;
-}
-
-.count,
-.note-meta {
-	color: var(--ink-soft);
-}
-
-.note-text {
-	margin: 0 0 0.5rem;
-	white-space: pre-wrap;
-}
-
-.note-meta {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0 1rem;
-	margin: 0;
-}
-
-.sender {
-	margin: 0 0 0.25rem;
-	font-weight: 700;
-}
-
-/* The browser's own marker stays, so a reader can tell that the line opens. */
-summary {
-	min-block-size: 3rem;
-	padding-block: 0.5rem;
-	font-weight: 700;
-	cursor: pointer;
-}
-
-/* A kind note shows no way to remove it until its maker asks, so the line that opens the way stays plain. */
-.note-options > summary {
-	font-weight: 400;
-}
-
-details[open] > summary {
-	margin-block-end: 0.5rem;
-}
-
-.note-options[open] > summary {
-	margin-block-end: 0;
-}
-
-/* What ends a page and leads away from the reading sits apart from it. */
-.page-end {
-	margin-block: 2.5rem 0;
-}
-
-/* What can't be undone stands inside a fence of its own, far from anything a reader does every day. */
-.irreversible {
-	margin-block: 3rem 0;
-	padding: 1.25rem;
-	border: 2px solid var(--alert);
-	border-radius: 1.25rem;
-}
-
 .sent {
 	display: grid;
-	gap: 0.25rem;
+	gap: 0.35rem;
 }
 
-.sent-heart {
-	color: var(--heart);
+.sent > .heart {
 	/* The box is only as wide as the heart, so growing it never pushes the page sideways. */
 	justify-self: start;
-	font-size: 3rem;
-	line-height: 1;
 	animation: heart-pop 0.6s ease-out;
 }
 
@@ -334,7 +141,291 @@ details[open] > summary {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.sent-heart {
+	.sent > .heart {
 		animation: none;
 	}
+}
+
+/*
+ * No link sits inside a sentence, so each one is a small raised button with its icon, as a fold's opening line is.
+ * A reader tells it from text by its shape, and never by an underline or a color.
+ */
+a,
+summary {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45rem;
+	max-inline-size: 100%;
+	min-block-size: 2.7rem;
+	min-inline-size: 2.7rem;
+	padding: 0.35rem 1rem;
+	border-radius: 1.35rem;
+	background-color: var(--mist);
+	box-shadow: var(--raised-control);
+	color: var(--ink);
+	font-weight: 600;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+/* The fold's icon stands in for the browser's own marker. */
+summary {
+	list-style: none;
+}
+
+summary::-webkit-details-marker {
+	display: none;
+}
+
+/* The service's name leads home the way a name on a page does, with its heart and without a button's shape. */
+.brand {
+	gap: 0.35rem;
+	padding: 0;
+	background-color: transparent;
+	box-shadow: none;
+	font-weight: 700;
+}
+
+.site-footer a {
+	color: var(--ink-soft);
+}
+
+.site-header nav a {
+	font-weight: 700;
+}
+
+.button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	min-block-size: 3rem;
+	min-inline-size: 3rem;
+	padding: 0.55rem 1.45rem;
+	border: 0;
+	border-radius: 1.5rem;
+	background-color: var(--mist);
+	box-shadow: var(--raised-control);
+	color: var(--ink);
+	font: inherit;
+	font-weight: 700;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.button.primary {
+	background-color: var(--ink);
+	box-shadow: var(--raised-main);
+	color: var(--paper);
+}
+
+.button.primary .heart {
+	color: var(--heart-on-ink);
+}
+
+.button.danger {
+	color: var(--alert);
+}
+
+/* A pressed control and an open fold sink into the base. */
+a:active,
+summary:active,
+.button:active,
+details[open] > summary {
+	box-shadow: var(--sunk-control);
+}
+
+/* The focus is the one drawn line: a solid ring that stands off from what it marks. */
+:focus-visible {
+	outline: 3px solid var(--ink);
+	outline-offset: 3px;
+}
+
+.panel,
+.project,
+.note {
+	margin-block: 0 1.35rem;
+	padding: 1.35rem;
+	border-radius: 1.2rem;
+	background-color: var(--mist);
+	box-shadow: var(--raised-card);
+}
+
+.panel > h2:first-child {
+	margin-block-start: 0;
+}
+
+.field {
+	margin-block-end: 1.35rem;
+}
+
+label {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+	font-weight: 700;
+}
+
+.hint {
+	margin-block: 0 0.45rem;
+	color: var(--ink-soft);
+}
+
+.error,
+.notice {
+	margin-block: 0 0.5rem;
+	padding-inline-start: 0.7rem;
+	border-inline-start: 4px solid var(--alert);
+	font-weight: 700;
+}
+
+.error {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+	color: var(--alert);
+}
+
+input[type="text"],
+textarea {
+	display: block;
+	inline-size: 100%;
+	min-block-size: 3rem;
+	padding: 0.55rem 0.8rem;
+	border: 0;
+	border-radius: 0.9rem;
+	background-color: var(--mist);
+	box-shadow: var(--sunk-field);
+	color: var(--ink);
+	font: inherit;
+}
+
+textarea {
+	resize: vertical;
+}
+
+/* A refused field wears a red ring inside its hollow, beside the words that say what to change. */
+[aria-invalid="true"] {
+	box-shadow:
+		var(--sunk-surface),
+		inset 0 0 0 3px var(--alert);
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.6rem 1.25rem;
+	margin-block: 1.35rem 0;
+}
+
+.projects,
+.notes {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.project {
+	display: grid;
+	justify-items: start;
+	gap: 0.35rem;
+}
+
+.project-name {
+	font-size: 1.15rem;
+	font-weight: 700;
+}
+
+/* A link a maker copies rests in a hollow, as the place of a deletion does. */
+.url,
+.irreversible {
+	border-radius: 0.8rem;
+	background-color: var(--mist);
+	box-shadow: var(--sunk-surface);
+}
+
+.url {
+	display: block;
+	max-inline-size: 100%;
+	padding: 0.6rem 0.9rem;
+	font-family: ui-monospace, "SF Mono", Menlo, monospace;
+	font-size: 0.95rem;
+	user-select: all;
+}
+
+/* What can't be undone waits in a hollow of its own, far from anything a reader does every day. */
+.irreversible {
+	margin-block: 3rem 0;
+	padding: 1.35rem;
+	border-radius: 1.2rem;
+}
+
+.irreversible > h2 {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	margin-block-start: 0;
+}
+
+.irreversible > h2 > .icon {
+	color: var(--alert);
+}
+
+.count,
+.note-meta {
+	color: var(--ink-soft);
+}
+
+.note-text {
+	margin: 0 0 0.5rem;
+	white-space: pre-wrap;
+}
+
+.note-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 0.45rem 0.8rem;
+	margin: 0;
+}
+
+/* The date keeps the height of the fold beside it, so the two share one line while the fold opens downward. */
+.note-meta > time {
+	display: inline-flex;
+	align-items: center;
+	min-block-size: 2.7rem;
+}
+
+.sender {
+	margin: 0 0 0.6rem;
+	font-weight: 700;
+}
+
+/* The fold that keeps an unkind note away sits above the note's date. */
+.note > details,
+.panel > details {
+	margin-block-end: 0.9rem;
+}
+
+/* Its line is long, so it wraps as a block and not as a pill. */
+.note > details > summary,
+.panel > details > summary {
+	border-radius: 1rem;
+	font-weight: 700;
+}
+
+/* An open fold shows what it holds on the line below it. */
+details[open] > summary {
+	margin-block-end: 0.7rem;
+}
+
+/* The fold's icon points down while the fold is open. */
+details[open] > summary > .icon {
+	transform: rotate(90deg);
+}
+
+/* What ends a page and leads away from the reading sits apart from it. */
+.page-end {
+	margin-block: 2.5rem 0;
 }

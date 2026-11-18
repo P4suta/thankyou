@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { contrast, parseColor, type Rgba } from "./contrast.ts";
+import { contrast, over, parseColor, type Rgba } from "./contrast.ts";
 
 const TEXT_MINIMUM = 4.5;
 const BOUNDARY_MINIMUM = 3;
@@ -8,14 +8,26 @@ const BLACK_ON_WHITE = 21;
 const SHEET = readFileSync("src/worker/site.css", "utf8");
 const ROOT_RULE = /:root\s*\{([^}]*)\}/u.exec(SHEET)?.[1] ?? "";
 const OUTSIDE_ROOT = SHEET.replace(/:root\s*\{[^}]*\}/u, "");
-/** The colors that only decorate, each with the properties that may use it: none of them ever colors text. */
-const ORNAMENTS: ReadonlyMap<string, RegExp> = new Map([
-	["hairline", /^border(?:-[a-z-]+)?$/u],
-	["heart", /^color$/u],
-	["heart-on-ink", /^color$/u],
-]);
-/** The selectors that may take a heart's color: the heart itself, large or small. */
-const HEART_SELECTOR = /\.(?:sent-)?heart\b/u;
+/** The colors of text, of the base, and of the one ornament: each one opaque. */
+const SOLID = [
+	"ink",
+	"ink-soft",
+	"paper",
+	"mist",
+	"alert",
+	"heart",
+	"heart-on-ink",
+] as const;
+/** The dark of each shadow, which only a shadow may use. */
+const SHADES = [
+	"shade-card",
+	"shade-control",
+	"shade-main",
+	"shade-press",
+	"lip",
+] as const;
+/** The selectors that may take a heart's color: the heart itself. */
+const HEART_SELECTOR = /\.heart\b/u;
 
 function tokens(): ReadonlyMap<string, string> {
 	return new Map(
@@ -37,10 +49,11 @@ function color(name: string): Rgba {
 type Use = {
 	readonly selector: string;
 	readonly property: string;
+	readonly value: string;
 	readonly token: string;
 };
 
-/** Every place outside the token list where a declaration names a token. */
+/** Every place outside the token list where a declaration names a custom property. */
 function uses(): Use[] {
 	const found: Use[] = [];
 	const rules = OUTSIDE_ROOT.replaceAll(/\/\*[\s\S]*?\*\//gu, "");
@@ -51,11 +64,36 @@ function uses(): Use[] {
 			/([a-z-]+)\s*:\s*([^;]+);/gu,
 		)) {
 			for (const [, token = ""] of value.matchAll(/var\(--([a-z-]+)\)/gu)) {
-				found.push({ selector: selector.trim(), property, token });
+				found.push({
+					selector: selector.trim().replaceAll(/\s+/gu, " "),
+					property,
+					value: value.trim().replaceAll(/\s+/gu, " "),
+					token,
+				});
 			}
 		}
 	}
 	return found;
+}
+
+/** The declarations of the rule with exactly this selector. */
+function rule(selector: string): ReadonlyMap<string, string> {
+	const rules = OUTSIDE_ROOT.replaceAll(/\/\*[\s\S]*?\*\//gu, "");
+	for (const [, found = "", body = ""] of rules.matchAll(
+		/([^{}]+)\{([^{}]*)\}/gu,
+	)) {
+		if (found.trim().replaceAll(/\s+/gu, " ") === selector) {
+			return new Map(
+				[...body.matchAll(/([a-z-]+)\s*:\s*([^;]+);/gu)].map(
+					([, property = "", value = ""]) => [
+						property,
+						value.trim().replaceAll(/\s+/gu, " "),
+					],
+				),
+			);
+		}
+	}
+	throw new Error(`the style sheet has no rule for ${selector}`);
 }
 
 describe("the contrast check itself", () => {
@@ -92,38 +130,44 @@ describe("the contrast check itself", () => {
 			expect(parseColor(text)).toBeNull();
 		}
 	});
+
+	it("blends a translucent color with what lies behind it", () => {
+		const half = { r: 255, g: 255, b: 255, a: 0.5 };
+		const black = { r: 0, g: 0, b: 0, a: 1 };
+
+		expect(over(half, black)).toEqual({ r: 127.5, g: 127.5, b: 127.5, a: 1 });
+	});
 });
 
 describe("the style sheet's colors", () => {
-	it("names every color once as an opaque token, so this test covers all of them", () => {
+	it("names every color once as a token, so this test covers all of them", () => {
 		expect(OUTSIDE_ROOT).not.toMatch(/#[0-9a-f]{3,8}\b/iu);
 		expect(OUTSIDE_ROOT).not.toMatch(/\b(?:rgb|rgba|hsl|hsla|oklch|color)\(/u);
 		expect(OUTSIDE_ROOT).not.toMatch(
 			/:\s*(?:white|black|red|pink|gray|grey|silver)\b/u,
 		);
-		for (const [name, value] of tokens()) {
-			expect(parseColor(value)?.a, `--${name}: ${value}`).toBe(1);
+		expect([...tokens().keys()].sort()).toEqual([...SOLID, ...SHADES].sort());
+		for (const name of SOLID) {
+			expect(color(name).a, `--${name}`).toBe(1);
+		}
+		for (const name of SHADES) {
+			expect(color(name).a, `--${name}`).toBeLessThan(1);
 		}
 	});
 
-	it("keeps the page plain white, with nothing painted behind it or over it", () => {
-		expect(color("paper")).toEqual({ r: 255, g: 255, b: 255, a: 1 });
-		expect(uses()).toContainEqual({
-			selector: "html",
-			property: "background-color",
-			token: "paper",
-		});
+	it("sets the page on the tinted base, with nothing painted behind it or over it", () => {
+		expect(rule("html").get("background-color")).toBe("var(--mist)");
 		expect(OUTSIDE_ROOT).not.toMatch(/background-image|gradient\(/u);
 		expect(OUTSIDE_ROOT).not.toMatch(
-			/box-shadow|text-shadow|filter|opacity|mix-blend-mode/u,
+			/text-shadow|filter|opacity|mix-blend-mode/u,
 		);
 		expect(OUTSIDE_ROOT).not.toMatch(/@property|position:\s*(?:fixed|sticky)/u);
 	});
 
 	it.each(["ink", "ink-soft", "alert"])(
-		"keeps text in --%s readable on the white page",
+		"keeps text in --%s readable on the base",
 		(name) => {
-			expect(contrast(color(name), color("paper"))).toBeGreaterThanOrEqual(
+			expect(contrast(color(name), color("mist"))).toBeGreaterThanOrEqual(
 				TEXT_MINIMUM,
 			);
 		},
@@ -135,29 +179,95 @@ describe("the style sheet's colors", () => {
 		);
 	});
 
-	it.each(["line", "alert", "ink"])(
-		"keeps a boundary in --%s visible on the white page",
+	it.each(["alert", "ink"])(
+		"keeps a ring in --%s visible on the base",
 		(name) => {
-			expect(contrast(color(name), color("paper"))).toBeGreaterThanOrEqual(
+			expect(contrast(color(name), color("mist"))).toBeGreaterThanOrEqual(
 				BOUNDARY_MINIMUM,
 			);
 		},
 	);
 
-	it("lets the colors that only decorate color nothing a reader has to read", () => {
-		const decorating = uses().filter(({ token }) => ORNAMENTS.has(token));
+	it("gives a text field an edge that shows: the hard dark lip of its hollow", () => {
+		const lip = over(color("lip"), color("mist"));
 
-		expect(new Set(decorating.map(({ token }) => token))).toEqual(
-			new Set(ORNAMENTS.keys()),
+		expect(contrast(lip, color("mist"))).toBeGreaterThanOrEqual(
+			BOUNDARY_MINIMUM,
 		);
-		for (const { selector, property, token } of decorating) {
-			expect(property, `--${token} in ${selector}`).toMatch(
-				ORNAMENTS.get(token) ?? /^$/u,
-			);
-			if (token.startsWith("heart")) {
-				expect(selector, `--${token}`).toMatch(HEART_SELECTOR);
-			}
+		// The lip has no blur, so the whole of it has the color the line above measures.
+		expect(rule("html").get("--sunk-field")).toMatch(
+			/(?:^|, )inset 2px 2px 0 var\(--lip\)(?:,|$)/u,
+		);
+		const field = rule('input[type="text"], textarea');
+		expect(field.get("box-shadow")).toBe("var(--sunk-field)");
+		expect(field.get("border")).toBe("0");
+		expect(field.get("background-color")).toBe("var(--mist)");
+	});
+
+	it("draws no border but the bar beside a refusal or a notice", () => {
+		const borders = uses().filter(({ property }) =>
+			/^border(?!-radius)/u.test(property),
+		);
+
+		expect(
+			borders.map(({ selector, token }) => `${selector}: ${token}`),
+		).toEqual([".error, .notice: alert"]);
+		// A border that names no token would slip past the list above, so every border is either that bar or none at all.
+		const rules = OUTSIDE_ROOT.replaceAll(/\/\*[\s\S]*?\*\//gu, "");
+		for (const [, property = "", value = ""] of rules.matchAll(
+			/(?:^|[;{\s])(border(?!-radius)[a-z-]*)\s*:\s*([^;]+);/gu,
+		)) {
+			expect(
+				value.trim() === "0" || value.includes("var(--alert)"),
+				`${property}: ${value}`,
+			).toBe(true);
 		}
+	});
+
+	it("lets a shade color nothing but a shadow, and a heart's color nothing but a heart", () => {
+		const shades = uses().filter(({ token }) =>
+			(SHADES as readonly string[]).includes(token),
+		);
+		expect(new Set(shades.map(({ token }) => token))).toEqual(new Set(SHADES));
+		for (const { selector, property, token } of shades) {
+			expect(selector, `--${token}`).toBe("html");
+			expect(property, `--${token}`).toMatch(/^--(?:raised|sunk)-[a-z]+$/u);
+		}
+		const hearts = uses().filter(({ token }) => token.startsWith("heart"));
+		expect(new Set(hearts.map(({ token }) => token))).toEqual(
+			new Set(["heart", "heart-on-ink"]),
+		);
+		for (const { selector, property, token } of hearts) {
+			expect(property, `--${token} in ${selector}`).toBe("color");
+			expect(selector, `--${token}`).toMatch(HEART_SELECTOR);
+		}
+	});
+
+	it("raises every link, button, and fold, and sinks it while pressed or open", () => {
+		expect(rule("a, summary").get("box-shadow")).toBe("var(--raised-control)");
+		expect(rule("a, summary").get("text-decoration")).toBe("none");
+		expect(rule(".button").get("box-shadow")).toBe("var(--raised-control)");
+		expect(rule(".button.primary").get("box-shadow")).toBe(
+			"var(--raised-main)",
+		);
+		expect(
+			rule(
+				"a:active, summary:active, .button:active, details[open] > summary",
+			).get("box-shadow"),
+		).toBe("var(--sunk-control)");
+		expect(rule(".panel, .project, .note").get("box-shadow")).toBe(
+			"var(--raised-card)",
+		);
+		expect(rule(".url, .irreversible").get("box-shadow")).toBe(
+			"var(--sunk-surface)",
+		);
+	});
+
+	it("marks the focus by a solid outline and a refused field by a red ring", () => {
+		expect(rule(":focus-visible").get("outline")).toBe("3px solid var(--ink)");
+		expect(rule('[aria-invalid="true"]').get("box-shadow")).toBe(
+			"var(--sunk-surface), inset 0 0 0 3px var(--alert)",
+		);
 	});
 
 	it("uses the faces a reader's system already has", () => {

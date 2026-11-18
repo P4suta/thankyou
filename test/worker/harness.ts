@@ -68,11 +68,16 @@ export class FakePorts implements Ports {
 	};
 }
 
+/** One icon as a page carries it: an `svg` element whose class starts with `icon`. */
+export const ICON = /<svg class="icon[^"]*"[^>]*>.*?<\/svg>/gsu;
+
 export type Reply = {
 	readonly response: Response;
 	readonly status: number;
-	/** The page's markup with its `style` element emptied, so a test of the markup never meets a selector. */
+	/** The page's markup with its `style` element emptied and its icons taken out, so a test of the words and the structure meets neither. */
 	readonly text: string;
+	/** The page's markup with its icons in place and its `style` element emptied. */
+	readonly markup: string;
 	/** The styles the page carries inside its `style` element. */
 	readonly styles: string;
 	/** The value of the cookie the response sets, or nothing when it sets none by that name. */
@@ -115,10 +120,12 @@ export function harness(
 		// Hono writes an apostrophe as a character reference; reading it back keeps the copy comparable and changes no markup.
 		const sent = (await response.text()).replaceAll("&#39;", "'");
 		const styles = /<style>(.*?)<\/style>/su.exec(sent)?.[1] ?? "";
+		const markup = sent.replace(styles, "");
 		return {
 			response,
 			status: response.status,
-			text: sent.replace(styles, ""),
+			text: markup.replaceAll(ICON, ""),
+			markup,
 			styles,
 			setCookie,
 			cookie: (name) => {

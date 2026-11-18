@@ -34,6 +34,18 @@ export function parseColor(text: string): Rgba | null {
 		: null;
 }
 
+/** What the eye sees when a translucent color lies over an opaque one. */
+export function over(top: Rgba, bottom: Rgba): Rgba {
+	const mix = (upper: number, lower: number) =>
+		upper * top.a + lower * (1 - top.a);
+	return {
+		r: mix(top.r, bottom.r),
+		g: mix(top.g, bottom.g),
+		b: mix(top.b, bottom.b),
+		a: 1,
+	};
+}
+
 const LINEAR_LIMIT = 0.039_28;
 const LINEAR_DIVISOR = 12.92;
 const GAMMA_OFFSET = 0.055;

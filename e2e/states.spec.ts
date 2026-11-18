@@ -134,7 +134,7 @@ test("every state a reader can meet satisfies the interface criteria", async ({
 	await audit(page, titles);
 });
 
-/** What paints the page and its note field: the page's own background, anything laid behind the content, and any shadow around the field. */
+/** What paints the page and its note field: the page's own background, anything laid behind the content, and the field's hollow. */
 function look() {
 	const root = document.documentElement;
 	const field = document.querySelector("textarea");
@@ -145,32 +145,34 @@ function look() {
 		layer: getComputedStyle(root, "::before").content,
 		written: root.getAttributeNames().sort().join(" "),
 		scripts: [...document.scripts].map((script) => script.src),
-		glow: field === null ? "" : getComputedStyle(field).boxShadow,
+		hollow: field === null ? "" : getComputedStyle(field).boxShadow,
 	};
 }
 
 const POINTER = { x: 200, y: 300 } as const;
-const WHITE = "rgb(255, 255, 255)";
+/** The tinted base of every page. */
+const MIST = "rgb(241, 239, 245)";
 
-test("the page stays plain white wherever the pointer goes and whichever field holds the focus", async ({
+test("the page keeps its one tinted base and its depth wherever the pointer goes and whichever field holds the focus", async ({
 	page,
 	browser,
 }) => {
 	const slug = freshSlug();
 	const login = await signIn(page);
-	await registerProject(page, "White project", slug);
+	await registerProject(page, "Depth project", slug);
 	const sender = await senderPage(browser);
 	await sender.goto(`/to/${login}/${slug}`);
 
 	const still = await sender.evaluate(look);
 	expect(still).toMatchObject({
-		page: WHITE,
+		page: MIST,
 		pageImage: "none",
 		bodyImage: "none",
 		layer: "none",
 		written: "lang",
-		glow: "none",
 	});
+	// The field is a hollow: every one of its shadows falls inside it.
+	expect(still.hollow.match(/inset/gu)).toHaveLength(3);
 	// The bot check's widget is the one script; the service adds none of its own.
 	expect(still.scripts).toHaveLength(1);
 

@@ -1184,14 +1184,14 @@ describe("a project's notes", () => {
 			noteFields({ text: "Second note", name: "", submission: "6".repeat(64) }),
 		);
 
-		const { text } = await app.get("/projects/yomydev", cookies);
+		const { text, markup } = await app.get("/projects/yomydev", cookies);
 
 		expect(text.indexOf("Second note")).toBeLessThan(
 			text.indexOf("First note"),
 		);
 		expect(count(text, /<li class="note"/gu)).toBe(2);
-		// The heart beside the service's name is the page's one ornament, however many notes it lists.
-		expect(count(text, /class="heart"/gu)).toBe(1);
+		// The heart beside the service's name is the page's one heart, however many notes it lists.
+		expect(count(markup, /<svg class="icon heart"/gu)).toBe(1);
 		expect(text).toContain('<p class="sender">Aiko</p>');
 		expect(text).toContain(COPY.project.anonymous);
 		expect(text).toMatch(/<time datetime="2023-11-14T22:14:20\.000Z">/u);

@@ -132,15 +132,22 @@ Project policy sets 48 by 48 CSS pixels for every link, button, and field outsid
 
 Each page is one column no wider than 65 characters, near the 75 that the [British government layout guidance](https://design-system.service.gov.uk/styles/layout/) names as usual.
 Body text and action labels use 18 CSS pixels through a relative unit, with a line height of 1.75, which is project policy.
-The page is plain white with near-black text, and a card is a thin edge without a fill or a shadow.
+Every page sits on one faintly tinted base with near-black text, and depth is the whole look.
+A card, a button, a link, and a fold's line stand out from the base, with a light edge to the upper left and a shadow to the lower right.
+A text field, the link a maker copies, and the place of a deletion sink into the base.
+A pressed control and an open fold sink too.
+Nothing has a drawn border except the bar beside a refusal or a notice.
 A small heart is the one ornament and the one strong color.
 It stands beside the service's name, on the button that sends a note, and on the page that confirms one.
 Text uses the reader's system typeface, and the page loads no font.
 Each page carries its styles inside itself and loads no style sheet, so it shows after one request.
-Nothing lies behind the page, nothing glows, and nothing moves with the pointer.
-Text keeps a contrast of at least 4.5 to 1 for [success criterion 1.4.3](https://www.w3.org/TR/WCAG22/#contrast-minimum).
-The boundary of each field and button keeps at least 3 to 1 for [success criterion 1.4.11](https://www.w3.org/TR/WCAG22/#non-text-contrast).
-Both ratios hold on the white page, which is the one background.
+Nothing lies behind the page, and nothing moves with the pointer.
+Text keeps a contrast of at least 4.5 to 1 on the base for [success criterion 1.4.3](https://www.w3.org/TR/WCAG22/#contrast-minimum).
+[Success criterion 1.4.11](https://www.w3.org/TR/WCAG22/#non-text-contrast) asks 3 to 1 of what a reader needs to identify a control.
+A raised button or link has no edge of that contrast, and its label and icon identify it.
+The [Understanding document](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) says a control with visible content needs no boundary around its hit area.
+An empty text field has no such content, so the hard dark lip along its upper and left sides keeps 3 to 1 against the base.
+The focus outline and the ring of a refused field keep 3 to 1 as well.
 Motion is one short animation of the heart on the sent page, and it stops under the reduced-motion preference.
 Hierarchy comes from size, weight, and space, and color alone never carries a meaning.
 At a width of 320 CSS pixels no page scrolls sideways.
@@ -151,11 +158,15 @@ A note, a name, or a link without spaces wraps inside the column.
 
 ## Links, lists, ornaments, and dates
 
-A link in running text keeps an underline in every state, so color is never its only cue, for [success criterion 1.4.1](https://www.w3.org/TR/WCAG22/#use-of-color).
+No link sits inside a sentence, and every link is a small raised button, so shape and never color tells it from text, for [success criterion 1.4.1](https://www.w3.org/TR/WCAG22/#use-of-color).
+The service's name alone leads home as plain bold text beside its heart.
 The text of each link states its destination within its sentence or list item, for [success criterion 2.4.4](https://www.w3.org/TR/WCAG22/#link-purpose-in-context).
 Projects and notes are items of one list each, and the notes run from the most recent.
 Every button and link carries a visible text label.
-A small heart is the one ornament, and assistive technology doesn't announce it.
+Every link, button, and fold also carries one icon inside the same target, and every field's label carries one.
+The icons come from Feather under the MIT License, and the service serves their notice at `/third-party-notices.txt`.
+A heading in the place of a deletion and each refusal carry a warning icon, so neither depends on its color.
+Assistive technology announces no icon, because the label beside it already names the control.
 Every date is a `time` element with a machine-readable `datetime`.
 Every page declares `lang="en"`, for [success criterion 3.1.1](https://www.w3.org/TR/WCAG22/#language-of-page).
 
@@ -165,9 +176,11 @@ Route tests read titles, headings, labels, error wiring, typed values, status co
 Browser tests drive the whole loop at desktop and narrow widths.
 They check reflow at 320 CSS pixels, enlarged text, the spacing values, focus outlines, target sizes, and keyboard order.
 An axe scan runs on every state, and it proves only what its rules cover.
-A unit test computes the contrast of every text and boundary color with the white page, and it fails below the two ratios.
-The same test refuses a background image, a gradient, a shadow, a fixed layer, or a font the page has to load.
-It also keeps the decorating colors off text.
+A unit test computes the contrast of every text color and ring with the base, and of the field's lip blended over the base, and it fails below the two ratios.
+The same test refuses a background image, a gradient, a fixed layer, a drawn border, or a font the page has to load.
+It also keeps the shadows' colors and the heart's colors off text.
+A route test finds one icon in every link, button, fold, and label on every page, the operator's pages included.
+The browser tests find every control raised and every field sunk without a border, on every state they audit.
 A browser test moves the pointer over the send form, focuses a field, and finds the page unchanged.
 `just lighthouse` audits nine pages with Lighthouse at the release gate.
 It requires the full score for accessibility and best practices on every page, and for search on the three indexed pages.

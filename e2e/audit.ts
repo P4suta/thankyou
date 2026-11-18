@@ -25,7 +25,9 @@ type Facts = {
 	readonly scrollsSideways: boolean;
 	readonly pinned: readonly string[];
 	readonly smallTargets: readonly string[];
-	readonly plainLinks: readonly string[];
+	readonly bare: readonly string[];
+	readonly flat: readonly string[];
+	readonly edged: readonly string[];
 	readonly positiveTabindex: number;
 };
 
@@ -52,10 +54,44 @@ function facts(targetPx: number): Facts {
 			);
 		}
 	}
-	const plainLinks: string[] = [];
-	for (const element of document.querySelectorAll("a:not(.button, .brand)")) {
-		if (!getComputedStyle(element).textDecorationLine.includes("underline")) {
-			plainLinks.push(name(element));
+	const oneIcon = (element: Element | null) =>
+		element?.querySelectorAll(":scope > svg.icon").length === 1;
+	const fields = document.querySelectorAll(
+		'input:not([type="hidden"]), textarea',
+	);
+	// Every link, button, and fold holds one icon, and so does the label of every field.
+	const bare: string[] = [];
+	for (const element of document.querySelectorAll("a, button, summary")) {
+		if (!oneIcon(element)) {
+			bare.push(name(element));
+		}
+	}
+	for (const field of fields) {
+		if (!oneIcon(document.querySelector(`label[for="${field.id}"]`))) {
+			bare.push(name(field));
+		}
+	}
+	// Every control but the service's name stands out from the base as a button does, and none reads as underlined text.
+	const flat: string[] = [];
+	for (const element of document.querySelectorAll(
+		"a:not(.brand), button, summary",
+	)) {
+		const style = getComputedStyle(element);
+		const rendered = element.getBoundingClientRect().width > 0;
+		if (
+			rendered &&
+			(style.boxShadow === "none" ||
+				style.textDecorationLine.includes("underline"))
+		) {
+			flat.push(name(element));
+		}
+	}
+	// Every field is a hollow with no drawn border.
+	const edged: string[] = [];
+	for (const field of fields) {
+		const style = getComputedStyle(field);
+		if (!style.boxShadow.includes("inset") || style.borderTopWidth !== "0px") {
+			edged.push(name(field));
 		}
 	}
 	return {
@@ -66,7 +102,9 @@ function facts(targetPx: number): Facts {
 			document.documentElement.clientWidth,
 		pinned,
 		smallTargets,
-		plainLinks,
+		bare,
+		flat,
+		edged,
 		positiveTabindex: document.querySelectorAll(
 			'[tabindex]:not([tabindex="0"], [tabindex="-1"])',
 		).length,
@@ -98,7 +136,9 @@ export async function audit(
 	expect(measured.scrollsSideways).toBe(false);
 	expect(measured.pinned).toEqual([]);
 	expect(measured.smallTargets).toEqual([]);
-	expect(measured.plainLinks).toEqual([]);
+	expect(measured.bare, `controls without one icon on ${path}`).toEqual([]);
+	expect(measured.flat, `controls that don't stand out on ${path}`).toEqual([]);
+	expect(measured.edged, `fields with a drawn border on ${path}`).toEqual([]);
 	expect(measured.positiveTabindex).toBe(0);
 
 	const viewport = page.viewportSize();

@@ -8,6 +8,7 @@ import {
 import { PROJECT_NAME_MAX_LENGTH } from "../core/project-name.ts";
 import { SLUG_MAX_LENGTH } from "../core/project-slug.ts";
 import { COPY, type RegistrationError, type SendError } from "./copy.ts";
+import { Icon, type IconName } from "./icons.tsx";
 import type {
 	BlockedAccount,
 	MakerForOperator,
@@ -43,10 +44,87 @@ export function sendPath(project: {
 	return `/to/${project.makerLogin}/${project.slug}`;
 }
 
-const Heart = () => (
-	<span class="heart" aria-hidden="true">
-		♥
-	</span>
+/**
+ * A link, which always carries an icon beside its label.
+ * Every link of the service goes through here, so none can lack one.
+ */
+const Go = ({
+	to,
+	icon,
+	kind,
+	children,
+}: {
+	readonly to: string;
+	readonly icon: IconName;
+	/** How the link stands out: as a button of its page, or as the project's name in a list. */
+	readonly kind?:
+		| "button"
+		| "button primary"
+		| "button danger"
+		| "project-name";
+	readonly children: Child;
+}) => (
+	<a class={kind} href={to}>
+		<Icon name={icon} />
+		{children}
+	</a>
+);
+
+/** A button that posts its form, which always carries an icon beside its label. */
+const Act = ({
+	icon,
+	kind,
+	children,
+}: {
+	readonly icon: IconName;
+	readonly kind?: "primary" | "danger";
+	readonly children: Child;
+}) => (
+	<button
+		class={kind === undefined ? "button" : `button ${kind}`}
+		type="submit"
+	>
+		<Icon name={icon} />
+		{children}
+	</button>
+);
+
+/** A field's label, which always carries an icon beside its words. */
+const FieldLabel = ({
+	field,
+	icon,
+	children,
+}: {
+	readonly field: string;
+	readonly icon: IconName;
+	readonly children: Child;
+}) => (
+	<label for={field}>
+		<Icon name={icon} />
+		{children}
+	</label>
+);
+
+/** The line that opens a fold; its icon turns when the fold opens. */
+const Fold = ({ children }: { readonly children: Child }) => (
+	<summary>
+		<Icon name="chevron-right" />
+		{children}
+	</summary>
+);
+
+/** What a refused form says beside the field or above the form, marked by more than its color. */
+const Refusal = ({
+	id,
+	children,
+}: {
+	readonly id: string;
+	readonly children: Child;
+}) => (
+	<p class="error" id={id}>
+		<Icon name="warning" />
+		{children}
+	</p>
 );
 
 type PageProps = {
@@ -81,13 +159,21 @@ const Page = ({ title, heading, description, head, children }: PageProps) => {
 				<header class="site-header">
 					<a class="brand" href="/">
 						{COPY.serviceName}
-						<Heart />
+						<Icon name="heart" size={18} />
 					</a>
 					{signedIn ? (
 						<nav aria-label={COPY.nav.label}>
-							<a href="/projects">{COPY.nav.projects}</a>
-							<a href="/account">{COPY.nav.account}</a>
-							{operator ? <a href="/operator">{COPY.nav.operator}</a> : null}
+							<Go to="/projects" icon="folder">
+								{COPY.nav.projects}
+							</Go>
+							<Go to="/account" icon="user">
+								{COPY.nav.account}
+							</Go>
+							{operator ? (
+								<Go to="/operator" icon="shield">
+									{COPY.nav.operator}
+								</Go>
+							) : null}
 						</nav>
 					) : null}
 				</header>
@@ -96,10 +182,16 @@ const Page = ({ title, heading, description, head, children }: PageProps) => {
 					{children}
 				</main>
 				<footer class="site-footer">
-					<a href="/terms">{COPY.footer.terms}</a>
-					<a href="/privacy">{COPY.footer.privacy}</a>
+					<Go to="/terms" icon="document">
+						{COPY.footer.terms}
+					</Go>
+					<Go to="/privacy" icon="lock">
+						{COPY.footer.privacy}
+					</Go>
 					{contact === null ? null : (
-						<a href={contact}>{COPY.footer.contact}</a>
+						<Go to={contact} icon="mail">
+							{COPY.footer.contact}
+						</Go>
 					)}
 				</footer>
 			</body>
@@ -120,13 +212,13 @@ export const IntroPage = () => {
 			))}
 			<p class="actions">
 				{signedIn ? (
-					<a class="button primary" href="/projects">
+					<Go to="/projects" icon="folder" kind="button primary">
 						{COPY.intro.toProjects}
-					</a>
+					</Go>
 				) : (
-					<a class="button primary" href="/sign-in">
+					<Go to="/sign-in" icon="log-in" kind="button primary">
 						{COPY.intro.signIn}
-					</a>
+					</Go>
 				)}
 			</p>
 		</Page>
@@ -137,7 +229,9 @@ export const NotFoundPage = () => (
 	<Page title={COPY.notFound.title} heading={COPY.notFound.heading}>
 		<p>{COPY.notFound.line}</p>
 		<p>
-			<a href="/">{COPY.notFound.home}</a>
+			<Go to="/" icon="home">
+				{COPY.notFound.home}
+			</Go>
 		</p>
 	</Page>
 );
@@ -150,9 +244,9 @@ export const SignInFailedPage = ({
 	<Page title={COPY.signInFailed.title} heading={COPY.signInFailed.heading}>
 		<p>{COPY.signInFailed[reason]}</p>
 		<p class="actions">
-			<a class="button primary" href="/sign-in">
+			<Go to="/sign-in" icon="log-in" kind="button primary">
 				{COPY.intro.signIn}
-			</a>
+			</Go>
 		</p>
 	</Page>
 );
@@ -214,19 +308,17 @@ export const SendPage = ({
 			<p>{COPY.send.receiver(project.makerLogin, project.name)}</p>
 			<form class="panel" method="post" action={sendPath(project)}>
 				{formError ? (
-					<p class="error" id="note-form-error">
-						{COPY.send.errors[error]}
-					</p>
+					<Refusal id="note-form-error">{COPY.send.errors[error]}</Refusal>
 				) : null}
 				<div class="field">
-					<label for="note-text">{COPY.send.textLabel}</label>
+					<FieldLabel field="note-text" icon="pencil">
+						{COPY.send.textLabel}
+					</FieldLabel>
 					<p class="hint" id="note-text-hint">
 						{COPY.send.textHint}
 					</p>
 					{textInvalid ? (
-						<p class="error" id="note-text-error">
-							{COPY.send.errors[error]}
-						</p>
+						<Refusal id="note-text-error">{COPY.send.errors[error]}</Refusal>
 					) : null}
 					<textarea
 						id="note-text"
@@ -242,14 +334,14 @@ export const SendPage = ({
 					</textarea>
 				</div>
 				<div class="field">
-					<label for="note-name">{COPY.send.nameLabel}</label>
+					<FieldLabel field="note-name" icon="signature">
+						{COPY.send.nameLabel}
+					</FieldLabel>
 					<p class="hint" id="note-name-hint">
 						{COPY.send.nameHint}
 					</p>
 					{nameInvalid ? (
-						<p class="error" id="note-name-error">
-							{COPY.send.errors[error]}
-						</p>
+						<Refusal id="note-name-error">{COPY.send.errors[error]}</Refusal>
 					) : null}
 					<input
 						id="note-name"
@@ -275,15 +367,17 @@ export const SendPage = ({
 					<p>{COPY.send.noscript}</p>
 				</noscript>
 				<p class="actions">
-					<button class="button primary" type="submit">
-						<Heart />
+					<Act icon="heart" kind="primary">
 						{COPY.send.submit}
-					</button>
+					</Act>
 				</p>
 			</form>
 		</Page>
 	);
 };
+
+/** The heart that confirms a sent note is the one large ornament of the service. */
+const SENT_HEART_PX = 56;
 
 export const SentPage = ({
 	project,
@@ -292,13 +386,13 @@ export const SentPage = ({
 }) => (
 	<Page title={COPY.sent.title} heading={COPY.sent.heading}>
 		<p class="sent">
-			<span class="sent-heart" aria-hidden="true">
-				♥
-			</span>
+			<Icon name="heart" size={SENT_HEART_PX} />
 			{COPY.sent.line(project.makerLogin)}
 		</p>
 		<p>
-			<a href={sendPath(project)}>{COPY.sent.again}</a>
+			<Go to={sendPath(project)} icon="pencil">
+				{COPY.sent.again}
+			</Go>
 		</p>
 	</Page>
 );
@@ -329,9 +423,13 @@ export const ProjectsPage = ({
 			<ul class="projects">
 				{projects.map((project) => (
 					<li class="project">
-						<a class="project-name" href={`/projects/${project.slug}`}>
+						<Go
+							to={`/projects/${project.slug}`}
+							icon="folder"
+							kind="project-name"
+						>
 							{project.name}
-						</a>
+						</Go>
 						<span class="url">
 							{origin + sendPath({ makerLogin: login, slug: project.slug })}
 						</span>
@@ -347,12 +445,13 @@ export const ProjectsPage = ({
 		)}
 		<p class="actions">
 			{/* The one action of an empty list stands out; beside a list it stays quiet. */}
-			<a
-				class={projects.length === 0 ? "button primary" : "button"}
-				href="/register-project"
+			<Go
+				to="/register-project"
+				icon="plus"
+				kind={projects.length === 0 ? "button primary" : "button"}
 			>
 				{COPY.projects.register}
-			</a>
+			</Go>
 		</p>
 	</Page>
 );
@@ -395,19 +494,21 @@ export const RegisterPage = ({
 			<p>{COPY.register.line}</p>
 			<form class="panel" method="post" action="/register-project">
 				{errors.form === null ? null : (
-					<p class="error" id="project-form-error">
+					<Refusal id="project-form-error">
 						{COPY.register.errors[errors.form]}
-					</p>
+					</Refusal>
 				)}
 				<div class="field">
-					<label for="project-name">{COPY.register.nameLabel}</label>
+					<FieldLabel field="project-name" icon="tag">
+						{COPY.register.nameLabel}
+					</FieldLabel>
 					<p class="hint" id="project-name-hint">
 						{COPY.register.nameHint}
 					</p>
 					{errors.name === null ? null : (
-						<p class="error" id="project-name-error">
+						<Refusal id="project-name-error">
 							{COPY.register.errors[errors.name]}
-						</p>
+						</Refusal>
 					)}
 					<input
 						id="project-name"
@@ -422,14 +523,16 @@ export const RegisterPage = ({
 					/>
 				</div>
 				<div class="field">
-					<label for="project-slug">{COPY.register.slugLabel}</label>
+					<FieldLabel field="project-slug" icon="link">
+						{COPY.register.slugLabel}
+					</FieldLabel>
 					<p class="hint" id="project-slug-hint">
 						{COPY.register.slugHint(origin, login)}
 					</p>
 					{errors.slug === null ? null : (
-						<p class="error" id="project-slug-error">
+						<Refusal id="project-slug-error">
 							{COPY.register.errors[errors.slug]}
-						</p>
+						</Refusal>
 					)}
 					<input
 						id="project-slug"
@@ -446,9 +549,9 @@ export const RegisterPage = ({
 					/>
 				</div>
 				<p class="actions">
-					<button class="button primary" type="submit">
+					<Act icon="plus" kind="primary">
 						{COPY.register.submit}
-					</button>
+					</Act>
 				</p>
 			</form>
 		</Page>
@@ -472,7 +575,7 @@ const NoteWords = ({ note }: { readonly note: Note }) => {
 	);
 	return note.screening === "flagged" ? (
 		<details>
-			<summary>{COPY.project.flagged}</summary>
+			<Fold>{COPY.project.flagged}</Fold>
 			{words}
 		</details>
 	) : (
@@ -494,9 +597,9 @@ const NoteActions = ({
 }) => {
 	const iso = new Date(note.createdAt).toISOString();
 	const erase = (
-		<a href={`/projects/${slug}/notes/${note.id}/erase`}>
+		<Go to={`/projects/${slug}/notes/${note.id}/erase`} icon="erase">
 			{COPY.project.erase}
-		</a>
+		</Go>
 	);
 	return (
 		<div class="note-meta">
@@ -505,7 +608,7 @@ const NoteActions = ({
 				erase
 			) : (
 				<details class="note-options">
-					<summary>{COPY.project.options}</summary>
+					<Fold>{COPY.project.options}</Fold>
 					{erase}
 				</details>
 			)}
@@ -542,7 +645,9 @@ export const ProjectPage = ({
 		</section>
 		{/* Reading stays apart from changing: whatever alters the project waits one page further on, behind a link above the notes. */}
 		<p>
-			<a href={`/projects/${project.slug}/settings`}>{COPY.project.settings}</a>
+			<Go to={`/projects/${project.slug}/settings`} icon="settings">
+				{COPY.project.settings}
+			</Go>
 		</p>
 		<h2>{COPY.project.notesHeading}</h2>
 		{notes.length === 0 ? (
@@ -559,17 +664,20 @@ export const ProjectPage = ({
 		)}
 		{next === null ? null : (
 			<p>
-				<a
-					href={`/projects/${project.slug}?before=${encodeURIComponent(encodeCursor(next))}`}
+				<Go
+					to={`/projects/${project.slug}?before=${encodeURIComponent(encodeCursor(next))}`}
+					icon="arrow-down"
 				>
 					{COPY.project.older}
-				</a>
+				</Go>
 			</p>
 		)}
 	</Page>
 );
 
-/** What can't be undone sits inside one fence with its consequence, and leads to a page that asks once more. */
+const HEADING_ICON_PX = 22;
+
+/** What can't be undone sits in one hollow with its consequence and a mark of warning, and leads to a page that asks once more. */
 const Irreversible = ({
 	heading,
 	line,
@@ -582,12 +690,15 @@ const Irreversible = ({
 	readonly label: string;
 }) => (
 	<section class="irreversible">
-		<h2>{heading}</h2>
+		<h2>
+			<Icon name="warning" size={HEADING_ICON_PX} />
+			{heading}
+		</h2>
 		<p>{line}</p>
 		<p class="actions">
-			<a class="button danger" href={href}>
+			<Go to={href} icon="trash" kind="button danger">
 				{label}
-			</a>
+			</Go>
 		</p>
 	</section>
 );
@@ -602,7 +713,9 @@ export const ProjectSettingsPage = ({
 		heading={COPY.projectSettings.heading(project.name)}
 	>
 		<p>
-			<a href={`/projects/${project.slug}`}>{COPY.projectSettings.back}</a>
+			<Go to={`/projects/${project.slug}`} icon="arrow-left">
+				{COPY.projectSettings.back}
+			</Go>
 		</p>
 		<Irreversible
 			heading={COPY.projectSettings.deleteHeading}
@@ -627,10 +740,12 @@ export const ErasePage = ({
 		<p>{COPY.erase.line}</p>
 		<form method="post" action={`/projects/${slug}/notes/${note.id}/erase`}>
 			<p class="actions">
-				<button class="button danger" type="submit">
+				<Act icon="erase" kind="danger">
 					{COPY.erase.confirm}
-				</button>
-				<a href={`/projects/${slug}`}>{COPY.erase.keep}</a>
+				</Act>
+				<Go to={`/projects/${slug}`} icon="arrow-left">
+					{COPY.erase.keep}
+				</Go>
 			</p>
 		</form>
 	</Page>
@@ -648,10 +763,12 @@ export const DeleteProjectPage = ({
 		<p>{COPY.deleteProject.line(project.noteCount)}</p>
 		<form method="post" action={`/projects/${project.slug}/delete`}>
 			<p class="actions">
-				<button class="button danger" type="submit">
+				<Act icon="trash" kind="danger">
 					{COPY.deleteProject.confirm}
-				</button>
-				<a href={`/projects/${project.slug}`}>{COPY.deleteProject.keep}</a>
+				</Act>
+				<Go to={`/projects/${project.slug}`} icon="arrow-left">
+					{COPY.deleteProject.keep}
+				</Go>
 			</p>
 		</form>
 	</Page>
@@ -662,9 +779,7 @@ export const AccountPage = ({ login }: { readonly login: string }) => (
 		<p>{COPY.account.signedInAs(login)}</p>
 		<form method="post" action="/sign-out">
 			<p class="actions">
-				<button class="button" type="submit">
-					{COPY.account.signOut}
-				</button>
+				<Act icon="log-out">{COPY.account.signOut}</Act>
 			</p>
 		</form>
 		<Irreversible
@@ -686,10 +801,12 @@ export const DeleteAccountPage = ({
 		<p>{COPY.deleteAccount.later}</p>
 		<form method="post" action="/account/delete">
 			<p class="actions">
-				<button class="button danger" type="submit">
+				<Act icon="trash" kind="danger">
 					{COPY.deleteAccount.confirm}
-				</button>
-				<a href="/account">{COPY.deleteAccount.keep}</a>
+				</Act>
+				<Go to="/account" icon="arrow-left">
+					{COPY.deleteAccount.keep}
+				</Go>
 			</p>
 		</form>
 	</Page>
@@ -699,7 +816,9 @@ export const AccountDeletedPage = () => (
 	<Page title={COPY.accountDeleted.title} heading={COPY.accountDeleted.heading}>
 		<p>{COPY.accountDeleted.line}</p>
 		<p>
-			<a href="/">{COPY.accountDeleted.home}</a>
+			<Go to="/" icon="home">
+				{COPY.accountDeleted.home}
+			</Go>
 		</p>
 	</Page>
 );
@@ -709,7 +828,9 @@ export const FailedPage = () => (
 	<Page title={COPY.failed.title} heading={COPY.failed.heading}>
 		<p>{COPY.failed.line}</p>
 		<p>
-			<a href="/">{COPY.failed.home}</a>
+			<Go to="/" icon="home">
+				{COPY.failed.home}
+			</Go>
 		</p>
 	</Page>
 );
@@ -757,19 +878,25 @@ export const BlockedPage = () => (
 const OperatorAction = ({
 	action,
 	label,
+	icon,
 	login,
 	danger,
 }: {
 	readonly action: string;
 	readonly label: string;
+	readonly icon: IconName;
 	readonly login: string | null;
 	readonly danger: boolean;
 }) => (
 	<form method="post" action={action}>
 		{login === null ? null : <input type="hidden" name="login" value={login} />}
-		<button class={danger ? "button danger" : "button"} type="submit">
-			{label}
-		</button>
+		{danger ? (
+			<Act icon={icon} kind="danger">
+				{label}
+			</Act>
+		) : (
+			<Act icon={icon}>{label}</Act>
+		)}
 	</form>
 );
 
@@ -784,6 +911,7 @@ const ProjectStop = ({
 		<OperatorAction
 			action={`/operator/projects/${project.id}/restore`}
 			label={COPY.operator.restore(project.name)}
+			icon="restore"
 			login={login}
 			danger={false}
 		/>
@@ -791,6 +919,7 @@ const ProjectStop = ({
 		<OperatorAction
 			action={`/operator/projects/${project.id}/suspend`}
 			label={COPY.operator.suspend(project.name)}
+			icon="stop"
 			login={login}
 			danger
 		/>
@@ -809,7 +938,9 @@ export const OperatorPage = ({
 		<h2>{COPY.operator.lookupHeading}</h2>
 		<form class="panel" method="get" action="/operator/makers">
 			<div class="field">
-				<label for="operator-login">{COPY.operator.lookupLabel}</label>
+				<FieldLabel field="operator-login" icon="user">
+					{COPY.operator.lookupLabel}
+				</FieldLabel>
 				<input
 					id="operator-login"
 					name="login"
@@ -820,9 +951,9 @@ export const OperatorPage = ({
 				/>
 			</div>
 			<p class="actions">
-				<button class="button primary" type="submit">
+				<Act icon="search" kind="primary">
 					{COPY.operator.lookup}
-				</button>
+				</Act>
 			</p>
 		</form>
 		<h2>{COPY.operator.stoppedHeading}</h2>
@@ -863,6 +994,7 @@ export const OperatorPage = ({
 						<OperatorAction
 							action={`/operator/accounts/${account.githubUserId}/unblock`}
 							label={COPY.operator.unblock(account.githubUserId)}
+							icon="unblock"
 							login={null}
 							danger={false}
 						/>
@@ -894,6 +1026,7 @@ export const OperatorMakerPage = ({
 				<OperatorAction
 					action={`/operator/accounts/${maker.githubUserId}/unblock`}
 					label={COPY.operator.unblock(maker.githubUserId)}
+					icon="unblock"
 					login={maker.githubLogin}
 					danger={false}
 				/>
@@ -902,6 +1035,7 @@ export const OperatorMakerPage = ({
 			<OperatorAction
 				action={`/operator/accounts/${maker.githubUserId}/block`}
 				label={COPY.operator.block}
+				icon="block"
 				login={maker.githubLogin}
 				danger
 			/>
@@ -933,7 +1067,9 @@ export const OperatorMakerPage = ({
 			</ul>
 		)}
 		<p class="page-end">
-			<a href="/operator">{COPY.operatorMaker.back}</a>
+			<Go to="/operator" icon="arrow-left">
+				{COPY.operatorMaker.back}
+			</Go>
 		</p>
 	</Page>
 );
@@ -944,7 +1080,9 @@ export const OperatorNoMakerPage = () => (
 		heading={COPY.operatorMaker.noneHeading}
 	>
 		<p>
-			<a href="/operator">{COPY.operatorMaker.back}</a>
+			<Go to="/operator" icon="arrow-left">
+				{COPY.operatorMaker.back}
+			</Go>
 		</p>
 	</Page>
 );
