@@ -20,7 +20,7 @@ import type {
 	ProjectSummary,
 	StoppedProject,
 } from "./repository.ts";
-import { COPY_LINK, SENT_RETURN } from "./scripts.ts";
+import { COPY_LINK, SENT_RETURN, SHOW_CURRENT } from "./scripts.ts";
 import { SHEET } from "./sheet.ts";
 
 /** What every page shows around its content, whichever page it is. */
@@ -30,6 +30,8 @@ export type Frame = {
 	readonly operator: boolean;
 	/** Where the last link of every page reaches the operator; absent only on the page for a fault that left no configuration. */
 	readonly contact: string | null;
+	/** The nonce that admits this response's scripts where its policy names one, as beside the bot check's widget; elsewhere the policy names each script's digest. */
+	readonly nonce: string | null;
 };
 
 /** The route sets the frame once for the page it answers with, so no page passes it along. */
@@ -37,6 +39,7 @@ export const FrameContext = createContext<Frame>({
 	signedIn: false,
 	operator: false,
 	contact: null,
+	nonce: null,
 });
 
 /** The path of a project's link: the maker's login as GitHub spells it, then the slug the maker chose. */
@@ -140,7 +143,7 @@ type PageProps = {
  * The page carries its styles inside itself, so it shows after one request.
  */
 const Page = ({ title, heading, description, head, children }: PageProps) => {
-	const { signedIn, operator, contact } = useContext(FrameContext);
+	const { signedIn, operator, contact, nonce } = useContext(FrameContext);
 	return (
 		<html lang="en">
 			<head>
@@ -152,6 +155,10 @@ const Page = ({ title, heading, description, head, children }: PageProps) => {
 				)}
 				<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 				<style>{raw(SHEET)}</style>
+				{/* A maker's page shows what a maker did since: a page the browser kept in memory loads again. */}
+				{signedIn ? (
+					<script nonce={nonce ?? undefined}>{raw(SHOW_CURRENT)}</script>
+				) : null}
 				{head}
 			</head>
 			<body>

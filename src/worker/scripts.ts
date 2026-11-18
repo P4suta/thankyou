@@ -1,6 +1,7 @@
 import { sha256Base64 } from "./crypto.ts";
 import copyLink from "./scripts/copy-link.js?raw";
 import sentReturn from "./scripts/sent-return.js?raw";
+import showCurrent from "./scripts/show-current.js?raw";
 
 /** A script as a page carries it: without the comments and the indentation that only its authors read. */
 export function compactScript(script: string): string {
@@ -12,16 +13,27 @@ export function compactScript(script: string): string {
 }
 
 /**
- * The two scripts of the service's own, each carried inside the one page that needs it.
- * `COPY_LINK` copies a project's link for its maker, and `SENT_RETURN` leads a sender who goes back after sending to the confirmation.
+ * The three scripts of the service's own, each carried inside the pages that need it.
+ * `COPY_LINK` copies a project's link for its maker.
+ * `SENT_RETURN` leads a sender who goes back after sending to the confirmation.
+ * `SHOW_CURRENT` loads a signed-in maker's page again when the browser brings it back from memory.
  */
 export const COPY_LINK = compactScript(copyLink);
 export const SENT_RETURN = compactScript(sentReturn);
+export const SHOW_CURRENT = compactScript(showCurrent);
 
-let copyLink256: string | null = null;
+const digests = new Map<string, string>();
 
-/** What a content security policy names so that the script that copies a link runs and no other script does. */
-export async function copyLinkSource(): Promise<string> {
-	copyLink256 ??= `'sha256-${await sha256Base64(COPY_LINK)}'`;
-	return copyLink256;
+/** What a content security policy names so that this one script runs: its SHA-256 digest. */
+async function source(script: string): Promise<string> {
+	const known = digests.get(script);
+	if (known !== undefined) {
+		return known;
+	}
+	const named = `'sha256-${await sha256Base64(script)}'`;
+	digests.set(script, named);
+	return named;
 }
+
+export const copyLinkSource = () => source(COPY_LINK);
+export const showCurrentSource = () => source(SHOW_CURRENT);

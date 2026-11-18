@@ -69,7 +69,7 @@ import {
 	summaryOf,
 	unblockAccount,
 } from "./repository.ts";
-import { copyLinkSource } from "./scripts.ts";
+import { copyLinkSource, showCurrentSource } from "./scripts.ts";
 import { sheetSource } from "./sheet.ts";
 import {
 	AccountDeletedPage,
@@ -112,8 +112,10 @@ type AppEnv = {
 		maker: Maker | null;
 		/** The nonce of the scripts on the page this response carries, or null for a page without the widget. */
 		widgetNonce: string | null;
-		/** What the policy names for the one script a page without the widget carries inside itself, or null for a page without a script. */
+		/** What the policy names for the script that one page alone carries inside itself, or null for a page without such a script. */
 		scriptSource: string | null;
+		/** Whether the response is a page framed for a signed-in maker, which carries the script every such page shares. */
+		makerPage: boolean;
 	};
 };
 
@@ -175,7 +177,10 @@ function page(c: AppContext, node: Child, status: ContentfulStatusCode = 200) {
 		signedIn: c.get("maker") !== null,
 		operator: isOperator(c),
 		contact: c.get("config").OPERATOR_CONTACT_URL,
+		nonce: c.get("widgetNonce"),
 	};
+	// A signed-in maker's page carries the script that loads it again from the browser's memory, so the policy has to admit that script.
+	c.set("makerPage", frame.signedIn);
 	return c.html(
 		html`<!DOCTYPE html>${<FrameContext.Provider value={frame}>{node}</FrameContext.Provider>}`,
 		status,
@@ -209,17 +214,17 @@ function sendPage(
 }
 
 /**
- * A page applies the styles it carries and nothing else, and most pages run no script.
- * The send page runs the widget's script and one of the service's own, which this response's nonce admits, and frames the widget's origin.
+ * A page applies the styles it carries and nothing else, and a visitor's page runs no script but the send form's.
+ * The send page runs the widget's script and the service's own, which this response's nonce admits, and frames the widget's origin.
  * Cloudflare recommends the nonce with `strict-dynamic` for the widget over naming its host.
- * A project's page runs the one script it carries, which the policy admits by its digest.
+ * Any other page runs only the scripts it carries, each of which the policy admits by its digest.
  */
 function contentSecurityPolicy(
 	config: Config,
 	styles: string,
 	scripts: {
 		readonly widgetNonce: string | null;
-		readonly source: string | null;
+		readonly sources: readonly string[];
 	},
 ): string {
 	const widget = new URL(config.TURNSTILE_SCRIPT_URL).origin;
@@ -228,9 +233,9 @@ function contentSecurityPolicy(
 		`style-src ${styles}`,
 		"img-src 'self'",
 		...(scripts.widgetNonce === null
-			? scripts.source === null
+			? scripts.sources.length === 0
 				? []
-				: [`script-src ${scripts.source}`]
+				: [`script-src ${scripts.sources.join(" ")}`]
 			: [
 					`script-src 'nonce-${scripts.widgetNonce}' 'strict-dynamic'`,
 					`frame-src ${widget}`,
@@ -273,12 +278,17 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		c.set("maker", null);
 		c.set("widgetNonce", null);
 		c.set("scriptSource", null);
+		c.set("makerPage", false);
 		await next();
+		const pageScript = c.get("scriptSource");
 		c.header(
 			"Content-Security-Policy",
 			contentSecurityPolicy(config, await sheetSource(), {
 				widgetNonce: c.get("widgetNonce"),
-				source: c.get("scriptSource"),
+				sources: [
+					...(c.get("makerPage") ? [await showCurrentSource()] : []),
+					...(pageScript === null ? [] : [pageScript]),
+				],
 			}),
 		);
 		c.header("X-Frame-Options", "DENY");

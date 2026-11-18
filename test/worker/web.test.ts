@@ -166,7 +166,7 @@ describe("every response", () => {
 			cookies,
 		);
 
-		const [own, ...others] = inlineScripts(text);
+		const [current, own, ...others] = inlineScripts(text);
 		expect(others).toEqual([]);
 		expect(own?.attributes).toBe("");
 		expect(own?.code).toContain("clipboard");
@@ -174,8 +174,46 @@ describe("every response", () => {
 			/<\/script|<!--|\/\*|document\.cookie|fetch\(/u,
 		);
 		expect(response.headers.get("content-security-policy")).toBe(
-			`default-src 'none'; style-src '${await styleHash(styles)}'; img-src 'self'; script-src '${await styleHash(own?.code ?? "")}'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+			`default-src 'none'; style-src '${await styleHash(styles)}'; img-src 'self'; script-src '${await styleHash(current?.code ?? "")}' '${await styleHash(own?.code ?? "")}'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
 		);
+	});
+
+	it("loads a signed-in maker's page again when the browser brings it back from memory, and adds no such script for a visitor", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies);
+
+		const pages = await Promise.all(
+			["/", "/projects", "/register-project", "/account", "/nowhere"].map(
+				(path) => app.get(path, cookies),
+			),
+		);
+		const send = await app.get("/to/maker-1/yomydev", cookies);
+		const visitor = await app.get("/");
+
+		for (const { text, response, styles } of pages) {
+			const [current, ...others] = inlineScripts(text);
+			expect(others).toEqual([]);
+			expect(current?.attributes).toBe("");
+			// A page that the browser kept in memory shows the notes as they were, so it asks the server once more.
+			expect(current?.code).toMatch(
+				/pageshow[\s\S]*persisted[\s\S]*location\.replace/u,
+			);
+			expect(response.headers.get("content-security-policy")).toBe(
+				`default-src 'none'; style-src '${await styleHash(styles)}'; img-src 'self'; script-src '${await styleHash(current?.code ?? "")}'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+			);
+		}
+		// Beside the widget, the response's nonce admits it as it admits the script of the form.
+		const nonces = inlineScripts(send.text).map(
+			({ attributes }) => /nonce="([0-9a-f]{64})"/u.exec(attributes)?.[1],
+		);
+		expect(nonces).toHaveLength(2);
+		expect(new Set(nonces).size).toBe(1);
+		expect(nonces[0]).toBeDefined();
+		expect(inlineScripts(visitor.text)).toEqual([]);
+		expect(
+			visitor.response.headers.get("content-security-policy"),
+		).not.toContain("script-src");
 	});
 
 	it("carries its styles inside every page, compact, so a page needs no second request before it shows", async () => {
@@ -245,10 +283,11 @@ describe("every response", () => {
 			const { text } = await app.get(path, session);
 			expect(text.startsWith("<!DOCTYPE html>")).toBe(true);
 			expect(text).toContain('<html lang="en">');
-			// Two pages run a script: the send form has the bot check's widget and one of the service's own, and a project's page has the one that copies its link.
-			expect(count(text, /<script/gu)).toBe(
-				{ "/to/maker-1/yomydev": 2, "/projects/yomydev": 1 }[path as string] ??
-					0,
+			// The send form has the bot check's widget and one script of the service's own.
+			// Every page of a signed-in maker has the one that loads it again when the browser brings it back, and a project's page adds the one that copies its link.
+			expect(count(text, /<script/gu), path).toBe(
+				{ "/to/maker-1/yomydev": 2, "/projects/yomydev": 2 }[path as string] ??
+					(session === undefined ? 0 : 1),
 			);
 			expect(count(text, /<title>/gu)).toBe(1);
 			expect(count(text, /<h1[\s>]/gu)).toBe(1);

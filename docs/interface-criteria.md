@@ -69,6 +69,8 @@ A browser that keeps its clipboard closed gets the link selected, to copy by han
 ## Going back
 
 Every response carries `Cache-Control: no-store`, so a page a maker returns to comes from the server as it is now.
+Chrome still brings such a page back from its memory, as the page was before the maker opened or erased a note.
+Every page of a signed-in maker therefore carries a script that loads the page again when the browser restores it from memory.
 A sender who goes back after sending meets the confirmation and never the form that sent the note.
 A script beside the form does that: it keeps a mark in the tab's session storage and replaces the form's place in the history.
 The mark reaches no server and ends with the tab, and the privacy notice names it.
@@ -159,7 +161,7 @@ A post with an expired or missing token returns the form with the typed values.
 ## Keyboard, focus, and targets
 
 The Tab key reaches every link, field, and button in document order, and no element has a positive `tabindex`.
-The service's two scripts handle no key, so the keyboard behavior of each control is the browser's own.
+The service's three scripts handle no key, so the keyboard behavior of each control is the browser's own.
 A focused element shows a solid outline at least 3 CSS pixels wide.
 [Success criterion 2.4.7](https://www.w3.org/TR/WCAG22/#focus-visible) requires a visible focus indicator.
 No authored element uses fixed or sticky positioning, so nothing hides a focused element.

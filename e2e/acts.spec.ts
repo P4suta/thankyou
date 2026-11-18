@@ -81,6 +81,37 @@ test("a browser without scripts shows no button to copy with, and still shows th
 	await plain.close();
 });
 
+test("a maker's page that the browser brings back from memory loads again, and a page shown the usual way stays", async ({
+	page,
+}) => {
+	await signIn(page);
+	const keep = () =>
+		page.evaluate(() => {
+			document.documentElement.setAttribute("data-kept", "yes");
+		});
+	const kept = () =>
+		page.evaluate(() => document.documentElement.getAttribute("data-kept"));
+	const show = (persisted: boolean) =>
+		page.evaluate(
+			(restored) =>
+				dispatchEvent(
+					new PageTransitionEvent("pageshow", { persisted: restored }),
+				),
+			persisted,
+		);
+
+	await keep();
+	await show(false);
+	expect(await kept()).toBe("yes");
+
+	// A browser's own memory keeps the page as it was, so the page asks the server once more.
+	const again = page.waitForEvent("load");
+	await show(true);
+	await again;
+	expect(await kept()).toBeNull();
+	await expect(page).toHaveURL(/\/projects$/u);
+});
+
 /** How many animations the page runs now, and how long the longest of them lasts in all. */
 function motion(page: Page) {
 	return page.evaluate(() => {
