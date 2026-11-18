@@ -37,6 +37,12 @@ test("a maker registers a project, a sender thanks them without an account, and 
 	await expect(
 		sender.getByText(COPY.send.receiver(login, "Loop project")),
 	).toBeVisible();
+	// The page's policy admits the styles it carries, in every engine: a refused sheet would leave the browser's own size.
+	expect(
+		await sender.evaluate(
+			() => getComputedStyle(document.documentElement).fontSize,
+		),
+	).toBe("18px");
 	// The check works out of view: it fills its token and adds no word to the form.
 	await expect(
 		sender.locator('.cf-turnstile input[name="cf-turnstile-response"]'),
