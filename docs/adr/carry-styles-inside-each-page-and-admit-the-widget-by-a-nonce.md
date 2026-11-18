@@ -14,7 +14,7 @@ Lighthouse rates a host list as easy to bypass.
 
 Put the style sheet, without comments and line breaks, inside each page.
 Name its SHA-256 digest as the policy's one style source.
-Send no script source on a page without the widget.
+Send no script source on a page without a script.
 On the send page, admit the widget's script by a nonce of that response with `strict-dynamic`, as [Cloudflare recommends](https://developers.cloudflare.com/turnstile/reference/content-security-policy/).
 
 ## Alternatives

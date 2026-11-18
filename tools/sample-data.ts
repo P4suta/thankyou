@@ -25,6 +25,8 @@ export type SampleNote = {
 	readonly submission: string;
 	readonly createdAt: number;
 	readonly screening: "unscreened" | "clean" | "flagged";
+	/** When the maker opened the note, or null while it waits sealed. */
+	readonly readAt: number | null;
 };
 
 export type SampleData = {
@@ -65,6 +67,8 @@ type ProjectSpec = {
 	readonly slug: string;
 	readonly name: string;
 	readonly notes: number;
+	/** How many of the newest notes wait sealed; a project that names no number gets one from its identity. */
+	readonly sealed?: number;
 	readonly suspended?: true;
 };
 
@@ -75,6 +79,7 @@ const STATE_PROJECTS: readonly ProjectSpec[] = [
 		slug: "pocket-planner",
 		name: "Pocket Planner",
 		notes: 137,
+		sealed: 6,
 	},
 	{ maker: "maker-one", slug: "tide-cli", name: "tide-cli", notes: 42 },
 	{ maker: "maker-one", slug: "lantern", name: "Lantern", notes: 21 },
@@ -151,6 +156,10 @@ const NOTE_COUNTS = [
 ] as const;
 /** The filling project of each account that the operator stopped. */
 const STOPPED_FILLER = 1;
+/** A project's identity picks how many of its newest notes wait sealed: from none up to one fewer than this. */
+const SEALED_CHOICES = 8;
+/** How long after a note arrived its maker opened it. */
+const READ_AFTER_MS = 20 * 60_000;
 
 /** Thanks as people write them: short and long, plain and excited, in more than one language; `{project}` becomes the project's name. */
 const KIND_NOTES = [
@@ -525,19 +534,35 @@ export function sampleData(now: number): SampleData {
 		projects.push(project);
 		// Each project draws from a run of its own, so its notes stay the same whatever other projects the sample holds.
 		const random = generator(fnv(identity, SEED));
+		const received: Omit<SampleNote, "readAt">[] = [];
 		for (let place = 0; place < spec.notes; place += 1) {
 			const age =
 				NEWEST_AGE_MS +
 				Math.floor(
 					random() ** RECENCY_POWER * (SAMPLE_DAYS * DAY_MS - NEWEST_AGE_MS),
 				);
-			notes.push({
+			received.push({
 				id: sampleNoteId(spec.maker, spec.slug, place),
 				projectId: project.id,
 				...noteWords(spec.name, place, random),
 				senderName: random() < NAMED_SHARE ? pick(SENDER_NAMES, random) : null,
 				submission: `${SUBMISSION_PREFIX}${digits(`${identity}#${place}`).padStart(SUBMISSION_WIDTH - SUBMISSION_PREFIX.length, "0")}`,
 				createdAt: now - age,
+			});
+		}
+		// A maker reads in order, so the sealed notes are the newest; the number comes from the identity and draws nothing from the run above.
+		const sealed = spec.sealed ?? fnv(identity, FNV_BASIS) % SEALED_CHOICES;
+		const sealedFrom =
+			received.map((note) => note.createdAt).sort((a, b) => b - a)[
+				sealed - 1
+			] ?? Number.POSITIVE_INFINITY;
+		for (const note of received) {
+			notes.push({
+				...note,
+				readAt:
+					sealed > 0 && note.createdAt >= sealedFrom
+						? null
+						: note.createdAt + READ_AFTER_MS,
 			});
 		}
 	}
@@ -586,7 +611,8 @@ export function sampleStatements(now: number): Statement[] {
 		...data.notes.map((note) => {
 			const project = known(projects.get(note.projectId), "project");
 			return {
-				sql: "INSERT OR IGNORE INTO notes (id, project_id, maker_id, text, sender_name, submission, created_at, screening) SELECT ?1, p.id, p.maker_id, ?2, NULLIF(?3, ''), ?4, CAST(?5 AS INTEGER), ?6 FROM projects p JOIN makers m ON m.id = p.maker_id WHERE p.slug = ?7 AND m.github_user_id = CAST(?8 AS INTEGER)",
+				// A note that an earlier seeding stored keeps everything but an empty read time, so a sample from before notes had one gains its read notes, and a note its maker opened keeps that time.
+				sql: "INSERT INTO notes (id, project_id, maker_id, text, sender_name, submission, created_at, screening, read_at) SELECT ?1, p.id, p.maker_id, ?2, NULLIF(?3, ''), ?4, CAST(?5 AS INTEGER), ?6, CAST(NULLIF(?9, '') AS INTEGER) FROM projects p JOIN makers m ON m.id = p.maker_id WHERE p.slug = ?7 AND m.github_user_id = CAST(?8 AS INTEGER) ON CONFLICT (id) DO UPDATE SET read_at = COALESCE(notes.read_at, excluded.read_at)",
 				params: [
 					note.id,
 					note.text,
@@ -596,6 +622,7 @@ export function sampleStatements(now: number): Statement[] {
 					note.screening,
 					project.slug,
 					known(githubUserIds.get(project.makerId), "maker"),
+					note.readAt === null ? "" : String(note.readAt),
 				],
 			};
 		}),

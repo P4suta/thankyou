@@ -93,7 +93,7 @@ export const COPY = {
 		heading: "Your note is sent",
 		line: (login: string) =>
 			`${login} can read it now. Thank you for taking a moment to say it.`,
-		again: "Write another note",
+		done: "That's everything. You can close this page.",
 	},
 	closed: {
 		title: (project: string) => `${project} isn't taking notes right now`,
@@ -120,6 +120,7 @@ export const COPY = {
 		empty:
 			"Nothing here yet. Register your first project, and you get a link to share.",
 		noteCount: (count: number) => (count === 0 ? "No notes yet" : notes(count)),
+		newCount: (count: number) => `${count} new`,
 		suspended: "Stopped by the operator",
 		register: "Register a project",
 	},
@@ -150,18 +151,49 @@ export const COPY = {
 		title: (project: string) => `Notes for ${project}`,
 		heading: (project: string) => `Notes for ${project}`,
 		linkHeading: "Your link",
+		linkCopy: "Copy link",
+		linkCopied: "Copied",
 		linkLine:
 			"Put this link on your project's public page, such as its README, its website, or its About screen.",
 		suspended:
 			"The operator stopped new notes for this project. The notes you have are still here.",
 		notesHeading: "Notes",
 		empty: "No notes yet. Share your link, and the first one lands here.",
+		tally: (total: number, sealed: number) =>
+			sealed === 0
+				? `${notes(total)}, and you've opened every one.`
+				: `${sealed} waiting to be opened, ${total} in all.`,
+		from: (name: string) => `From ${name}`,
+		unsigned: "Unsigned",
+		sealed: "New",
 		anonymous: "From someone who left no name",
+		flaggedMark: "May be unkind",
 		flagged: "This note may be unkind. Open it only if you want to read it.",
 		options: "Options",
 		erase: "Erase this note",
 		older: "Older notes",
 		settings: "Project settings",
+	},
+	note: {
+		title: (project: string, from: string | null, when: string) =>
+			from === null
+				? `An unsigned note for ${project}, ${when}`
+				: `A note from ${from} for ${project}, ${when}`,
+		/** The screening may have flagged the name as much as the words, so this title leaves the name out. */
+		flaggedTitle: (project: string, when: string) =>
+			`A note for ${project} that may be unkind, ${when}`,
+		heading: (project: string) => `A note for ${project}`,
+		sealedTitle: (project: string, when: string) =>
+			`A sealed note for ${project}, ${when}`,
+		sealedHeading: (project: string) => `A sealed note for ${project}`,
+		sealedLine: "Nobody has opened this note yet. It's yours to open.",
+		open: "Open this note",
+		besideLabel: "The notes beside this one",
+		newer: "Newer note",
+		older: "Older note",
+		openNewer: "Open the newer note",
+		openOlder: "Open the older note",
+		back: "All notes",
 	},
 	projectSettings: {
 		title: (project: string) => `Settings for ${project}`,
@@ -284,6 +316,8 @@ export const COPY = {
 				lines: [
 					"The service stores your note, the name you typed if you typed one, and the time.",
 					"It stores no IP address, no details of your browser, and no cookie.",
+					"Your own browser keeps a mark in the tab you sent from, so going back shows the confirmation.",
+					"That mark reaches no server and ends with the tab.",
 					"It counts the notes that arrive from one network within a minute to slow a flood, and the count ends with that minute.",
 					"The note and the name appear to the maker of the project and on no other page.",
 					"The text of the note goes to TypeSafe, whose model answers whether the note looks like spam or abuse, and the service stores that answer.",

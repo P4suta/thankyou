@@ -8,11 +8,13 @@ import {
 	eraseNote,
 	noteOf,
 	notesOf,
+	openNote,
 	projectOf,
 	projectsOf,
 	registerProject,
 	signIn,
 	storeNote,
+	summaryOf,
 } from "../../src/worker/repository.ts";
 import { migrationsOf } from "./d1.ts";
 import {
@@ -40,7 +42,7 @@ type Operation =
 	| { readonly kind: "send"; readonly maker: 0 | 1; readonly slug: number }
 	| { readonly kind: "delete"; readonly maker: 0 | 1; readonly slug: number }
 	| {
-			readonly kind: "erase";
+			readonly kind: "erase" | "open";
 			readonly maker: 0 | 1;
 			readonly slug: number;
 			readonly note: number;
@@ -65,7 +67,7 @@ const operation: fc.Arbitrary<Operation> = fc.oneof(
 		slug: slugIndex,
 	}),
 	fc.record({
-		kind: fc.constant("erase" as const),
+		kind: fc.constantFrom("erase" as const, "open" as const),
 		maker: makerIndex,
 		slug: slugIndex,
 		note: fc.integer({ min: 0, max: MAX_OPERATIONS }),
@@ -79,6 +81,8 @@ type ModelNote = {
 	readonly project: string;
 	/** Erased by its maker, or deleted with its project; either way no maker reads it again. */
 	erased: boolean;
+	/** Opened by its maker, which nobody else can do. */
+	opened: boolean;
 };
 
 /** Two makers may hold one slug, so a project's key names its maker first. */
@@ -158,7 +162,7 @@ async function apply(
 			now,
 		});
 		expect(outcome).toBe("stored");
-		model.notes.push({ id, project: key, erased: false });
+		model.notes.push({ id, project: key, erased: false, opened: false });
 		return;
 	}
 	const owns = held !== undefined;
@@ -174,6 +178,20 @@ async function apply(
 	const target = model.notes[step.note];
 	const erasable =
 		owns && target !== undefined && target.project === key && !target.erased;
+	if (step.kind === "open") {
+		const opened = await openNote(
+			env.DB,
+			makers[step.maker],
+			slug,
+			target?.id ?? aNoteId(999_999),
+			now,
+		);
+		expect(opened).toBe(erasable);
+		if (erasable && target !== undefined) {
+			target.opened = true;
+		}
+		return;
+	}
 	const erased = await eraseNote(
 		env.DB,
 		makers[step.maker],
@@ -209,6 +227,19 @@ async function expectIsolation(
 				expect(page.notes.map((note) => note.id)).toEqual(
 					model.visibleNotes(maker, index),
 				);
+				// A note is read exactly when its own maker opened it.
+				expect(
+					page.notes
+						.filter((note) => note.readAt !== null)
+						.map((note) => note.id),
+				).toEqual(
+					model
+						.visibleNotes(maker, index)
+						.filter((id) => model.notes.find((note) => note.id === id)?.opened),
+				);
+				expect(
+					(await summaryOf(env.DB, makers[maker], aSlug(name)))?.unreadCount,
+				).toBe(page.notes.filter((note) => note.readAt === null).length);
 			}
 			const theirs = model.projects.get(keyOf(other, index));
 			if (theirs !== undefined) {

@@ -243,24 +243,38 @@ describe("the style sheet's colors", () => {
 		}
 	});
 
-	it("raises every link, button, and fold, and sinks it while pressed or open", () => {
+	it("raises every link, button, fold, and tile, and sinks it while pressed or open", () => {
 		expect(rule("a, summary").get("box-shadow")).toBe("var(--raised-control)");
 		expect(rule("a, summary").get("text-decoration")).toBe("none");
 		expect(rule(".button").get("box-shadow")).toBe("var(--raised-control)");
 		expect(rule(".button.primary").get("box-shadow")).toBe(
 			"var(--raised-main)",
 		);
+		expect(rule(".tile").get("box-shadow")).toBe("var(--raised-control)");
+		expect(rule(".tile").get("border")).toBe("0");
+		// A sealed envelope stands higher than an open one.
+		expect(rule(".tile.sealed").get("box-shadow")).toBe("var(--raised-card)");
 		expect(
 			rule(
-				"a:active, summary:active, .button:active, details[open] > summary",
+				"a:active, summary:active, .button:active, .tile:active, details[open] > summary",
 			).get("box-shadow"),
 		).toBe("var(--sunk-control)");
-		expect(rule(".panel, .project, .note").get("box-shadow")).toBe(
+		expect(rule(".panel, .project").get("box-shadow")).toBe(
 			"var(--raised-card)",
 		);
 		expect(rule(".url, .irreversible").get("box-shadow")).toBe(
 			"var(--sunk-surface)",
 		);
+		// The mark of a project rests in a hollow of its tile.
+		expect(rule(".monogram").get("box-shadow")).toBe("var(--sunk-surface)");
+	});
+
+	it("keeps what a script has yet to show out of view, whatever shape its class gives it", () => {
+		expect(rule("[hidden]").get("display")).toBe("none");
+		// The rule weighs as much as a class, so it comes after every rule that sets a way to lie out.
+		expect(
+			SHEET.slice(SHEET.indexOf("[hidden] {")).match(/display:/gu),
+		).toHaveLength(1);
 	});
 
 	it("leaves the service's name flat while pressed, as it is at rest", () => {
@@ -274,6 +288,13 @@ describe("the style sheet's colors", () => {
 		expect(rule('[aria-invalid="true"]').get("box-shadow")).toBe(
 			"inset 0 0 0 3px var(--alert), var(--sunk-surface)",
 		);
+	});
+
+	it("keeps the label of a badge readable", () => {
+		const badge = rule(".tile-new");
+
+		expect(badge.get("background-color")).toBe("var(--ink)");
+		expect(badge.get("color")).toBe("var(--paper)");
 	});
 
 	it("uses the faces a reader's system already has", () => {

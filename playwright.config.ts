@@ -20,6 +20,8 @@ export default defineConfig({
 	use: {
 		baseURL: ORIGIN,
 		locale: "en-US",
+		// Every measurement reads a page at rest; the tests of motion ask for motion themselves.
+		contextOptions: { reducedMotion: "reduce" },
 		trace: "retain-on-failure",
 		screenshot: "only-on-failure",
 	},

@@ -6,6 +6,7 @@ import {
 	PERFORMANCE_FLOOR,
 	type Report,
 } from "../../tools/lighthouse-verdict.ts";
+import { sampleData } from "../../tools/sample-data.ts";
 
 const send: AuditedPage = {
 	name: "send",
@@ -202,5 +203,21 @@ describe("the audited pages", () => {
 		for (const page of PAGES.filter((audited) => audited.indexed)) {
 			expect(page.account, page.name).toBeNull();
 		}
+	});
+
+	it("include one note that the sample's maker opened, which is the page that unfolds", () => {
+		const data = sampleData(0);
+		const read = new Set(
+			data.notes.filter((note) => note.readAt !== null).map((note) => note.id),
+		);
+		const note = PAGES.find((page) => page.name === "note");
+		const [, id] =
+			/^\/projects\/pocket-planner\/notes\/([0-9a-f-]{36})$/u.exec(
+				note?.path ?? "",
+			) ?? [];
+
+		expect(note?.account).toBe("maker-one");
+		expect(read.has(id ?? "")).toBe(true);
+		expect(PAGES).toHaveLength(10);
 	});
 });

@@ -90,6 +90,42 @@ describe("prepareState", () => {
 		);
 	});
 
+	it("keeps the data when a migration arrives after the ones that made it, and then counts a change to the new one", async () => {
+		await prepareState({ state, migrations, fresh: false });
+		await leaveData();
+		await writeFile(join(migrations, "0002_second.sql"), "CREATE TABLE b (x);");
+
+		expect(await prepareState({ state, migrations, fresh: false })).toBe(
+			"kept",
+		);
+		expect(await hasData()).toBe(true);
+
+		await writeFile(join(migrations, "0002_second.sql"), "CREATE TABLE b (y);");
+
+		expect(await prepareState({ state, migrations, fresh: false })).toBe(
+			"emptied-for-schema",
+		);
+	});
+
+	it("empties the state when a migration arrives before the ones that made it, or when one of them leaves", async () => {
+		await writeFile(join(migrations, "0002_second.sql"), "CREATE TABLE b (x);");
+		await prepareState({ state, migrations, fresh: false });
+		await leaveData();
+		await writeFile(join(migrations, "0000_zero.sql"), "CREATE TABLE z (x);");
+
+		expect(await prepareState({ state, migrations, fresh: false })).toBe(
+			"emptied-for-schema",
+		);
+
+		await leaveData();
+		await rm(join(migrations, "0002_second.sql"));
+
+		expect(await prepareState({ state, migrations, fresh: false })).toBe(
+			"emptied-for-schema",
+		);
+		expect(await hasData()).toBe(false);
+	});
+
 	it("empties a state that records no schema, as one made before the record existed", async () => {
 		await mkdir(state);
 		await leaveData();

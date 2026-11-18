@@ -46,7 +46,10 @@ export type Project = {
 	readonly status: ProjectStatus;
 };
 
-export type ProjectSummary = Project & { readonly noteCount: number };
+/** A project with the count of the notes its maker can still read, which is all the operator learns of them. */
+export type CountedProject = Project & { readonly noteCount: number };
+/** A project as its own maker meets it: with the count of its notes, and of those the maker hasn't opened yet. */
+export type ProjectSummary = CountedProject & { readonly unreadCount: number };
 export type ProjectForSender = Project & { readonly makerLogin: GithubLogin };
 
 export type Note = {
@@ -55,6 +58,17 @@ export type Note = {
 	readonly senderName: SenderName | null;
 	readonly createdAt: Instant;
 	readonly screening: Screening;
+	/** When its maker first opened the note, or null while it waits sealed. */
+	readonly readAt: Instant | null;
+};
+
+/** Enough of a note to lead to it: which one, and whether its maker opened it. */
+export type NoteRef = Pick<Note, "id" | "readAt">;
+
+/** The notes on either side of one note, in the order the project's page lists them. */
+export type Neighbors = {
+	readonly newer: NoteRef | null;
+	readonly older: NoteRef | null;
 };
 
 export type NotePage = {
@@ -105,8 +119,20 @@ function projectFrom(row: unknown): Project {
 	};
 }
 
-const NoteRow = z.object({
+const NoteRefRow = z.object({
 	id: z.string(),
+	read_at: z.number().nullable(),
+});
+
+function noteRefFrom(row: unknown): NoteRef {
+	const { id, read_at } = NoteRefRow.parse(row);
+	return {
+		id: stored(noteId(id), "note id"),
+		readAt: read_at === null ? null : stored(instant(read_at), "reading time"),
+	};
+}
+
+const NoteRow = NoteRefRow.extend({
 	text: z.string(),
 	sender_name: z.string().nullable(),
 	created_at: z.number(),
@@ -114,11 +140,11 @@ const NoteRow = z.object({
 });
 
 function noteFrom(row: unknown): Note {
-	const { id, text, sender_name, created_at, screening } = NoteRow.parse(row);
+	const { text, sender_name, created_at, screening } = NoteRow.parse(row);
 	const cleaned = noteText(text);
 	const named = senderName(sender_name ?? "");
 	return {
-		id: stored(noteId(id), "note id"),
+		...noteRefFrom(row),
 		text: stored(cleaned.ok ? cleaned.text : null, "note text"),
 		senderName: stored(named.ok ? { name: named.name } : null, "sender name")
 			.name,
@@ -256,26 +282,49 @@ export async function registerProject(
 	return holder === null ? "maker-full" : "slug-taken";
 }
 
-const SummaryRow = ProjectRow.extend({ note_count: z.number() });
+const SummaryRow = ProjectRow.extend({
+	note_count: z.number(),
+	unread_count: z.number(),
+});
+
+function summaryFrom(row: unknown): ProjectSummary {
+	const { note_count, unread_count } = SummaryRow.parse(row);
+	return {
+		...projectFrom(row),
+		noteCount: note_count,
+		unreadCount: unread_count,
+	};
+}
+
+/** A maker's projects with their counts; an erased note counts as neither a note nor an unread one. */
+const SUMMARIES = `SELECT p.id, p.slug, p.name, p.status,
+		(SELECT COUNT(*) FROM notes n WHERE n.project_id = p.id AND n.erased_at IS NULL) AS note_count,
+		(SELECT COUNT(*) FROM notes n WHERE n.project_id = p.id AND n.erased_at IS NULL AND n.read_at IS NULL) AS unread_count
+	FROM projects p
+	WHERE p.maker_id = ?1`;
 
 export async function projectsOf(
 	db: D1Database,
 	maker: MakerId,
 ): Promise<ProjectSummary[]> {
 	const { results } = await db
-		.prepare(
-			`SELECT p.id, p.slug, p.name, p.status,
-				(SELECT COUNT(*) FROM notes n WHERE n.project_id = p.id AND n.erased_at IS NULL) AS note_count
-			FROM projects p
-			WHERE p.maker_id = ?1
-			ORDER BY p.created_at, p.id`,
-		)
+		.prepare(`${SUMMARIES} ORDER BY p.created_at, p.id`)
 		.bind(maker)
 		.all();
-	return results.map((row) => ({
-		...projectFrom(row),
-		noteCount: SummaryRow.parse(row).note_count,
-	}));
+	return results.map(summaryFrom);
+}
+
+/** One project of the maker's with its counts, or nothing when the maker holds no such project. */
+export async function summaryOf(
+	db: D1Database,
+	maker: MakerId,
+	slug: ProjectSlug,
+): Promise<ProjectSummary | null> {
+	const row = await db
+		.prepare(`${SUMMARIES} AND p.slug = ?2`)
+		.bind(maker, slug)
+		.first();
+	return row === null ? null : summaryFrom(row);
 }
 
 /**
@@ -419,7 +468,7 @@ export async function setProjectStatus(
 /** What the operator reads about a maker: the account, whether it's blocked, and each project with its count of notes, never a note. */
 export type MakerForOperator = Maker & {
 	readonly blocked: boolean;
-	readonly projects: readonly ProjectSummary[];
+	readonly projects: readonly CountedProject[];
 };
 
 export async function makerForOperator(
@@ -439,7 +488,10 @@ export async function makerForOperator(
 	return {
 		...maker,
 		blocked: await isBlocked(db, maker.githubUserId),
-		projects: await projectsOf(db, maker.id),
+		// What a maker has opened is the maker's own business, so the operator's view leaves that count out.
+		projects: (await projectsOf(db, maker.id)).map(
+			({ unreadCount: _, ...counted }) => counted,
+		),
 	};
 }
 
@@ -558,7 +610,8 @@ export async function recordScreening(
 		.run();
 }
 
-const NOTE_COLUMNS = "n.id, n.text, n.sender_name, n.created_at, n.screening";
+const NOTE_COLUMNS =
+	"n.id, n.text, n.sender_name, n.created_at, n.screening, n.read_at";
 
 /** One page of the notes a maker can still read, most recent first, and the cursor of the next page when one exists. */
 export async function notesOf(
@@ -610,6 +663,57 @@ export async function noteOf(
 		.bind(note, maker, slug)
 		.first();
 	return row === null ? null : noteFrom(row);
+}
+
+/**
+ * Records that the maker opened a note, at the time of the first opening.
+ * Whether the maker holds such a note to read; opening one again changes nothing.
+ */
+export async function openNote(
+	db: D1Database,
+	maker: MakerId,
+	slug: ProjectSlug,
+	note: NoteId,
+	now: Instant,
+): Promise<boolean> {
+	const result = await db
+		.prepare(
+			`UPDATE notes SET read_at = COALESCE(read_at, ?1)
+			WHERE id = ?2 AND maker_id = ?3 AND erased_at IS NULL
+				AND project_id = (SELECT id FROM projects WHERE slug = ?4 AND maker_id = ?3)`,
+		)
+		.bind(now, note, maker, slug)
+		.run();
+	return result.meta.changes === 1;
+}
+
+/** The readable notes of the maker's project that the page lists right before and right after this one. */
+export async function neighborsOf(
+	db: D1Database,
+	maker: MakerId,
+	project: ProjectId,
+	note: Pick<Note, "id" | "createdAt">,
+): Promise<Neighbors> {
+	const beside = (side: "<" | ">", order: "DESC" | "ASC") =>
+		db
+			.prepare(
+				`SELECT n.id, n.read_at
+				FROM notes n
+				WHERE n.project_id = ?1 AND n.maker_id = ?2 AND n.erased_at IS NULL
+					AND (n.created_at ${side} ?3 OR (n.created_at = ?3 AND n.id ${side} ?4))
+				ORDER BY n.created_at ${order}, n.id ${order}
+				LIMIT 1`,
+			)
+			.bind(project, maker, note.createdAt, note.id);
+	const [newer, older] = await db.batch([
+		beside(">", "ASC"),
+		beside("<", "DESC"),
+	]);
+	const first = (rows: D1Result | undefined) => {
+		const row = rows?.results[0];
+		return row === undefined ? null : noteRefFrom(row);
+	};
+	return { newer: first(newer), older: first(older) };
 }
 
 /** Empties the text and the name and keeps the row; whether this call erased a note of the maker's project. */

@@ -58,6 +58,31 @@ async function rows<T>(sql: string): Promise<T[]> {
 	return (await env.DB.prepare(sql).all<T>()).results;
 }
 
+/** Opens the newest stored note as its maker does, and returns its id. */
+async function opened(
+	app: Harness,
+	cookies: string,
+	slug = "yomydev",
+): Promise<string> {
+	const [note] = await rows<{ id: string }>(
+		"SELECT id FROM notes ORDER BY created_at DESC, id DESC",
+	);
+	const reply = await app.post(
+		`/projects/${slug}/notes/${note?.id}/open`,
+		{},
+		{ cookies },
+	);
+	expect(reply.status).toBe(303);
+	return note?.id ?? "";
+}
+
+/** The scripts a page carries inside itself, each with the attributes of its element. */
+function inlineScripts(text: string): { attributes: string; code: string }[] {
+	return [
+		...text.matchAll(/<script(?![^>]*\bsrc=)([^>]*)>(.*?)<\/script>/gsu),
+	].map(([, attributes = "", code = ""]) => ({ attributes, code }));
+}
+
 describe("every response", () => {
 	useEmptyStorage();
 
@@ -100,6 +125,56 @@ describe("every response", () => {
 		expect(second.text).not.toContain(nonce);
 		expect(first.text).toContain(
 			'<link rel="preconnect" href="https://challenges.test"/>',
+		);
+	});
+
+	it("runs one small script of its own beside the send form, under the nonce that admits the widget", async () => {
+		const app = harness();
+		await registered(app, await app.signInAs(1));
+
+		const page = await app.get("/to/maker-1/yomydev");
+		const refused = await app.post(
+			"/to/maker-1/yomydev",
+			noteFields({ text: "" }),
+		);
+
+		for (const { text, response } of [page, refused]) {
+			const [own, ...others] = inlineScripts(text);
+			const nonce = /nonce="([0-9a-f]{64})"/u.exec(own?.attributes ?? "")?.[1];
+			expect(others).toEqual([]);
+			expect(nonce).toBeDefined();
+			expect(response.headers.get("content-security-policy")).toContain(
+				`script-src 'nonce-${nonce}' 'strict-dynamic';`,
+			);
+			// The script sends a returning sender on to the confirmation, and it stores nothing but a mark in the sender's own tab.
+			expect(own?.code).toContain("sessionStorage");
+			expect(own?.code).toContain("/sent");
+			expect(own?.code).not.toMatch(/<\/script|<!--|document\.cookie|fetch\(/u);
+		}
+		expect(
+			inlineScripts((await app.get("/to/maker-1/yomydev/sent")).text),
+		).toEqual([]);
+	});
+
+	it("runs one small script of its own on a project's page, which the policy admits by its digest", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies);
+
+		const { text, response, styles } = await app.get(
+			"/projects/yomydev",
+			cookies,
+		);
+
+		const [own, ...others] = inlineScripts(text);
+		expect(others).toEqual([]);
+		expect(own?.attributes).toBe("");
+		expect(own?.code).toContain("clipboard");
+		expect(own?.code).not.toMatch(
+			/<\/script|<!--|\/\*|document\.cookie|fetch\(/u,
+		);
+		expect(response.headers.get("content-security-policy")).toBe(
+			`default-src 'none'; style-src '${await styleHash(styles)}'; img-src 'self'; script-src '${await styleHash(own?.code ?? "")}'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
 		);
 	});
 
@@ -170,9 +245,10 @@ describe("every response", () => {
 			const { text } = await app.get(path, session);
 			expect(text.startsWith("<!DOCTYPE html>")).toBe(true);
 			expect(text).toContain('<html lang="en">');
-			// The service ships no script of its own: the one script on any page is the bot check's widget beside the send form.
+			// Two pages run a script: the send form has the bot check's widget and one of the service's own, and a project's page has the one that copies its link.
 			expect(count(text, /<script/gu)).toBe(
-				path === "/to/maker-1/yomydev" ? 1 : 0,
+				{ "/to/maker-1/yomydev": 2, "/projects/yomydev": 1 }[path as string] ??
+					0,
 			);
 			expect(count(text, /<title>/gu)).toBe(1);
 			expect(count(text, /<h1[\s>]/gu)).toBe(1);
@@ -184,6 +260,12 @@ describe("every response", () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 		await registered(app, cookies);
+		await app.post("/to/maker-1/yomydev", noteFields());
+		const [note] = await rows<{ id: string }>("SELECT id FROM notes");
+		const sealed = titleOf(
+			(await app.get(`/projects/yomydev/notes/${note?.id}`, cookies)).text,
+		);
+		await opened(app, cookies);
 		const titles = await Promise.all(
 			[
 				["/", undefined],
@@ -193,13 +275,15 @@ describe("every response", () => {
 				["/projects", cookies],
 				["/projects/yomydev", cookies],
 				["/projects/yomydev/settings", cookies],
+				[`/projects/yomydev/notes/${note?.id}`, cookies],
+				[`/projects/yomydev/notes/${note?.id}/erase`, cookies],
 				["/sign-in/callback", undefined],
 			].map(async ([path, session]) =>
 				titleOf((await app.get(path ?? "/", session)).text),
 			),
 		);
 
-		expect(new Set(titles).size).toBe(titles.length);
+		expect(new Set([...titles, sealed]).size).toBe(titles.length + 1);
 	});
 });
 
@@ -659,10 +743,42 @@ describe("a maker's projects", () => {
 		expect(reply.status).toBe(303);
 		expect(reply.response.headers.get("location")).toBe("/projects/little-app");
 		const { text } = await app.get("/projects", cookies);
-		expect(text).toContain("My little app");
-		expect(text).toContain(`${ORIGIN}/to/maker-1/little-app`);
-		expect(text).toContain(COPY.projects.noteCount(0));
+		// The list is a set of tiles, each with a mark made from the project's name; the link to share waits on the project's own page.
+		expect(text).toContain(
+			`<ul class="gallery"><li><a class="tile" href="/projects/little-app"><span class="monogram" aria-hidden="true">M</span><span class="tile-name">My little app</span><span class="tile-line">${COPY.projects.noteCount(0)}</span></a></li></ul>`,
+		);
+		expect(text).not.toContain(`${ORIGIN}/to/maker-1/little-app`);
 		expect(text).not.toContain(COPY.projects.empty);
+	});
+
+	it("counts on each tile the notes that wait sealed, and then all of them", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies, "yomydev", "émile's zine");
+		for (const n of [1, 2, 3]) {
+			app.ports.clock += 1000;
+			await app.post(
+				"/to/maker-1/yomydev",
+				noteFields({ submission: String(n).repeat(64) }),
+			);
+		}
+		await opened(app, cookies);
+
+		const waiting = await app.get("/projects", cookies);
+		for (const { id } of await rows<{ id: string }>("SELECT id FROM notes")) {
+			await app.post(`/projects/yomydev/notes/${id}/open`, {}, { cookies });
+		}
+		const read = await app.get("/projects", cookies);
+
+		// The mark is the name's first character as a capital, whatever script it comes from.
+		expect(waiting.text).toContain(
+			`<span class="monogram" aria-hidden="true">É</span><span class="tile-name">émile's zine</span><span class="tile-line"><span class="tile-new">${COPY.projects.newCount(2)}</span></span><span class="tile-soft">${COPY.projects.noteCount(3)}</span></a>`,
+		);
+		expect(count(waiting.markup, /<path class="heart"/gu)).toBe(1);
+		expect(read.text).toContain(
+			`<span class="tile-name">émile's zine</span><span class="tile-line">${COPY.projects.noteCount(3)}</span></a>`,
+		);
+		expect(read.text).not.toContain("tile-new");
 	});
 
 	it.each([
@@ -766,15 +882,15 @@ describe("a maker's projects", () => {
 		await registered(app, second, "app", "Second app");
 
 		const page = await app.get("/to/maker-2/app");
-		await app.post("/to/maker-2/app", noteFields({ text: "For the second" }));
+		await app.post("/to/maker-2/app", noteFields({ name: "For the second" }));
 
 		expect(headingOf(page.text)).toBe(COPY.send.heading("Second app"));
 		expect((await app.get("/projects/app", second)).text).toContain(
-			"For the second",
+			COPY.project.from("For the second"),
 		);
-		expect((await app.get("/projects/app", first)).text).not.toContain(
-			"For the second",
-		);
+		const other = await app.get("/projects/app", first);
+		expect(other.text).not.toContain("For the second");
+		expect(other.text).toContain(COPY.project.empty);
 	});
 
 	it("shows a maker only their own projects", async () => {
@@ -786,8 +902,9 @@ describe("a maker's projects", () => {
 
 		const { text } = await app.get("/projects", first);
 
-		expect(text).toContain("/to/maker-1/mine");
+		expect(text).toContain('href="/projects/mine"');
 		expect(text).not.toContain("/theirs");
+		expect(text).not.toContain("Theirs");
 		expect((await app.get("/projects/theirs", first)).status).toBe(404);
 		expect((await app.get("/projects/missing", first)).status).toBe(404);
 		expect((await app.get("/projects/Not%20A%20Slug", first)).status).toBe(404);
@@ -939,7 +1056,14 @@ describe("sending a note", () => {
 		expect(sent.status).toBe(200);
 		expect(headingOf(sent.text)).toBe(COPY.sent.heading);
 		expect(sent.text).toContain(COPY.sent.line("octocat"));
-		expect(sent.text).toContain('href="/to/octocat/yomydev"');
+		expect(sent.text).toContain(COPY.sent.done);
+		// One note is the whole errand, so the page offers no way back to the form.
+		expect(sent.text).not.toContain('href="/to/octocat/yomydev"');
+		expect(sent.text).not.toContain("<form");
+		// The heart stands in a ring and eight sparks, which only move for a reader who accepts motion.
+		expect(sent.markup).toContain(
+			`<div class="sent"><span class="burst heart" aria-hidden="true"><span class="ring"></span><span class="ring-gap"></span>${'<span class="spark"></span>'.repeat(8)}</span><svg class="icon heart"`,
+		);
 	});
 
 	it("sets no cookie for a sender", async () => {
@@ -1144,17 +1268,27 @@ describe("sending a note", () => {
 describe("a project's notes", () => {
 	useEmptyStorage();
 
-	it("shows the link to share and says that no note has arrived", async () => {
+	it("shows the link to share with a button that copies it, and says that no note has arrived", async () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 		await registered(app, cookies, "yomydev", "yomydev app");
 
 		const { status, text } = await app.get("/projects/yomydev", cookies);
 
+		const link = `${ORIGIN}/to/maker-1/yomydev`;
 		expect(status).toBe(200);
 		expect(headingOf(text)).toBe(COPY.project.heading("yomydev app"));
-		expect(text).toContain(`${ORIGIN}/to/maker-1/yomydev`);
+		expect(text).toContain(`<p class="url" id="project-link">${link}</p>`);
+		// The button stays out of view until the page's script shows it, so a page without scripts offers no button that does nothing.
+		expect(text).toContain(
+			`<button class="button" type="button" id="copy-link" data-copy="${link}" data-copied="${COPY.project.linkCopied}" hidden=""><span>${COPY.project.linkCopy}</span></button>`,
+		);
+		expect(text).toContain(
+			'<span class="quiet" id="copy-status" role="status">',
+		);
+		expect(text).toContain('<template id="copy-done">');
 		expect(text).toContain(COPY.project.empty);
+		expect(text).not.toContain('<ol class="letters">');
 		expect(text).toContain(COPY.project.linkLine);
 		expect(COPY.project.linkLine).toMatch(/public page.*README/u);
 	});
@@ -1171,9 +1305,10 @@ describe("a project's notes", () => {
 			`<a href="/projects/yomydev/settings">${COPY.project.settings}</a>`,
 		);
 		expect(text).not.toContain("/projects/yomydev/delete");
+		expect(text).not.toContain("/erase");
 	});
 
-	it("lists notes from the most recent with name and time", async () => {
+	it("shows each note as a sealed envelope, newest first, with who signed it and the day it came, and none of its words", async () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 		await registered(app, cookies);
@@ -1183,19 +1318,99 @@ describe("a project's notes", () => {
 			"/to/maker-1/yomydev",
 			noteFields({ text: "Second note", name: "", submission: "6".repeat(64) }),
 		);
+		const [first, second] = await rows<{ id: string }>(
+			"SELECT id FROM notes ORDER BY created_at",
+		);
 
 		const { text, markup } = await app.get("/projects/yomydev", cookies);
 
-		expect(text.indexOf("Second note")).toBeLessThan(
-			text.indexOf("First note"),
+		expect(text).toContain(
+			`<li><form method="post" action="/projects/yomydev/notes/${second?.id}/open"><button class="tile sealed" type="submit"><span class="tile-name">${COPY.project.unsigned}</span><time datetime="2023-11-14T22:14:20.000Z">2023-11-14</time><span class="tile-new">${COPY.project.sealed}</span></button></form></li>`,
 		);
-		expect(count(text, /<li class="note"/gu)).toBe(2);
-		// The heart beside the service's name is the page's one heart, however many notes it lists.
-		expect(count(markup, /<svg class="icon heart"/gu)).toBe(1);
-		expect(text).toContain('<p class="sender">Aiko</p>');
-		expect(text).toContain(COPY.project.anonymous);
-		expect(text).toMatch(/<time datetime="2023-11-14T22:14:20\.000Z">/u);
+		expect(text).toContain(
+			`<li><form method="post" action="/projects/yomydev/notes/${first?.id}/open"><button class="tile sealed" type="submit"><span class="tile-name">${COPY.project.from("Aiko")}</span>`,
+		);
+		expect(text.indexOf(COPY.project.unsigned)).toBeLessThan(
+			text.indexOf(COPY.project.from("Aiko")),
+		);
+		// An envelope keeps its words until its maker opens it.
+		expect(text).not.toContain("First note");
+		expect(text).not.toContain("Second note");
+		expect(text).toContain(COPY.project.tally(2, 2));
 		expect(text).not.toContain(COPY.project.empty);
+		// The heart beside the service's name is the page's one large heart; each sealed envelope carries a small one as its seal.
+		expect(count(markup, /<svg class="icon heart"/gu)).toBe(1);
+		expect(count(markup, /<path class="heart"/gu)).toBe(2);
+	});
+
+	it("opens a note on a post, shows its words on a page of its own, and then lists it as an open envelope", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies, "yomydev", "yomydev app");
+		await app.post("/to/maker-1/yomydev", noteFields());
+		const [note] = await rows<{ id: string }>("SELECT id FROM notes");
+		app.ports.clock += 5000;
+
+		const reply = await app.post(
+			`/projects/yomydev/notes/${note?.id}/open`,
+			{},
+			{ cookies },
+		);
+
+		expect(reply.status).toBe(303);
+		expect(reply.response.headers.get("location")).toBe(
+			`/projects/yomydev/notes/${note?.id}`,
+		);
+		expect(await rows("SELECT read_at FROM notes")).toEqual([
+			{ read_at: app.ports.clock },
+		]);
+		const letter = await app.get(
+			`/projects/yomydev/notes/${note?.id}`,
+			cookies,
+		);
+		expect(letter.status).toBe(200);
+		expect(headingOf(letter.text)).toBe(COPY.note.heading("yomydev app"));
+		expect(titleOf(letter.text)).toBe(
+			COPY.note.title("yomydev app", "Aiko", "2023-11-14 22:13 UTC"),
+		);
+		expect(letter.text).toContain(
+			'<article class="panel sheet"><p class="note-text">Thank you!</p><p class="sender">Aiko</p><p class="sheet-date"><time datetime="2023-11-14T22:13:20.000Z">2023-11-14 22:13 UTC</time></p></article>',
+		);
+		expect(letter.text).toContain(
+			`<a href="/projects/yomydev">${COPY.note.back}</a>`,
+		);
+		const list = await app.get("/projects/yomydev", cookies);
+		expect(list.text).toContain(
+			`<li><a class="tile" href="/projects/yomydev/notes/${note?.id}"><span class="tile-name">${COPY.project.from("Aiko")}</span><time datetime="2023-11-14T22:13:20.000Z">2023-11-14</time></a></li>`,
+		);
+		expect(list.text).not.toContain(COPY.project.sealed);
+		expect(list.text).toContain(COPY.project.tally(1, 0));
+		expect(count(list.markup, /<path class="heart"/gu)).toBe(0);
+	});
+
+	it("leaves a note sealed when a safe request asks for its page, and offers to open it there", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies, "yomydev", "yomydev app");
+		await app.post("/to/maker-1/yomydev", noteFields());
+		const [note] = await rows<{ id: string }>("SELECT id FROM notes");
+
+		const page = await app.get(`/projects/yomydev/notes/${note?.id}`, cookies);
+
+		expect(page.status).toBe(200);
+		expect(headingOf(page.text)).toBe(COPY.note.sealedHeading("yomydev app"));
+		expect(titleOf(page.text)).toBe(
+			COPY.note.sealedTitle("yomydev app", "2023-11-14 22:13 UTC"),
+		);
+		expect(page.text).toContain(COPY.note.sealedLine);
+		expect(page.text).toContain(
+			`<form method="post" action="/projects/yomydev/notes/${note?.id}/open"><p class="actions"><button class="button primary" type="submit">${COPY.note.open}</button></p></form>`,
+		);
+		expect(page.text).not.toContain("Thank you!");
+		expect(page.text).not.toContain("Aiko");
+		expect(await rows("SELECT read_at FROM notes")).toEqual([
+			{ read_at: null },
+		]);
 	});
 
 	it("shows markup in a note as inert text", async () => {
@@ -1206,12 +1421,19 @@ describe("a project's notes", () => {
 			"/to/maker-1/yomydev",
 			noteFields({ text: MARKUP, name: MARKUP.slice(0, 40) }),
 		);
+		const id = await opened(app, cookies);
 
-		const { text } = await app.get("/projects/yomydev", cookies);
+		const list = await app.get("/projects/yomydev", cookies);
+		const letter = await app.get(`/projects/yomydev/notes/${id}`, cookies);
 
-		expect(text).not.toContain("<script>alert");
-		expect(text).not.toContain("<img src=x");
-		expect(text).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+		for (const { text } of [list, letter]) {
+			expect(text).not.toContain("<script>alert");
+			expect(text).not.toContain("<img src=x");
+		}
+		expect(list.text).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+		expect(letter.text).toContain(
+			'<p class="note-text">&lt;script&gt;alert(1)&lt;/script&gt;',
+		);
 	});
 
 	it("still shows a stored note that holds a link, as inert text", async () => {
@@ -1222,11 +1444,11 @@ describe("a project's notes", () => {
 		await env.DB.prepare(
 			"UPDATE notes SET text = 'Stored before the rule: https://spam.test', sender_name = 'www.spam.test'",
 		).run();
-		const [note] = await rows<{ id: string }>("SELECT id FROM notes");
+		const id = await opened(app, cookies);
 
-		const page = await app.get("/projects/yomydev", cookies);
+		const page = await app.get(`/projects/yomydev/notes/${id}`, cookies);
 		const confirmation = await app.get(
-			`/projects/yomydev/notes/${note?.id}/erase`,
+			`/projects/yomydev/notes/${id}/erase`,
 			cookies,
 		);
 
@@ -1236,47 +1458,75 @@ describe("a project's notes", () => {
 		expect(confirmation.status).toBe(200);
 	});
 
-	it("folds a flagged note until the maker opens it", async () => {
+	it("marks a flagged note on its envelope without its sender's name, and folds its words on its page", async () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 		await registered(app, cookies);
 		app.ports.screeningAnswer = "flagged";
-		await app.post("/to/maker-1/yomydev", noteFields({ text: "Buy now" }));
-		app.ports.screeningAnswer = "clean";
 		await app.post(
 			"/to/maker-1/yomydev",
-			noteFields({ text: "Kind words", submission: "6".repeat(64) }),
+			noteFields({ text: "Buy now", name: "Rude name" }),
+		);
+		const [note] = await rows<{ id: string }>("SELECT id FROM notes");
+
+		const list = await app.get("/projects/yomydev", cookies);
+		const sealed = await app.get(
+			`/projects/yomydev/notes/${note?.id}`,
+			cookies,
+		);
+		await opened(app, cookies);
+		const letter = await app.get(
+			`/projects/yomydev/notes/${note?.id}`,
+			cookies,
 		);
 
-		const { text } = await app.get("/projects/yomydev", cookies);
-
-		const folded = /<details>(.*?)<\/details>/su.exec(text)?.[1] ?? "";
-		expect(count(text, /<details>/gu)).toBe(1);
+		// The screening may have flagged the name as much as the words, so the envelope shows neither.
+		expect(list.text).toContain(
+			`<span class="tile-name">${COPY.project.flaggedMark}</span>`,
+		);
+		for (const { text } of [list, sealed]) {
+			expect(text).not.toContain("Rude name");
+			expect(text).not.toContain("Buy now");
+		}
+		expect(sealed.text).toContain(COPY.project.flagged);
+		const folded = /<details>(.*?)<\/details>/su.exec(letter.text)?.[1] ?? "";
+		expect(count(letter.text, /<details>/gu)).toBe(1);
 		expect(folded).toContain(COPY.project.flagged);
 		expect(folded).toContain("Buy now");
-		expect(folded).not.toContain("Kind words");
-		expect(text).not.toMatch(/<details open/u);
+		expect(folded).toContain("Rude name");
+		expect(letter.text.replace(folded, "")).not.toContain("Rude name");
+		expect(titleOf(letter.text)).not.toContain("Rude name");
+		expect(letter.text).not.toMatch(/<details open/u);
 	});
 
-	it("lets the maker erase a flagged note without opening it", async () => {
+	it("lets the maker erase a flagged note without unfolding it, from the sealed page and from the opened one", async () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 		await registered(app, cookies);
 		app.ports.screeningAnswer = "flagged";
 		await app.post("/to/maker-1/yomydev", noteFields({ text: "Buy now" }));
 		const [note] = await rows<{ id: string }>("SELECT id FROM notes");
+		const erase = `<a href="/projects/yomydev/notes/${note?.id}/erase">${COPY.project.erase}</a>`;
 
-		const page = await app.get("/projects/yomydev", cookies);
+		const sealed = await app.get(
+			`/projects/yomydev/notes/${note?.id}`,
+			cookies,
+		);
+		await opened(app, cookies);
+		const letter = await app.get(
+			`/projects/yomydev/notes/${note?.id}`,
+			cookies,
+		);
 		const confirmation = await app.get(
 			`/projects/yomydev/notes/${note?.id}/erase`,
 			cookies,
 		);
 
-		const erase = `href="/projects/yomydev/notes/${note?.id}/erase"`;
-		const folded = /<details>(.*?)<\/details>/su.exec(page.text)?.[1] ?? "";
-		expect(page.text).toContain(erase);
+		expect(sealed.text).toContain(erase);
+		const folded = /<details>(.*?)<\/details>/su.exec(letter.text)?.[1] ?? "";
+		expect(letter.text).toContain(erase);
 		expect(folded).not.toContain(erase);
-		expect(page.text).not.toContain('<details class="note-options">');
+		expect(letter.text).not.toContain('<details class="note-options">');
 		const confirmFold =
 			/<details>(.*?)<\/details>/su.exec(confirmation.text)?.[1] ?? "";
 		expect(confirmFold).toContain("Buy now");
@@ -1293,7 +1543,7 @@ describe("a project's notes", () => {
 			await app.post(
 				"/to/maker-1/yomydev",
 				noteFields({
-					text: `Note number ${n}.`,
+					name: `Sender ${n}`,
 					submission: n.toString(16).padStart(64, "0"),
 				}),
 			);
@@ -1304,12 +1554,14 @@ describe("a project's notes", () => {
 			first.text,
 		)?.[1];
 
-		expect(count(first.text, /<li class="note"/gu)).toBe(NOTES_PER_PAGE);
+		expect(count(first.text, /<button class="tile sealed"/gu)).toBe(
+			NOTES_PER_PAGE,
+		);
 		expect(first.text).toContain(COPY.project.older);
 		expect(older).toBeDefined();
 		const second = await app.get(older ?? "", cookies);
-		expect(count(second.text, /<li class="note"/gu)).toBe(1);
-		expect(second.text).toContain("Note number 0.");
+		expect(count(second.text, /<button class="tile sealed"/gu)).toBe(1);
+		expect(second.text).toContain(COPY.project.from("Sender 0"));
 		expect(second.text).not.toContain(COPY.project.older);
 	});
 
@@ -1325,28 +1577,78 @@ describe("a project's notes", () => {
 		);
 
 		expect(status).toBe(200);
-		expect(count(text, /<li class="note"/gu)).toBe(1);
+		expect(count(text, /<button class="tile sealed"/gu)).toBe(1);
 	});
 
-	it("keeps the way to erase an ordinary note behind a disclosure of the note's own", async () => {
+	it("keeps the way to erase an ordinary note behind a disclosure on the note's page", async () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 		await registered(app, cookies);
 		await app.post("/to/maker-1/yomydev", noteFields());
-		const [note] = await rows<{ id: string }>("SELECT id FROM notes");
+		const id = await opened(app, cookies);
 
-		const { text } = await app.get("/projects/yomydev", cookies);
+		const { text } = await app.get(`/projects/yomydev/notes/${id}`, cookies);
 
 		const options =
 			/<details class="note-options">(.*?)<\/details>/su.exec(text)?.[1] ?? "";
-		const erase = `<a href="/projects/yomydev/notes/${note?.id}/erase">${COPY.project.erase}</a>`;
+		const erase = `<a href="/projects/yomydev/notes/${id}/erase">${COPY.project.erase}</a>`;
 		expect(options).toContain(`<summary>${COPY.project.options}</summary>`);
 		expect(options).toContain(erase);
 		expect(text.replace(options, "")).not.toContain(erase);
 		expect(text).not.toMatch(/<details[^>]*open/u);
 	});
 
-	it("lets no other maker read, erase, or delete", async () => {
+	it("leads from a note to the ones beside it: by a link to a read one, and by a post to a sealed one", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies);
+		for (const n of [1, 2, 3]) {
+			app.ports.clock += 1000;
+			await app.post(
+				"/to/maker-1/yomydev",
+				noteFields({ submission: String(n).repeat(64) }),
+			);
+		}
+		const [oldest, middle, newest] = await rows<{ id: string }>(
+			"SELECT id FROM notes ORDER BY created_at",
+		);
+		const at = (id: string | undefined) => `/projects/yomydev/notes/${id}`;
+		for (const note of [oldest, middle]) {
+			await app.post(`${at(note?.id)}/open`, {}, { cookies });
+		}
+
+		const page = await app.get(at(middle?.id), cookies);
+		const end = await app.get(at(oldest?.id), cookies);
+
+		const beside = (text: string) =>
+			new RegExp(
+				`<nav class="beside" aria-label="${COPY.note.besideLabel}">(.*?)</nav>`,
+				"su",
+			).exec(text)?.[1] ?? null;
+		expect(beside(page.text)).toBe(
+			`<form method="post" action="${at(newest?.id)}/open"><button class="button" type="submit">${COPY.note.openNewer}</button></form><a href="${at(oldest?.id)}">${COPY.note.older}</a>`,
+		);
+		expect(beside(end.text)).toBe(
+			`<a href="${at(middle?.id)}">${COPY.note.newer}</a>`,
+		);
+		expect(
+			await rows("SELECT read_at FROM notes WHERE read_at IS NULL"),
+		).toHaveLength(1);
+	});
+
+	it("shows no list of neighbors beside a project's one note", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies);
+		await app.post("/to/maker-1/yomydev", noteFields());
+		const id = await opened(app, cookies);
+
+		const { text } = await app.get(`/projects/yomydev/notes/${id}`, cookies);
+
+		expect(count(text, /<nav/gu)).toBe(1);
+	});
+
+	it("lets no other maker read, open, erase, or delete", async () => {
 		const app = harness();
 		const owner = await app.signInAs(1);
 		const other = await app.signInAs(2);
@@ -1359,6 +1661,12 @@ describe("a project's notes", () => {
 			await app.get("/projects/yomydev/settings", other),
 			await app.get("/projects/yomydev/delete", other),
 			await app.post("/projects/yomydev/delete", {}, { cookies: other }),
+			await app.get(`/projects/yomydev/notes/${note?.id}`, other),
+			await app.post(
+				`/projects/yomydev/notes/${note?.id}/open`,
+				{},
+				{ cookies: other },
+			),
 			await app.get(`/projects/yomydev/notes/${note?.id}/erase`, other),
 			await app.post(
 				`/projects/yomydev/notes/${note?.id}/erase`,
@@ -1368,14 +1676,45 @@ describe("a project's notes", () => {
 		];
 
 		expect(replies.map((reply) => reply.status)).toEqual([
-			404, 404, 404, 404, 404, 404,
+			404, 404, 404, 404, 404, 404, 404, 404,
 		]);
 		expect(replies.every((reply) => !reply.text.includes("Thank you!"))).toBe(
 			true,
 		);
 		expect(await rows("SELECT 1 FROM projects")).toHaveLength(1);
-		expect(await rows("SELECT text FROM notes")).toEqual([
-			{ text: "Thank you!" },
+		expect(await rows("SELECT text, read_at FROM notes")).toEqual([
+			{ text: "Thank you!", read_at: null },
+		]);
+	});
+
+	it("answers one maker's note under another maker's project of the same link ending as it answers an unknown note", async () => {
+		const app = harness();
+		const owner = await app.signInAs(1);
+		const other = await app.signInAs(2);
+		await registered(app, owner);
+		await registered(app, other);
+		await app.post("/to/maker-1/yomydev", noteFields());
+		const [note] = await rows<{ id: string }>("SELECT id FROM notes");
+
+		const theirs = await app.get(`/projects/yomydev/notes/${note?.id}`, other);
+		const unknown = await app.get(
+			"/projects/yomydev/notes/cccccccc-0000-4000-8000-000000000009",
+			other,
+		);
+		const opening = await app.post(
+			`/projects/yomydev/notes/${note?.id}/open`,
+			{},
+			{ cookies: other },
+		);
+
+		for (const reply of [theirs, unknown]) {
+			expect(reply.status).toBe(303);
+			expect(reply.response.headers.get("location")).toBe("/projects/yomydev");
+			expect(reply.text).toBe("");
+		}
+		expect(opening.status).toBe(404);
+		expect(await rows("SELECT read_at FROM notes")).toEqual([
+			{ read_at: null },
 		]);
 	});
 
@@ -1385,12 +1724,15 @@ describe("a project's notes", () => {
 		await registered(app, cookies);
 		await app.post("/to/maker-1/yomydev", noteFields());
 		await env.DB.prepare("UPDATE projects SET status = 'suspended'").run();
+		const id = await opened(app, cookies);
 
 		const page = await app.get("/projects/yomydev", cookies);
+		const letter = await app.get(`/projects/yomydev/notes/${id}`, cookies);
 		const list = await app.get("/projects", cookies);
 
 		expect(page.text).toContain(COPY.project.suspended);
-		expect(page.text).toContain("Thank you!");
+		expect(page.text).toContain(COPY.project.from("Aiko"));
+		expect(letter.text).toContain("Thank you!");
 		expect(list.text).toContain(COPY.projects.suspended);
 	});
 });
@@ -1608,6 +1950,28 @@ describe("the navigation", () => {
 		}
 	});
 
+	it("names the second navigation of a note's page, which leads to the notes beside it", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies);
+		for (const n of [1, 2]) {
+			app.ports.clock += 1000;
+			await app.post(
+				"/to/maker-1/yomydev",
+				noteFields({ submission: String(n).repeat(64) }),
+			);
+		}
+		const id = await opened(app, cookies);
+
+		const { text } = await app.get(`/projects/yomydev/notes/${id}`, cookies);
+
+		expect(
+			[...text.matchAll(/<nav[^>]*aria-label="([^"]*)"/gu)].map(
+				([, label]) => label,
+			),
+		).toEqual([COPY.nav.label, COPY.note.besideLabel]);
+	});
+
 	it.each(["/", "/to/maker-1/yomydev", "/nowhere", "/account-deleted"])(
 		"shows a visitor without a session no navigation on %s",
 		async (path) => {
@@ -1622,7 +1986,7 @@ describe("the navigation", () => {
 describe("erasing a note", () => {
 	useEmptyStorage();
 
-	it("asks first, showing the note and a way to keep it", async () => {
+	it("asks first, showing the note and a way to keep it that leads back to the note", async () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 		await registered(app, cookies);
@@ -1638,7 +2002,9 @@ describe("erasing a note", () => {
 		expect(headingOf(text)).toBe(COPY.erase.heading);
 		expect(text).toContain("Thank you!");
 		expect(text).toContain(COPY.erase.confirm);
-		expect(text).toContain('href="/projects/yomydev"');
+		expect(text).toContain(
+			`<a href="/projects/yomydev/notes/${note?.id}">${COPY.erase.keep}</a>`,
+		);
 		expect(await rows("SELECT text FROM notes")).toEqual([
 			{ text: "Thank you!" },
 		]);
@@ -1663,23 +2029,64 @@ describe("erasing a note", () => {
 			{ text: "", sender_name: null },
 		]);
 		const page = await app.get("/projects/yomydev", cookies);
-		expect(page.text).not.toContain("Thank you!");
+		expect(page.text).not.toContain(COPY.project.from("Aiko"));
 		expect(page.text).toContain(COPY.project.empty);
 	});
 
+	it("leads a maker who goes back to an erased note on to the project's notes", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies);
+		await app.post("/to/maker-1/yomydev", noteFields());
+		const id = await opened(app, cookies);
+		await app.post(`/projects/yomydev/notes/${id}/erase`, {}, { cookies });
+
+		for (const path of [
+			`/projects/yomydev/notes/${id}`,
+			`/projects/yomydev/notes/${id}/erase`,
+		]) {
+			const reply = await app.get(path, cookies);
+
+			expect(reply.status, path).toBe(303);
+			expect(reply.response.headers.get("location"), path).toBe(
+				"/projects/yomydev",
+			);
+		}
+	});
+
 	it.each(["not-an-id", "cccccccc-0000-4000-8000-000000000009"])(
-		"answers the unknown note %s with the not-found page",
+		"leads from the unknown note %s to the project's notes, and changes nothing on a post",
 		async (id) => {
 			const app = harness();
 			const cookies = await app.signInAs(1);
 			await registered(app, cookies);
 
+			for (const path of [
+				`/projects/yomydev/notes/${id}`,
+				`/projects/yomydev/notes/${id}/erase`,
+			]) {
+				const reply = await app.get(path, cookies);
+
+				expect(reply.status, path).toBe(303);
+				expect(reply.response.headers.get("location"), path).toBe(
+					"/projects/yomydev",
+				);
+			}
+			for (const act of ["erase", "open"]) {
+				expect(
+					(
+						await app.post(
+							`/projects/yomydev/notes/${id}/${act}`,
+							{},
+							{ cookies },
+						)
+					).status,
+					act,
+				).toBe(404);
+			}
+			// A note's page under a project the maker doesn't hold stays the not-found page.
 			expect(
-				(await app.get(`/projects/yomydev/notes/${id}/erase`, cookies)).status,
-			).toBe(404);
-			expect(
-				(await app.post(`/projects/yomydev/notes/${id}/erase`, {}, { cookies }))
-					.status,
+				(await app.get(`/projects/missing/notes/${id}`, cookies)).status,
 			).toBe(404);
 		},
 	);

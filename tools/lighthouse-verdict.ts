@@ -1,3 +1,5 @@
+import { sampleData, sampleProjectId } from "./sample-data.ts";
+
 /** What Lighthouse reports for one page, reduced to what the gate reads. */
 export type Report = {
 	readonly categories: Readonly<
@@ -24,6 +26,17 @@ export type AuditedPage = {
 	readonly account: string | null;
 };
 
+/**
+ * A note of the first sample project that the sample marks as read, so its page shows the opened note.
+ * Which notes the sample seals depends on no clock, so any moment gives the same one.
+ */
+const READ_NOTE =
+	sampleData(0).notes.find(
+		(note) =>
+			note.projectId === sampleProjectId("maker-one", "pocket-planner") &&
+			note.readAt !== null,
+	)?.id ?? "";
+
 /** The pages the gate audits: each one a stranger opens, and the kinds of page a maker opens. */
 export const PAGES: readonly AuditedPage[] = [
 	{ name: "introduction", path: "/", indexed: true, account: null },
@@ -45,6 +58,12 @@ export const PAGES: readonly AuditedPage[] = [
 	{
 		name: "notes",
 		path: "/projects/moss-garden",
+		indexed: false,
+		account: "maker-one",
+	},
+	{
+		name: "note",
+		path: `/projects/pocket-planner/notes/${READ_NOTE}`,
 		indexed: false,
 		account: "maker-one",
 	},

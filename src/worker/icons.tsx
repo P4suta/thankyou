@@ -1,5 +1,5 @@
 /*
- * The shapes below come from Feather 4.29.2 (https://feathericons.com), unchanged, under the MIT License:
+ * The shapes of `FEATHER` below come from Feather 4.29.2 (https://feathericons.com), unchanged, under the MIT License:
  *
  * The MIT License (MIT)
  *
@@ -61,6 +61,12 @@ export const FEATHER = {
 		'<line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline>',
 	"arrow-down":
 		'<line x1="12" y1="5" x2="12" y2="19"></line><polyline points="19 12 12 19 5 12"></polyline>',
+	"arrow-right":
+		'<line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline>',
+	copy: '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>',
+	check: '<polyline points="20 6 9 17 4 12"></polyline>',
+	inbox:
+		'<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>',
 	// trash-2
 	trash:
 		'<polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line>',
@@ -86,9 +92,22 @@ export const FEATHER = {
 		'<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line>',
 } as const;
 
-export type IconName = keyof typeof FEATHER;
+/**
+ * The two envelopes that Feather lacks, drawn for this service on Feather's grid and with its line.
+ * A sealed envelope is Feather's `mail` with a small heart over the tip of its flap, which the sheet colors as it colors every heart.
+ * An open envelope is a body with its flap raised.
+ */
+export const DRAWN = {
+	"mail-new": `${FEATHER.mail}<path class="heart" fill="currentColor" stroke="none" d="M12 17.5l-3.2-3.1a2.1 2.1 0 0 1 3-3l.2.2.2-.2a2.1 2.1 0 0 1 3 3z"></path>`,
+	"mail-open":
+		'<path d="M2 10v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-9"></path><polyline points="2 10 12 3 22 10"></polyline><polyline points="2 10 12 16 22 10"></polyline>',
+} as const;
 
-export const ICON_NAMES = Object.keys(FEATHER) as IconName[];
+const SHAPES = { ...FEATHER, ...DRAWN } as const;
+
+export type IconName = keyof typeof SHAPES;
+
+export const ICON_NAMES = Object.keys(SHAPES) as IconName[];
 
 const DEFAULT_SIZE = 20;
 
@@ -114,7 +133,7 @@ export const Icon = ({
 			aria-hidden="true"
 			focusable="false"
 		>
-			{raw(FEATHER[name])}
+			{raw(SHAPES[name])}
 		</svg>
 	) : (
 		<svg
@@ -130,6 +149,6 @@ export const Icon = ({
 			aria-hidden="true"
 			focusable="false"
 		>
-			{raw(FEATHER[name])}
+			{raw(SHAPES[name])}
 		</svg>
 	);

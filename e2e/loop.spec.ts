@@ -60,24 +60,59 @@ test("a maker registers a project, a sender thanks them without an account, and 
 	).toBeVisible();
 	await expect(sender.getByText(COPY.sent.line(login))).toBeVisible();
 	expect(await sender.context().cookies()).toEqual([]);
+	// One note is the whole errand: the way back leads to the confirmation again, and never to the form that sent the note.
+	await sender.goBack();
+	await expect(sender).toHaveURL(new RegExp(`/to/${login}/${slug}/sent$`, "u"));
+	await expect(
+		sender.getByRole("heading", { level: 1, name: COPY.sent.heading }),
+	).toBeVisible();
+	await expect(sender.getByLabel(COPY.send.textLabel)).toHaveCount(0);
+	expect(await sender.context().cookies()).toEqual([]);
+	// A fresh visit to the link starts over with an empty form.
+	await sender.goto(`/to/${login}/${slug}`);
+	await expect(sender.getByLabel(COPY.send.textLabel)).toHaveValue("");
 
 	await page.reload();
-	const note = page.getByRole("listitem").filter({ hasText: "It helped." });
-	await expect(note).toContainText("Thank you for the loop!");
-	await expect(note).toContainText("Aiko");
+	// The note waits as a sealed envelope that shows who signed it and none of its words.
+	const sealed = page.getByRole("button", { name: COPY.project.from("Aiko") });
+	await expect(sealed).toContainText(COPY.project.sealed);
+	await expect(page.getByText("It helped.")).toHaveCount(0);
+	await sealed.click();
+	await expect(
+		page.getByRole("heading", {
+			level: 1,
+			name: COPY.note.heading("Loop project"),
+		}),
+	).toBeVisible();
+	const sheet = page.getByRole("article");
+	await expect(sheet).toContainText("Thank you for the loop!");
+	await expect(sheet).toContainText("It helped.");
+	await expect(sheet).toContainText("Aiko");
+
+	// The way back shows the envelope as it is now: open.
+	await page.goBack();
+	await expect(page).toHaveURL(new RegExp(`/projects/${slug}$`, "u"));
+	const opened = page.getByRole("link", { name: COPY.project.from("Aiko") });
+	await expect(opened).toBeVisible();
+	await expect(page.getByText(COPY.project.sealed)).toHaveCount(0);
+	await opened.click();
 
 	await expect(
-		note.getByRole("link", { name: COPY.project.erase }),
+		page.getByRole("link", { name: COPY.project.erase }),
 	).toHaveCount(0);
-	await note.getByText(COPY.project.options).click();
-	await note.getByRole("link", { name: COPY.project.erase }).click();
+	await page.getByText(COPY.project.options).click();
+	await page.getByRole("link", { name: COPY.project.erase }).click();
 	await expect(
 		page.getByRole("heading", { level: 1, name: COPY.erase.heading }),
 	).toBeVisible();
 	await expect(page.getByText("It helped.")).toBeVisible();
 	await page.getByRole("button", { name: COPY.erase.confirm }).click();
 	await expect(page).toHaveURL(new RegExp(`/projects/${slug}$`, "u"));
-	await expect(page.getByText("It helped.")).toHaveCount(0);
+	await expect(page.getByText(COPY.project.from("Aiko"))).toHaveCount(0);
+	await expect(page.getByText(COPY.project.empty)).toBeVisible();
+	// The way back from there leads to no page for a note that's gone: it lands on the project's notes.
+	await page.goBack();
+	await expect(page).toHaveURL(new RegExp(`/projects/${slug}$`, "u"));
 	await expect(page.getByText(COPY.project.empty)).toBeVisible();
 
 	await expect(
@@ -98,6 +133,34 @@ test("a maker registers a project, a sender thanks them without an account, and 
 	await expect(
 		sender.getByRole("heading", { level: 1, name: COPY.notFound.heading }),
 	).toBeVisible();
+});
+
+test("a refused note leaves the way back to the form open, and a sent one closes it", async ({
+	page,
+	browser,
+}) => {
+	const slug = freshSlug();
+	const login = await signIn(page);
+	await registerProject(page, "Return project", slug);
+	const sender = await senderPage(browser);
+	const form = new RegExp(`/to/${login}/${slug}$`, "u");
+
+	await sendNote(sender, login, slug, "See https://example.com/page");
+	await expect(
+		sender.getByText(COPY.send.errors["text-has-link"]),
+	).toBeVisible();
+	await sender.goBack();
+	await expect(sender).toHaveURL(form);
+	await expect(sender.getByLabel(COPY.send.textLabel)).toBeVisible();
+
+	await sender.getByLabel(COPY.send.textLabel).fill("Thank you, plainly.");
+	await sender.getByRole("button", { name: COPY.send.submit }).click();
+	await expect(
+		sender.getByRole("heading", { level: 1, name: COPY.sent.heading }),
+	).toBeVisible();
+	await sender.goBack();
+	await expect(sender).toHaveURL(new RegExp(`/to/${login}/${slug}/sent$`, "u"));
+	await expect(sender.getByLabel(COPY.send.textLabel)).toHaveCount(0);
 });
 
 test("a maker signs out from the account page, and deletes the account from there", async ({
@@ -154,11 +217,15 @@ test("a flagged note reaches its maker folded, and another maker sees nothing of
 		sender.getByRole("heading", { level: 1, name: COPY.sent.heading }),
 	).toBeVisible();
 
-	// The screening finishes after the sender has their answer, so the fold appears a moment later.
+	// The screening finishes after the sender has their answer, so the warning appears on the envelope a moment later.
+	const warned = page.getByRole("button", { name: COPY.project.flaggedMark });
 	await expect(async () => {
 		await page.reload();
-		await expect(page.getByText(COPY.project.flagged)).toBeVisible();
+		await expect(warned).toBeVisible();
 	}).toPass();
+	await warned.click();
+	// Opening the envelope still shows none of the words: they wait behind a fold of their own.
+	await expect(page.getByText(COPY.project.flagged)).toBeVisible();
 	await expect(page.getByText("Buy my course")).toBeHidden();
 	await page.getByText(COPY.project.flagged).click();
 	await expect(page.getByText("Buy my course")).toBeVisible();

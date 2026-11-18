@@ -164,6 +164,7 @@ describe("notes", () => {
 			"created_at",
 			"erased_at",
 			"screening",
+			"read_at",
 		]);
 	});
 

@@ -111,6 +111,9 @@ describe("the terms and the privacy notice", () => {
 		for (const party of ["Cloudflare", "GitHub", "TypeSafe"]) {
 			expect(text).toContain(party);
 		}
+		// The script beside the send form leaves a mark in the sender's tab, and the notice says so and says where it stays.
+		expect(text).toMatch(/keeps a mark in the tab you sent from/u);
+		expect(text).toMatch(/reaches no server and ends with the tab/u);
 	});
 
 	it("gives the two pages titles of their own", async () => {

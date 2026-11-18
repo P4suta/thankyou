@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { FEATHER, ICON_NAMES } from "../../src/worker/icons.tsx";
+import { DRAWN, FEATHER, ICON_NAMES } from "../../src/worker/icons.tsx";
 import { useEmptyStorage } from "./d1.ts";
 import { count, harness, ICON, type Reply } from "./harness.ts";
 import { aGithubUserId, aLogin } from "./support.ts";
@@ -27,15 +27,22 @@ function expectOneIconEach(reply: Reply, where: string): number {
 }
 
 describe("the icons", () => {
-	it("are Feather's shapes, each drawn with shapes alone", () => {
-		expect(ICON_NAMES.length).toBeGreaterThanOrEqual(25);
+	it("are drawn with shapes alone: Feather's, and two envelopes that Feather lacks", () => {
+		const shapes = { ...FEATHER, ...DRAWN };
+		expect(Object.keys(FEATHER).length).toBeGreaterThanOrEqual(29);
+		expect(Object.keys(DRAWN).sort()).toEqual(["mail-new", "mail-open"]);
+		expect(ICON_NAMES.sort()).toEqual(Object.keys(shapes).sort());
 		for (const name of ICON_NAMES) {
-			expect(FEATHER[name], name).toMatch(
+			expect(shapes[name], name).toMatch(
 				/^(?:<(?:path|circle|rect|line|polyline|polygon)\b[^<>]*><\/(?:path|circle|rect|line|polyline|polygon)>)+$/u,
 			);
 			// A style attribute would need a looser policy, and a script or a link would be no shape.
-			expect(FEATHER[name], name).not.toMatch(/style=|href|on[a-z]+=/u);
+			expect(shapes[name], name).not.toMatch(/style=|href|on[a-z]+=/u);
 		}
+		// The sealed envelope is Feather's own with a heart for its seal, and the open one shares no shape with it.
+		expect(DRAWN["mail-new"].startsWith(FEATHER.mail)).toBe(true);
+		expect(DRAWN["mail-new"]).toContain('<path class="heart"');
+		expect(DRAWN["mail-open"]).not.toContain(FEATHER.mail);
 	});
 });
 
@@ -65,7 +72,25 @@ describe("every control", () => {
 			submission: "6".repeat(64),
 			"cf-turnstile-response": "widget-token",
 		});
+		const sealedList = await app.get("/projects/yomydev", cookies);
+		const sealedNote = await app.get(
+			`/projects/yomydev/notes/${note?.id}`,
+			cookies,
+		);
+		await app.post(`/projects/yomydev/notes/${note?.id}/open`, {}, { cookies });
+		await app.post("/to/octocat/yomydev", {
+			text: "And one more.",
+			name: "",
+			submission: "7".repeat(64),
+			"cf-turnstile-response": "widget-token",
+		});
 		const pages: [string, Reply][] = [
+			["notes, one sealed", sealedList],
+			["note, sealed", sealedNote],
+			[
+				"note, open, beside a sealed one",
+				await app.get(`/projects/yomydev/notes/${note?.id}`, cookies),
+			],
 			["introduction", await app.get("/")],
 			["introduction, signed in", await app.get("/", cookies)],
 			["not found", await app.get("/nowhere")],
@@ -106,9 +131,19 @@ describe("every control", () => {
 			seen += expectOneIconEach(reply, where);
 		}
 		// The sweep met the links, the buttons, the fold, and the labels, and not a handful of them.
-		expect(seen).toBeGreaterThan(80);
-		const notes = pages.find(([where]) => where === "notes")?.[1].markup ?? "";
-		expect(count(notes, /<summary\b/gu)).toBe(1);
+		expect(seen).toBeGreaterThan(100);
+		const markupOf = (name: string) =>
+			pages.find(([where]) => where === name)?.[1].markup ?? "";
+		// It met the button that copies a link, an envelope of each kind, the fold of a note, and the post that opens the note beside it.
+		expect(
+			count(markupOf("notes"), /<button class="button" type="button"/gu),
+		).toBe(1);
+		expect(count(markupOf("notes"), /<a class="tile"/gu)).toBe(1);
+		expect(count(markupOf("notes"), /<button class="tile sealed"/gu)).toBe(1);
+		expect(count(markupOf("projects"), /<a class="tile"/gu)).toBe(1);
+		const letter = markupOf("note, open, beside a sealed one");
+		expect(count(letter, /<summary\b/gu)).toBe(1);
+		expect(count(letter, /<button class="button" type="submit"/gu)).toBe(1);
 		expect(count(refused.markup, /<label\b/gu)).toBe(2);
 	});
 

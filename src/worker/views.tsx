@@ -12,12 +12,15 @@ import { Icon, type IconName } from "./icons.tsx";
 import type {
 	BlockedAccount,
 	MakerForOperator,
+	Neighbors,
 	Note,
+	NoteRef,
 	Project,
 	ProjectForSender,
 	ProjectSummary,
 	StoppedProject,
 } from "./repository.ts";
+import { COPY_LINK, SENT_RETURN } from "./scripts.ts";
 import { SHEET } from "./sheet.ts";
 
 /** What every page shows around its content, whichever page it is. */
@@ -56,12 +59,8 @@ const Go = ({
 }: {
 	readonly to: string;
 	readonly icon: IconName;
-	/** How the link stands out: as a button of its page, or as the project's name in a list. */
-	readonly kind?:
-		| "button"
-		| "button primary"
-		| "button danger"
-		| "project-name";
+	/** How the link stands out among the links of its page. */
+	readonly kind?: "button" | "button primary" | "button danger";
 	readonly children: Child;
 }) => (
 	<a class={kind} href={to}>
@@ -372,28 +371,39 @@ export const SendPage = ({
 					</Act>
 				</p>
 			</form>
+			{/* A sender who goes back after sending meets the confirmation; the response's nonce admits this script as it admits the widget's. */}
+			<script nonce={nonce}>{raw(SENT_RETURN)}</script>
 		</Page>
 	);
 };
 
 /** The heart that confirms a sent note is the one large ornament of the service. */
-const SENT_HEART_PX = 56;
+const SENT_HEART_PX = 72;
+/** The sparks that leave the heart as the note goes, one for each eighth of a turn. */
+const SPARKS = 8;
 
+/**
+ * One note is the whole errand, so the page confirms it and offers no second one.
+ * The ring and the sparks rest out of view, and they move only for a reader who accepts motion.
+ */
 export const SentPage = ({
 	project,
 }: {
 	readonly project: ProjectForSender;
 }) => (
 	<Page title={COPY.sent.title} heading={COPY.sent.heading}>
-		<p class="sent">
+		<div class="sent">
+			<span class="burst heart" aria-hidden="true">
+				<span class="ring"></span>
+				<span class="ring-gap"></span>
+				{Array.from({ length: SPARKS }, () => (
+					<span class="spark"></span>
+				))}
+			</span>
 			<Icon name="heart" size={SENT_HEART_PX} />
-			{COPY.sent.line(project.makerLogin)}
-		</p>
-		<p>
-			<Go to={sendPath(project)} icon="pencil">
-				{COPY.sent.again}
-			</Go>
-		</p>
+		</div>
+		<p>{COPY.sent.line(project.makerLogin)}</p>
+		<p class="hint">{COPY.sent.done}</p>
 	</Page>
 );
 
@@ -407,38 +417,58 @@ export const ClosedPage = ({ project }: { readonly project: Project }) => (
 	</Page>
 );
 
+const GRAPHEMES = new Intl.Segmenter("en", { granularity: "grapheme" });
+
+/** The mark on a project's tile: the first character of its name as a capital, whatever script the name comes from. */
+export function monogram(name: string): string {
+	const [first] = GRAPHEMES.segment(name);
+	return (first?.segment ?? "").toLocaleUpperCase("en");
+}
+
+/** What a project's tile says of its notes: how many wait sealed, then how many there are; the envelope shows which. */
+const TileCounts = ({ project }: { readonly project: ProjectSummary }) =>
+	project.unreadCount > 0 ? (
+		<>
+			<span class="tile-line">
+				<Icon name="mail-new" />
+				<span class="tile-new">
+					{COPY.projects.newCount(project.unreadCount)}
+				</span>
+			</span>
+			<span class="tile-soft">
+				{COPY.projects.noteCount(project.noteCount)}
+			</span>
+		</>
+	) : (
+		<span class="tile-line">
+			<Icon name={project.noteCount === 0 ? "inbox" : "mail-open"} />
+			{COPY.projects.noteCount(project.noteCount)}
+		</span>
+	);
+
 export const ProjectsPage = ({
-	login,
-	origin,
 	projects,
 }: {
-	readonly login: string;
-	readonly origin: string;
 	readonly projects: readonly ProjectSummary[];
 }) => (
 	<Page title={COPY.projects.title} heading={COPY.projects.heading}>
 		{projects.length === 0 ? (
 			<p>{COPY.projects.empty}</p>
 		) : (
-			<ul class="projects">
+			<ul class="gallery">
 				{projects.map((project) => (
-					<li class="project">
-						<Go
-							to={`/projects/${project.slug}`}
-							icon="folder"
-							kind="project-name"
-						>
-							{project.name}
-						</Go>
-						<span class="url">
-							{origin + sendPath({ makerLogin: login, slug: project.slug })}
-						</span>
-						<span class="count">
-							{COPY.projects.noteCount(project.noteCount)}
-						</span>
-						{project.status === "suspended" ? (
-							<span class="notice">{COPY.projects.suspended}</span>
-						) : null}
+					<li>
+						<a class="tile" href={`/projects/${project.slug}`}>
+							{/* The name right after it says more than the mark, so assistive technology skips the mark. */}
+							<span class="monogram" aria-hidden="true">
+								{monogram(project.name)}
+							</span>
+							<span class="tile-name">{project.name}</span>
+							<TileCounts project={project} />
+							{project.status === "suspended" ? (
+								<span class="tile-warning">{COPY.projects.suspended}</span>
+							) : null}
+						</a>
 					</li>
 				))}
 			</ul>
@@ -583,12 +613,47 @@ const NoteWords = ({ note }: { readonly note: Note }) => {
 	);
 };
 
+/** Where a note's own page lives. */
+function notePath(slug: string, note: NoteRef): string {
+	return `/projects/${slug}/notes/${note.id}`;
+}
+
 /**
- * The time, and the way to erase.
+ * The way to erase.
  * A note someone meant kindly carries no visible way to remove it: the action waits behind a disclosure of the note's own.
  * A flagged note keeps the action in view and outside its fold, so a maker can erase it unread.
  */
-const NoteActions = ({
+const NoteOptions = ({
+	note,
+	slug,
+}: {
+	readonly note: Note;
+	readonly slug: string;
+}) => {
+	const erase = (
+		<Go to={`${notePath(slug, note)}/erase`} icon="erase">
+			{COPY.project.erase}
+		</Go>
+	);
+	return note.screening === "flagged" ? (
+		<p>{erase}</p>
+	) : (
+		<details class="note-options">
+			<Fold>{COPY.project.options}</Fold>
+			{erase}
+		</details>
+	);
+};
+
+const DAY_PRECISION = 10;
+const ENVELOPE_PX = 40;
+
+/**
+ * One note on its project's page: an envelope that says who signed it and when it came, and keeps its words.
+ * A sealed envelope is a button that posts, because opening it changes the note; an open one is a link.
+ * The screening may have flagged the name as much as the words, so a flagged envelope shows a warning in the name's place.
+ */
+const Envelope = ({
 	note,
 	slug,
 }: {
@@ -596,23 +661,32 @@ const NoteActions = ({
 	readonly slug: string;
 }) => {
 	const iso = new Date(note.createdAt).toISOString();
-	const erase = (
-		<Go to={`/projects/${slug}/notes/${note.id}/erase`} icon="erase">
-			{COPY.project.erase}
-		</Go>
+	const sealed = note.readAt === null;
+	const inside = (
+		<>
+			<Icon name={sealed ? "mail-new" : "mail-open"} size={ENVELOPE_PX} />
+			<span class="tile-name">
+				{note.screening === "flagged"
+					? COPY.project.flaggedMark
+					: note.senderName === null
+						? COPY.project.unsigned
+						: COPY.project.from(note.senderName)}
+			</span>
+			<time datetime={iso}>{iso.slice(0, DAY_PRECISION)}</time>
+			{/* The envelope's shape tells a sighted maker which notes are new, and this word tells everyone. */}
+			{sealed ? <span class="tile-new">{COPY.project.sealed}</span> : null}
+		</>
 	);
-	return (
-		<div class="note-meta">
-			<time datetime={iso}>{shortDate(iso)}</time>
-			{note.screening === "flagged" ? (
-				erase
-			) : (
-				<details class="note-options">
-					<Fold>{COPY.project.options}</Fold>
-					{erase}
-				</details>
-			)}
-		</div>
+	return sealed ? (
+		<form method="post" action={`${notePath(slug, note)}/open`}>
+			<button class="tile sealed" type="submit">
+				{inside}
+			</button>
+		</form>
+	) : (
+		<a class="tile" href={notePath(slug, note)}>
+			{inside}
+		</a>
 	);
 };
 
@@ -623,57 +697,195 @@ export const ProjectPage = ({
 	notes,
 	next,
 }: {
-	readonly project: Project;
+	readonly project: ProjectSummary;
 	readonly login: string;
 	readonly origin: string;
 	readonly notes: readonly Note[];
 	readonly next: NoteCursor | null;
-}) => (
-	<Page
-		title={COPY.project.title(project.name)}
-		heading={COPY.project.heading(project.name)}
-	>
-		<section class="panel">
-			<h2>{COPY.project.linkHeading}</h2>
-			<p class="url">
-				{origin + sendPath({ makerLogin: login, slug: project.slug })}
-			</p>
-			<p class="hint">{COPY.project.linkLine}</p>
-			{project.status === "suspended" ? (
-				<p class="notice">{COPY.project.suspended}</p>
-			) : null}
-		</section>
-		{/* Reading stays apart from changing: whatever alters the project waits one page further on, behind a link above the notes. */}
-		<p>
-			<Go to={`/projects/${project.slug}/settings`} icon="settings">
-				{COPY.project.settings}
-			</Go>
-		</p>
-		<h2>{COPY.project.notesHeading}</h2>
-		{notes.length === 0 ? (
-			<p>{COPY.project.empty}</p>
-		) : (
-			<ol class="notes">
-				{notes.map((note) => (
-					<li class="note">
-						<NoteWords note={note} />
-						<NoteActions note={note} slug={project.slug} />
-					</li>
-				))}
-			</ol>
-		)}
-		{next === null ? null : (
+}) => {
+	const link = origin + sendPath({ makerLogin: login, slug: project.slug });
+	return (
+		<Page
+			title={COPY.project.title(project.name)}
+			heading={COPY.project.heading(project.name)}
+		>
+			<section class="panel">
+				<h2>{COPY.project.linkHeading}</h2>
+				<p class="url" id="project-link">
+					{link}
+				</p>
+				<p class="actions">
+					{/* The page's script shows this button, so a browser without scripts offers no button that does nothing. */}
+					<button
+						class="button"
+						type="button"
+						id="copy-link"
+						data-copy={link}
+						data-copied={COPY.project.linkCopied}
+						hidden
+					>
+						<Icon name="copy" />
+						<span>{COPY.project.linkCopy}</span>
+					</button>
+					<span class="quiet" id="copy-status" role="status"></span>
+				</p>
+				<template id="copy-done">
+					<Icon name="check" />
+				</template>
+				<p class="hint">{COPY.project.linkLine}</p>
+				{project.status === "suspended" ? (
+					<p class="notice">{COPY.project.suspended}</p>
+				) : null}
+			</section>
+			{/* Reading stays apart from changing: whatever alters the project waits one page further on, behind a link above the notes. */}
 			<p>
-				<Go
-					to={`/projects/${project.slug}?before=${encodeURIComponent(encodeCursor(next))}`}
-					icon="arrow-down"
-				>
-					{COPY.project.older}
+				<Go to={`/projects/${project.slug}/settings`} icon="settings">
+					{COPY.project.settings}
 				</Go>
 			</p>
-		)}
-	</Page>
-);
+			<h2>{COPY.project.notesHeading}</h2>
+			{project.noteCount === 0 ? (
+				<p>{COPY.project.empty}</p>
+			) : (
+				<>
+					<p class="hint">
+						{COPY.project.tally(project.noteCount, project.unreadCount)}
+					</p>
+					<ol class="letters">
+						{notes.map((note) => (
+							<li>
+								<Envelope note={note} slug={project.slug} />
+							</li>
+						))}
+					</ol>
+				</>
+			)}
+			{next === null ? null : (
+				<p>
+					<Go
+						to={`/projects/${project.slug}?before=${encodeURIComponent(encodeCursor(next))}`}
+						icon="arrow-down"
+					>
+						{COPY.project.older}
+					</Go>
+				</p>
+			)}
+			<script>{raw(COPY_LINK)}</script>
+		</Page>
+	);
+};
+
+/** The way from one note to the note beside it: a link to a read one, and a post to a sealed one, which that post opens. */
+const Beside = ({
+	slug,
+	note,
+	side,
+}: {
+	readonly slug: string;
+	readonly note: NoteRef | null;
+	readonly side: "newer" | "older";
+}) => {
+	if (note === null) {
+		return null;
+	}
+	return note.readAt === null ? (
+		<form method="post" action={`${notePath(slug, note)}/open`}>
+			<Act icon="mail-new">
+				{side === "newer" ? COPY.note.openNewer : COPY.note.openOlder}
+			</Act>
+		</form>
+	) : (
+		<Go
+			to={notePath(slug, note)}
+			icon={side === "newer" ? "arrow-left" : "arrow-right"}
+		>
+			{COPY.note[side]}
+		</Go>
+	);
+};
+
+const SEALED_ENVELOPE_PX = 72;
+
+/**
+ * One note on a page of its own, which a maker reads one at a time.
+ * A request for the page of a sealed note shows the envelope and a button to open it, since a safe request changes nothing.
+ */
+export const NotePage = ({
+	project,
+	note,
+	neighbors,
+}: {
+	readonly project: Project;
+	readonly note: Note;
+	readonly neighbors: Neighbors;
+}) => {
+	const iso = new Date(note.createdAt).toISOString();
+	const when = shortDate(iso);
+	const back = (
+		<p class="page-end">
+			<Go to={`/projects/${project.slug}`} icon="inbox">
+				{COPY.note.back}
+			</Go>
+		</p>
+	);
+	if (note.readAt === null) {
+		return (
+			<Page
+				title={COPY.note.sealedTitle(project.name, when)}
+				heading={COPY.note.sealedHeading(project.name)}
+			>
+				<div class="sealed-note">
+					<Icon name="mail-new" size={SEALED_ENVELOPE_PX} />
+					<p>{COPY.note.sealedLine}</p>
+				</div>
+				{note.screening === "flagged" ? (
+					<p class="notice">{COPY.project.flagged}</p>
+				) : null}
+				<form method="post" action={`${notePath(project.slug, note)}/open`}>
+					<p class="actions">
+						<Act icon="mail-open" kind="primary">
+							{COPY.note.open}
+						</Act>
+					</p>
+				</form>
+				{note.screening === "flagged" ? (
+					<NoteOptions note={note} slug={project.slug} />
+				) : null}
+				{back}
+			</Page>
+		);
+	}
+	return (
+		<Page
+			title={
+				note.screening === "flagged"
+					? COPY.note.flaggedTitle(project.name, when)
+					: COPY.note.title(project.name, note.senderName, when)
+			}
+			heading={COPY.note.heading(project.name)}
+		>
+			<article class="panel sheet">
+				<NoteWords note={note} />
+				<p class="sheet-date">
+					<time datetime={iso}>{when}</time>
+				</p>
+			</article>
+			{note.screening === "flagged" ? (
+				<NoteOptions note={note} slug={project.slug} />
+			) : null}
+			{neighbors.newer === null && neighbors.older === null ? null : (
+				<nav class="beside" aria-label={COPY.note.besideLabel}>
+					<Beside slug={project.slug} note={neighbors.newer} side="newer" />
+					<Beside slug={project.slug} note={neighbors.older} side="older" />
+				</nav>
+			)}
+			{back}
+			{note.screening === "flagged" ? null : (
+				<NoteOptions note={note} slug={project.slug} />
+			)}
+		</Page>
+	);
+};
 
 const HEADING_ICON_PX = 22;
 
@@ -743,7 +955,7 @@ export const ErasePage = ({
 				<Act icon="erase" kind="danger">
 					{COPY.erase.confirm}
 				</Act>
-				<Go to={`/projects/${slug}`} icon="arrow-left">
+				<Go to={notePath(slug, note)} icon="arrow-left">
 					{COPY.erase.keep}
 				</Go>
 			</p>

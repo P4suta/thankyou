@@ -115,35 +115,98 @@ p {
 	color: var(--heart);
 }
 
+/*
+ * The heart of a sent note stands in a ring and eight sparks.
+ * All of them rest out of view, at no size, and they show only while the motion at the end of this sheet runs.
+ * The room above and below the heart is theirs, so they cross no text.
+ */
 .sent {
 	display: grid;
-	gap: 0.35rem;
+	place-items: center start;
+	min-block-size: 7.5rem;
 }
 
-.sent > .heart {
-	/* The box is only as wide as the heart, so growing it never pushes the page sideways. */
-	justify-self: start;
-	animation: heart-pop 0.6s ease-out;
+.burst {
+	position: relative;
+	inline-size: 72px;
+	block-size: 72px;
 }
 
-@keyframes heart-pop {
-	0% {
-		transform: scale(0.4);
-	}
-
-	60% {
-		transform: scale(1.25);
-	}
-
-	100% {
-		transform: scale(1);
-	}
+/* The heart lies over the ring and the sparks, in the one place all three share. */
+.sent > .burst,
+.sent > .icon {
+	grid-area: 1 / 1;
 }
 
-@media (prefers-reduced-motion: reduce) {
-	.sent > .heart {
-		animation: none;
-	}
+.ring,
+.ring-gap {
+	position: absolute;
+	inset: 0;
+	border-radius: 50%;
+	transform: scale(0);
+}
+
+.ring {
+	background-color: currentColor;
+}
+
+/* A disc of the base's own color grows inside the ring's disc, which thins the ring until it's gone. */
+.ring-gap {
+	background-color: var(--mist);
+}
+
+/* A spark is an arm of no size turned to its direction, and the dot at its end travels along it. */
+.spark {
+	position: absolute;
+	inset-block-start: 50%;
+	inset-inline-start: 50%;
+	inline-size: 0;
+	block-size: 0;
+}
+
+.spark::before {
+	position: absolute;
+	inset-block-start: -4px;
+	inset-inline-start: -4px;
+	inline-size: 8px;
+	block-size: 8px;
+	border-radius: 50%;
+	background-color: currentColor;
+	content: "";
+	transform: scale(0);
+}
+
+.spark:nth-child(4) {
+	transform: rotate(45deg);
+}
+
+.spark:nth-child(5) {
+	transform: rotate(90deg);
+}
+
+.spark:nth-child(6) {
+	transform: rotate(135deg);
+}
+
+.spark:nth-child(7) {
+	transform: rotate(180deg);
+}
+
+.spark:nth-child(8) {
+	transform: rotate(225deg);
+}
+
+.spark:nth-child(9) {
+	transform: rotate(270deg);
+}
+
+.spark:nth-child(10) {
+	transform: rotate(315deg);
+}
+
+/* Every second spark takes the heart's lighter tone. */
+.burst.heart > .spark:nth-child(even) {
+	color: var(--heart-on-ink);
 }
 
 /*
@@ -227,10 +290,103 @@ summary::-webkit-details-marker {
 	color: var(--alert);
 }
 
+/* Projects and notes lie out as tiles, as many to a row as the column holds. */
+.gallery,
+.letters {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(7.75rem, 1fr));
+	gap: 1.1rem;
+	margin: 0 0 1.35rem;
+	padding: 0;
+	list-style: none;
+}
+
+/* A row's tiles share one height, whichever holds the most. */
+.gallery > li,
+.letters > li,
+.letters form {
+	display: grid;
+}
+
+/* A tile is a control as large as a small card: a project with its mark, or a note in its envelope. */
+.tile {
+	display: grid;
+	align-content: start;
+	justify-items: center;
+	gap: 0.3rem;
+	inline-size: 100%;
+	padding: 1.1rem 0.8rem;
+	border: 0;
+	border-radius: 1.2rem;
+	background-color: var(--mist);
+	box-shadow: var(--raised-control);
+	color: var(--ink);
+	font: inherit;
+	text-align: center;
+	cursor: pointer;
+}
+
+/* A sealed envelope stands higher than an open one. */
+.tile.sealed {
+	box-shadow: var(--raised-card);
+}
+
+.tile-name {
+	font-weight: 700;
+}
+
+/* The name on an open envelope weighs less than the name on a sealed one. */
+.letters a > .tile-name {
+	font-weight: 400;
+}
+
+.tile-line {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+
+/* The word that marks what's new is a small filled badge, so it shows without a color of its own. */
+.tile-new {
+	padding: 0 0.6rem;
+	border-radius: 1rem;
+	background-color: var(--ink);
+	color: var(--paper);
+	font-size: 0.9rem;
+	font-weight: 700;
+}
+
+.tile-soft,
+.tile > time {
+	color: var(--ink-soft);
+	font-size: 0.9rem;
+}
+
+.tile-warning {
+	color: var(--alert);
+	font-size: 0.9rem;
+	font-weight: 700;
+}
+
+/* The mark of a project rests in a hollow of its tile. */
+.monogram {
+	display: grid;
+	place-items: center;
+	inline-size: 4rem;
+	block-size: 4rem;
+	margin-block-end: 0.3rem;
+	border-radius: 50%;
+	box-shadow: var(--sunk-surface);
+	font-size: 1.6rem;
+	font-weight: 700;
+	line-height: 1;
+}
+
 /* A pressed control and an open fold sink into the base. */
 a:active,
 summary:active,
 .button:active,
+.tile:active,
 details[open] > summary {
 	box-shadow: var(--sunk-control);
 }
@@ -246,8 +402,7 @@ details[open] > summary {
 }
 
 .panel,
-.project,
-.note {
+.project {
 	margin-block: 0 1.35rem;
 	padding: 1.35rem;
 	border-radius: 1.2rem;
@@ -323,8 +478,12 @@ textarea {
 	margin-block: 1.35rem 0;
 }
 
-.projects,
-.notes {
+/* The button that copies the link sits between the link and the line about it, close to both. */
+.url + .actions {
+	margin-block: 0.9rem;
+}
+
+.projects {
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -377,7 +536,7 @@ textarea {
 }
 
 .count,
-.note-meta {
+.sheet-date {
 	color: var(--ink-soft);
 }
 
@@ -386,34 +545,50 @@ textarea {
 	white-space: pre-wrap;
 }
 
-.note-meta {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: flex-start;
-	gap: 0.45rem 0.8rem;
-	margin: 0;
-}
-
-/* The date keeps the height of the fold beside it, so the two share one line while the fold opens downward. */
-.note-meta > time {
-	display: inline-flex;
-	align-items: center;
-	min-block-size: 2.7rem;
-}
-
 .sender {
 	margin: 0 0 0.6rem;
 	font-weight: 700;
 }
 
+/* An opened note lies on its page as a sheet does, with room around its words. */
+.sheet {
+	padding: 1.6rem 1.5rem;
+}
+
+.sheet > .note-text {
+	margin-block-end: 1rem;
+}
+
+.sheet-date {
+	margin: 0;
+}
+
+/* The envelope of a note nobody opened yet, above the button that opens it. */
+.sealed-note {
+	display: grid;
+	justify-items: start;
+	gap: 0.6rem;
+}
+
+/* The ways to the notes beside this one: the newer at the start of the line, and the older at its end. */
+.beside {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0.6rem 1.25rem;
+	margin-block: 1.6rem 0;
+}
+
+.note-options {
+	margin-block: 1.35rem 0;
+}
+
 /* The fold that keeps an unkind note away sits above the note's date. */
-.note > details,
 .panel > details {
 	margin-block-end: 0.9rem;
 }
 
 /* Its line is long, so it wraps as a block and not as a pill. */
-.note > details > summary,
 .panel > details > summary {
 	border-radius: 1rem;
 	font-weight: 700;
@@ -432,4 +607,283 @@ details[open] > summary > .icon {
 /* What ends a page and leads away from the reading sits apart from it. */
 .page-end {
 	margin-block: 2.5rem 0;
+}
+
+/* Words for assistive technology alone, about what a sighted reader sees happen. */
+.quiet {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/*
+ * What the page keeps for a script to show stays out of view until then.
+ * The rule weighs as much as a class, so it comes after every rule that sets a way to lie out.
+ */
+[hidden] {
+	display: none;
+}
+
+/*
+ * Motion answers an act or marks a change of state: a control under the pointer or the press, a refusal, a fold that opens,
+ * a copied link, a note that its maker opens, and a note that leaves its sender.
+ * No page moves merely because it loads, nothing repeats, and nothing follows the pointer.
+ * Everything moves by `transform` alone, so nothing fades and no text loses contrast on the way.
+ * A reader who asked for less motion gets none of it.
+ */
+@media (prefers-reduced-motion: no-preference) {
+	/* A page changes into the next without a hard cut, where the browser can do that. */
+	@view-transition {
+		navigation: auto;
+	}
+
+	a,
+	summary,
+	.button,
+	.tile {
+		transition:
+			box-shadow 0.18s ease,
+			transform 0.18s ease;
+	}
+
+	summary > .icon {
+		transition: transform 0.18s ease;
+	}
+
+	/* A control lifts a little under a pointer that can hover, and a touch never leaves one lifted. */
+	@media (hover: hover) {
+		a:hover,
+		summary:hover,
+		.button:hover {
+			transform: translateY(-1px);
+		}
+
+		.tile:hover {
+			transform: translateY(-3px);
+		}
+
+		.brand:hover {
+			transform: none;
+		}
+
+		.brand:hover > .heart,
+		.button.primary:hover > .heart {
+			animation: beat 0.6s ease;
+		}
+	}
+
+	a:active,
+	summary:active,
+	.button:active,
+	.tile:active {
+		transform: translateY(1px);
+	}
+
+	.brand:active {
+		transform: none;
+	}
+
+	.error {
+		animation: nudge 0.4s ease;
+	}
+
+	details[open] > summary ~ * {
+		animation: settle 0.25s ease-out;
+	}
+
+	.done > .icon {
+		animation: pop 0.4s ease-out;
+	}
+
+	.sealed-note > .icon {
+		animation: pop 0.5s ease-out;
+	}
+
+	/* An opened note unfolds from its upper edge. */
+	.sheet {
+		transform-origin: 50% 0;
+		animation: unfold 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards;
+	}
+
+	/* The heart draws in, the ring bursts and thins, the sparks fly, and the heart springs back. */
+	.sent > .icon {
+		animation: heart-pop 0.9s ease-out backwards;
+	}
+
+	.ring {
+		animation: ring-out 0.9s ease-out;
+	}
+
+	.ring-gap {
+		animation: ring-gap-out 0.9s ease-out;
+	}
+
+	.spark::before {
+		animation: spark 0.9s ease-out;
+	}
+
+	.spark:nth-child(even)::before {
+		animation-delay: 0.06s;
+	}
+
+	@keyframes beat {
+		0% {
+			transform: scale(1);
+		}
+
+		25% {
+			transform: scale(1.3);
+		}
+
+		50% {
+			transform: scale(1);
+		}
+
+		75% {
+			transform: scale(1.15);
+		}
+
+		100% {
+			transform: scale(1);
+		}
+	}
+
+	@keyframes pop {
+		0% {
+			transform: scale(0.4);
+		}
+
+		60% {
+			transform: scale(1.25);
+		}
+
+		100% {
+			transform: scale(1);
+		}
+	}
+
+	@keyframes nudge {
+		0% {
+			transform: translateX(0);
+		}
+
+		25% {
+			transform: translateX(-5px);
+		}
+
+		50% {
+			transform: translateX(4px);
+		}
+
+		75% {
+			transform: translateX(-2px);
+		}
+
+		100% {
+			transform: translateX(0);
+		}
+	}
+
+	@keyframes settle {
+		0% {
+			transform: translateY(-0.4rem);
+		}
+
+		100% {
+			transform: translateY(0);
+		}
+	}
+
+	@keyframes unfold {
+		0% {
+			transform: perspective(40rem) rotateX(-75deg) scale(0.96);
+		}
+
+		100% {
+			transform: perspective(40rem) rotateX(0deg) scale(1);
+		}
+	}
+
+	@keyframes heart-pop {
+		0% {
+			transform: scale(0);
+		}
+
+		20% {
+			transform: scale(0);
+		}
+
+		55% {
+			transform: scale(1.25);
+		}
+
+		75% {
+			transform: scale(0.92);
+		}
+
+		100% {
+			transform: scale(1);
+		}
+	}
+
+	@keyframes ring-out {
+		0% {
+			transform: scale(0);
+		}
+
+		40% {
+			transform: scale(1.5);
+		}
+
+		99% {
+			transform: scale(1.5);
+		}
+
+		100% {
+			transform: scale(0);
+		}
+	}
+
+	@keyframes ring-gap-out {
+		0% {
+			transform: scale(0);
+		}
+
+		12% {
+			transform: scale(0);
+		}
+
+		55% {
+			transform: scale(1.52);
+		}
+
+		99% {
+			transform: scale(1.52);
+		}
+
+		100% {
+			transform: scale(0);
+		}
+	}
+
+	@keyframes spark {
+		0% {
+			transform: translateY(-20px) scale(0);
+		}
+
+		30% {
+			transform: translateY(-20px) scale(0);
+		}
+
+		50% {
+			transform: translateY(-44px) scale(1);
+		}
+
+		100% {
+			transform: translateY(-64px) scale(0);
+		}
+	}
 }

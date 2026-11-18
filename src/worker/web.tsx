@@ -50,8 +50,10 @@ import {
 	isBlocked,
 	type Maker,
 	makerForOperator,
+	neighborsOf,
 	noteOf,
 	notesOf,
+	openNote,
 	openSession,
 	type ProjectForSender,
 	projectForSender,
@@ -64,8 +66,10 @@ import {
 	signIn,
 	stoppedProjects,
 	storeNote,
+	summaryOf,
 	unblockAccount,
 } from "./repository.ts";
+import { copyLinkSource } from "./scripts.ts";
 import { sheetSource } from "./sheet.ts";
 import {
 	AccountDeletedPage,
@@ -79,6 +83,7 @@ import {
 	FrameContext,
 	IntroPage,
 	NO_REGISTRATION_ERRORS,
+	NotePage,
 	NotFoundPage,
 	OperatorMakerPage,
 	OperatorNoMakerPage,
@@ -105,8 +110,10 @@ type AppEnv = {
 		config: Config;
 		ports: Ports;
 		maker: Maker | null;
-		/** The nonce of the widget's script on the page this response carries, or null for a page without the widget. */
+		/** The nonce of the scripts on the page this response carries, or null for a page without the widget. */
 		widgetNonce: string | null;
+		/** What the policy names for the one script a page without the widget carries inside itself, or null for a page without a script. */
+		scriptSource: string | null;
 	};
 };
 
@@ -202,24 +209,30 @@ function sendPage(
 }
 
 /**
- * A page applies the styles it carries and nothing else, and it runs no script.
- * The send page alone runs the widget's script, which this response's nonce admits, and frames the widget's origin.
+ * A page applies the styles it carries and nothing else, and most pages run no script.
+ * The send page runs the widget's script and one of the service's own, which this response's nonce admits, and frames the widget's origin.
  * Cloudflare recommends the nonce with `strict-dynamic` for the widget over naming its host.
+ * A project's page runs the one script it carries, which the policy admits by its digest.
  */
 function contentSecurityPolicy(
 	config: Config,
 	styles: string,
-	widgetNonce: string | null,
+	scripts: {
+		readonly widgetNonce: string | null;
+		readonly source: string | null;
+	},
 ): string {
 	const widget = new URL(config.TURNSTILE_SCRIPT_URL).origin;
 	return [
 		"default-src 'none'",
 		`style-src ${styles}`,
 		"img-src 'self'",
-		...(widgetNonce === null
-			? []
+		...(scripts.widgetNonce === null
+			? scripts.source === null
+				? []
+				: [`script-src ${scripts.source}`]
 			: [
-					`script-src 'nonce-${widgetNonce}' 'strict-dynamic'`,
+					`script-src 'nonce-${scripts.widgetNonce}' 'strict-dynamic'`,
 					`frame-src ${widget}`,
 				]),
 		"connect-src 'self'",
@@ -259,10 +272,14 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		c.set("ports", portsFor(c.env, config));
 		c.set("maker", null);
 		c.set("widgetNonce", null);
+		c.set("scriptSource", null);
 		await next();
 		c.header(
 			"Content-Security-Policy",
-			contentSecurityPolicy(config, await sheetSource(), c.get("widgetNonce")),
+			contentSecurityPolicy(config, await sheetSource(), {
+				widgetNonce: c.get("widgetNonce"),
+				source: c.get("scriptSource"),
+			}),
 		);
 		c.header("X-Frame-Options", "DENY");
 		c.header("X-Content-Type-Options", "nosniff");
@@ -565,11 +582,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		const maker = signedIn(c);
 		return page(
 			c,
-			<ProjectsPage
-				login={maker.githubLogin}
-				origin={c.get("config").PUBLIC_ORIGIN}
-				projects={await projectsOf(c.env.DB, maker.id)}
-			/>,
+			<ProjectsPage projects={await projectsOf(c.env.DB, maker.id)} />,
 		);
 	});
 
@@ -642,7 +655,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		const maker = signedIn(c);
 		const slug = slugFromPath(c);
 		const project =
-			slug === null ? null : await projectOf(c.env.DB, maker.id, slug);
+			slug === null ? null : await summaryOf(c.env.DB, maker.id, slug);
 		if (project === null) {
 			return notFound(c);
 		}
@@ -653,6 +666,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 			project.id,
 			before,
 		);
+		c.set("scriptSource", await copyLinkSource());
 		return page(
 			c,
 			<ProjectPage
@@ -675,12 +689,10 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 	});
 
 	app.get("/projects/:slug/delete", async (c) => {
-		const maker = signedIn(c);
 		const slug = slugFromPath(c);
-		const project = (await projectsOf(c.env.DB, maker.id)).find(
-			(held) => held.slug === slug,
-		);
-		return project === undefined
+		const project =
+			slug === null ? null : await summaryOf(c.env.DB, signedIn(c).id, slug);
+		return project === null
 			? notFound(c)
 			: page(c, <DeleteProjectPage project={project} />);
 	});
@@ -693,17 +705,71 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		return deleted ? c.redirect("/projects", 303) : notFound(c);
 	});
 
-	app.get("/projects/:slug/notes/:id/erase", async (c) => {
+	/**
+	 * The maker's project and one of its readable notes, as the path names them.
+	 * `gone` leads to the project's notes: a maker who goes back to a note that's erased lands where the rest are.
+	 * An unknown id and another maker's note get that same answer, so it tells nobody whether a note exists.
+	 */
+	async function noteFromPath(c: AppContext) {
+		const maker = signedIn(c);
+		const slug = slugFromPath(c);
+		const project =
+			slug === null ? null : await projectOf(c.env.DB, maker.id, slug);
+		if (project === null) {
+			return { kind: "no-project" } as const;
+		}
+		const id = noteId(c.req.param("id") ?? "");
+		const note =
+			id === null ? null : await noteOf(c.env.DB, maker.id, project.slug, id);
+		return note === null
+			? ({
+					kind: "gone",
+					leave: () => c.redirect(`/projects/${project.slug}`, 303),
+				} as const)
+			: ({ kind: "found", maker, project, note } as const);
+	}
+
+	app.get("/projects/:slug/notes/:id", async (c) => {
+		const found = await noteFromPath(c);
+		if (found.kind === "no-project") {
+			return notFound(c);
+		}
+		if (found.kind === "gone") {
+			return found.leave();
+		}
+		const { maker, project, note } = found;
+		return page(
+			c,
+			<NotePage
+				project={project}
+				note={note}
+				neighbors={await neighborsOf(c.env.DB, maker.id, project.id, note)}
+			/>,
+		);
+	});
+
+	// Opening changes the note, so it's a post; the answer leads to the note's page, which then shows its words.
+	app.post("/projects/:slug/notes/:id/open", async (c) => {
 		const maker = signedIn(c);
 		const slug = slugFromPath(c);
 		const id = noteId(c.req.param("id") ?? "");
-		const note =
-			slug === null || id === null
-				? null
-				: await noteOf(c.env.DB, maker.id, slug, id);
-		return slug === null || note === null
-			? notFound(c)
-			: page(c, <ErasePage slug={slug} note={note} />);
+		const held =
+			slug !== null &&
+			id !== null &&
+			(await openNote(c.env.DB, maker.id, slug, id, c.get("ports").now()));
+		return held
+			? c.redirect(`/projects/${slug}/notes/${id}`, 303)
+			: notFound(c);
+	});
+
+	app.get("/projects/:slug/notes/:id/erase", async (c) => {
+		const found = await noteFromPath(c);
+		if (found.kind === "no-project") {
+			return notFound(c);
+		}
+		return found.kind === "gone"
+			? found.leave()
+			: page(c, <ErasePage slug={found.project.slug} note={found.note} />);
 	});
 
 	app.post("/projects/:slug/notes/:id/erase", async (c) => {

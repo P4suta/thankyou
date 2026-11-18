@@ -55,7 +55,7 @@ function facts(targetPx: number): Facts {
 		}
 	}
 	const oneIcon = (element: Element | null) =>
-		element?.querySelectorAll(":scope > svg.icon").length === 1;
+		element?.querySelectorAll("svg.icon").length === 1;
 	const fields = document.querySelectorAll(
 		'input:not([type="hidden"]), textarea',
 	);

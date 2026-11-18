@@ -1,4 +1,5 @@
-The icons of this service come from Feather 4.29.2 (https://feathericons.com), unchanged, under the MIT License.
+The icons of this service come from Feather 4.29.2 (https://feathericons.com) under the MIT License.
+All of them are unchanged except two envelopes drawn for the service: the sealed one adds a heart to the mail icon of Feather, and the open one is new.
 
 The MIT License (MIT)
 

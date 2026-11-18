@@ -12,8 +12,11 @@ import {
 	deleteMaker,
 	deleteProject,
 	eraseNote,
+	makerForOperator,
+	neighborsOf,
 	noteOf,
 	notesOf,
+	openNote,
 	openSession,
 	projectForSender,
 	projectOf,
@@ -23,6 +26,7 @@ import {
 	sessionMaker,
 	signIn,
 	storeNote,
+	summaryOf,
 } from "../../src/worker/repository.ts";
 import { useEmptyStorage } from "./d1.ts";
 import {
@@ -303,7 +307,9 @@ describe("projectsOf", () => {
 		await note(1, aProjectId(1));
 		await note(2, aProjectId(1));
 		await note(3, aProjectId(3));
+		await note(4, aProjectId(1));
 		await eraseNote(db(), makerId, aSlug("first"), aNoteId(2), START);
+		await openNote(db(), makerId, aSlug("first"), aNoteId(4), START);
 
 		expect(await projectsOf(db(), makerId)).toEqual([
 			{
@@ -311,7 +317,8 @@ describe("projectsOf", () => {
 				slug: "first",
 				name: "First",
 				status: "accepting",
-				noteCount: 1,
+				noteCount: 2,
+				unreadCount: 1,
 			},
 			{
 				id: aProjectId(2),
@@ -319,6 +326,45 @@ describe("projectsOf", () => {
 				name: "Second",
 				status: "accepting",
 				noteCount: 0,
+				unreadCount: 0,
+			},
+		]);
+	});
+
+	it("counts one project's notes for its maker, and nothing for anyone else", async () => {
+		const makerId = await maker(1);
+		const other = await maker(2);
+		const projectId = await project(1, makerId, "yomydev");
+		await note(1, projectId);
+		await note(2, projectId);
+		await openNote(db(), makerId, aSlug("yomydev"), aNoteId(1), START);
+
+		expect(await summaryOf(db(), makerId, aSlug("yomydev"))).toEqual({
+			id: projectId,
+			slug: "yomydev",
+			name: "Project 1",
+			status: "accepting",
+			noteCount: 2,
+			unreadCount: 1,
+		});
+		expect(await summaryOf(db(), other, aSlug("yomydev"))).toBeNull();
+		expect(await summaryOf(db(), makerId, aSlug("unknown"))).toBeNull();
+	});
+
+	it("shows the operator each project's count of notes and nothing of what its maker has read", async () => {
+		const makerId = await maker(1);
+		const projectId = await project(1, makerId, "yomydev");
+		await note(1, projectId);
+
+		const seen = await makerForOperator(db(), aLoginKey("maker-1"));
+
+		expect(seen?.projects).toEqual([
+			{
+				id: projectId,
+				slug: "yomydev",
+				name: "Project 1",
+				status: "accepting",
+				noteCount: 1,
 			},
 		]);
 	});
@@ -482,6 +528,8 @@ describe("storeNote", () => {
 					senderName: "Aiko",
 					createdAt: START,
 					screening: "unscreened",
+					// A new note waits sealed.
+					readAt: null,
 				},
 			],
 			next: null,
@@ -655,6 +703,7 @@ describe("noteOf and eraseNote", () => {
 			senderName: null,
 			createdAt: START,
 			screening: "unscreened",
+			readAt: null,
 		});
 	});
 
@@ -723,5 +772,136 @@ describe("noteOf and eraseNote", () => {
 		).toBe(false);
 
 		expect((await notesOf(db(), owner, projectId, null)).notes).toHaveLength(1);
+	});
+});
+
+describe("openNote", () => {
+	useEmptyStorage();
+
+	it("marks the note read at the time its maker opens it, and keeps that time when the maker opens it again", async () => {
+		const makerId = await maker(1);
+		const projectId = await project(1, makerId, "yomydev");
+		await note(1, projectId);
+		await note(2, projectId, START + 1);
+
+		expect(
+			await openNote(
+				db(),
+				makerId,
+				aSlug("yomydev"),
+				aNoteId(1),
+				at(START + 5),
+			),
+		).toBe(true);
+		expect(
+			await openNote(
+				db(),
+				makerId,
+				aSlug("yomydev"),
+				aNoteId(1),
+				at(START + 9),
+			),
+		).toBe(true);
+
+		const { notes } = await notesOf(db(), makerId, projectId, null);
+		expect(notes.map((entry) => [entry.id, entry.readAt])).toEqual([
+			[aNoteId(2), null],
+			[aNoteId(1), START + 5],
+		]);
+		expect(
+			(await noteOf(db(), makerId, aSlug("yomydev"), aNoteId(1)))?.readAt,
+		).toBe(START + 5);
+	});
+
+	it("opens nothing for another maker, another project, an unknown note, or an erased one", async () => {
+		const owner = await maker(1);
+		const other = await maker(2);
+		const projectId = await project(1, owner, "yomydev");
+		await project(2, owner, "second");
+		await project(3, other, "theirs");
+		await note(1, projectId);
+		await note(2, projectId);
+		await eraseNote(db(), owner, aSlug("yomydev"), aNoteId(2), START);
+
+		for (const [who, slug, id] of [
+			[other, "yomydev", 1],
+			[other, "theirs", 1],
+			[owner, "second", 1],
+			[owner, "yomydev", 3],
+			[owner, "yomydev", 2],
+		] as const) {
+			expect(
+				await openNote(db(), who, aSlug(slug), aNoteId(id), at(START + 5)),
+				`${who} ${slug} ${id}`,
+			).toBe(false);
+		}
+
+		const rows = await db()
+			.prepare("SELECT read_at FROM notes ORDER BY id")
+			.all();
+		expect(rows.results).toEqual([{ read_at: null }, { read_at: null }]);
+	});
+});
+
+describe("neighborsOf", () => {
+	useEmptyStorage();
+
+	it("names the note before and the note after in the order the page lists them, with whether each is read", async () => {
+		const makerId = await maker(1);
+		const projectId = await project(1, makerId, "yomydev");
+		// Notes 2 and 3 share a time, so the id decides their order as it does on the page.
+		for (const [n, ms] of [
+			[1, START],
+			[2, START + 1],
+			[3, START + 1],
+			[4, START + 2],
+			[5, START + 3],
+		] as const) {
+			await note(n, projectId, ms);
+		}
+		await eraseNote(db(), makerId, aSlug("yomydev"), aNoteId(4), START);
+		await openNote(db(), makerId, aSlug("yomydev"), aNoteId(2), at(START + 7));
+		const about = async (n: number, ms: number) =>
+			neighborsOf(db(), makerId, projectId, {
+				id: aNoteId(n),
+				createdAt: at(ms),
+			});
+
+		expect(await about(3, START + 1)).toEqual({
+			newer: { id: aNoteId(5), readAt: null },
+			older: { id: aNoteId(2), readAt: START + 7 },
+		});
+		expect(await about(2, START + 1)).toEqual({
+			newer: { id: aNoteId(3), readAt: null },
+			older: { id: aNoteId(1), readAt: null },
+		});
+		expect(await about(5, START + 3)).toEqual({
+			newer: null,
+			older: { id: aNoteId(3), readAt: null },
+		});
+		expect(await about(1, START)).toEqual({
+			newer: { id: aNoteId(2), readAt: START + 7 },
+			older: null,
+		});
+	});
+
+	it("names no note of another maker or another project", async () => {
+		const owner = await maker(1);
+		const other = await maker(2);
+		const projectId = await project(1, owner, "yomydev");
+		const second = await project(2, owner, "second");
+		for (const n of [1, 2, 3]) {
+			await note(n, projectId, START + n);
+		}
+		const middle = { id: aNoteId(2), createdAt: at(START + 2) };
+
+		expect(await neighborsOf(db(), other, projectId, middle)).toEqual({
+			newer: null,
+			older: null,
+		});
+		expect(await neighborsOf(db(), owner, second, middle)).toEqual({
+			newer: null,
+			older: null,
+		});
 	});
 });

@@ -104,17 +104,41 @@ test("every state a reader can meet satisfies the interface criteria", async ({
 	await audit(sender, titles);
 	await sendNote(sender, login, slug, `Buy my course ${FLAG_MARKER}`);
 
+	const warned = page.getByRole("button", { name: COPY.project.flaggedMark });
 	await expect(async () => {
 		await page.reload();
-		await expect(page.getByText(COPY.project.flagged)).toBeVisible();
+		await expect(warned).toBeVisible();
 	}).toPass();
+	// The project's page holds two sealed envelopes, and the button that copies its link.
+	await expect(
+		page.getByRole("button", { name: COPY.project.linkCopy }),
+	).toBeVisible();
 	await audit(page, titles);
 
-	await page.getByRole("link", { name: COPY.project.erase }).first().click();
+	// A sealed note's own page offers to open it, and the opened note shows its words, its fold, and the way to its neighbor.
+	const long = page.getByRole("button", {
+		name: COPY.project.from("A".repeat(50)),
+	});
+	const opening = await long.locator("xpath=..").getAttribute("action");
+	await page.goto((opening ?? "").replace(/\/open$/u, ""));
+	await audit(page, titles);
+	await page.getByRole("button", { name: COPY.note.open }).click();
+	await expect(page.getByRole("article")).toContainText("A long word");
+	await audit(page, titles);
+	await page.getByText(COPY.project.options).click();
+	await audit(page, titles);
+	await page.getByRole("link", { name: COPY.project.erase }).click();
 	await audit(page, titles);
 	await page.getByRole("link", { name: COPY.erase.keep }).click();
+	await page.getByRole("link", { name: COPY.note.back }).click();
 
-	await page.getByText(COPY.project.options).first().click();
+	// A flagged note opens folded, with its way to erase in view.
+	await warned.click();
+	await expect(page.getByText(COPY.project.flagged)).toBeVisible();
+	await audit(page, titles);
+	await page.getByRole("link", { name: COPY.note.back }).click();
+	// The project's page now holds two open envelopes.
+	await expect(page.getByText(COPY.project.sealed)).toHaveCount(0);
 	await audit(page, titles);
 
 	await page.getByRole("link", { name: COPY.project.settings }).click();
@@ -173,8 +197,9 @@ test("the page keeps its one tinted base and its depth wherever the pointer goes
 	});
 	// The field is a hollow: every one of its shadows falls inside it.
 	expect(still.hollow.match(/inset/gu)).toHaveLength(3);
-	// The bot check's widget is the one script; the service adds none of its own.
-	expect(still.scripts).toHaveLength(1);
+	// The bot check's widget is the one script the page loads; the one the service adds sits inside the page.
+	expect(still.scripts.filter((source) => source !== "")).toHaveLength(1);
+	expect(still.scripts).toHaveLength(2);
 
 	await sender.mouse.move(POINTER.x, POINTER.y);
 	await sender.mouse.move(POINTER.x * 2, POINTER.y);

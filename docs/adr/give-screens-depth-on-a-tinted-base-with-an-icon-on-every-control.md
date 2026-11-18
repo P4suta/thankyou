@@ -14,7 +14,7 @@ A review in Figma on 2026-11-18 tried plain white and chose depth on a faint tin
 Set every screen on one tinted base with near-black text in the system typeface.
 Raise each card, button, link, and fold, and sink each field and the place of a deletion.
 Draw no border, and give a field its edge by a hard dark lip.
-Put one Feather icon beside the label of every link, button, fold, and field.
+Put one icon beside the label of every link, button, fold, and field, from Feather where it has one.
 Keep a small heart as the one ornament.
 
 ## Alternatives

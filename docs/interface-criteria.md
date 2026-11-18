@@ -3,7 +3,7 @@
 ## Scope and evidence
 
 The contract covers the introduction, the terms, the privacy notice, the send form and its results, the not-found page, and the page for a fault.
-It also covers a maker's project list, the registration page, one project's notes, one project's settings, the account page, and the sign-in results.
+It also covers a maker's project list, the registration page, one project's notes, one note, one project's settings, the account page, and the sign-in results.
 Erasing a note, deleting a project, and deleting the account each have a confirmation page inside the contract.
 The source review occurred on November 18, 2026.
 The success criteria of the Web Content Accessibility Guidelines (WCAG) 2.2 and the requirements of the HTML Standard are normative.
@@ -17,13 +17,14 @@ For that reason the contract claims nothing for [success criterion 2.4.5](https:
 ## Tasks and states
 
 A sender writes one note for a named project and learns that the maker has it.
-A maker signs in, registers a project, copies its link, reads notes, and erases a note.
+A maker signs in, registers a project, copies its link with one button, opens notes one at a time, and erases a note.
 A maker also deletes a project, signs out, and deletes the account.
 The send page has seven states.
 The states are the form, a validation error, a failed bot check, too many notes for now, the sent confirmation, a stopped project, and an unknown project.
 The project list has two states: no project yet, and one or more projects.
 The registration page has two states: the form and a registration error.
 A project's page has three states: no note yet, notes, and a project the operator stopped.
+A note's page has three states: sealed, opened, and opened with its words folded.
 A project takes notes until its maker deletes it, and no maker action pauses one.
 Sign-in has four results: signed in, refused by the maker at GitHub, no answer from GitHub, and an account the operator blocked.
 Each state keeps the facts for its decision on the page.
@@ -33,11 +34,49 @@ A signed-in maker's introduction leaves out the lines about signing in and regis
 An empty state names the next action and shows no sample data.
 The project list shows one link to the registration page, and the link stands out only while the list is empty.
 The account page holds the one way to sign out.
+The page that confirms a sent note offers no second note, because one note is the whole errand.
+It tells the sender that nothing more remains to do.
 A note that the screening flags reaches the maker folded behind one line, and the maker opens it by choice.
 Reading and changing stay on separate pages.
 The notes page of a project offers no deletion, and one link above the notes leads to the project's settings.
 The settings page holds the way to delete the project, inside a bordered section that states what goes with it.
 The account page sets its deletion apart from signing out in the same kind of section.
+
+## Projects as tiles and notes as envelopes
+
+The project list shows each project as a tile.
+A tile carries a mark made from the first character of the project's name, the name, and the count of its notes.
+The mark says nothing to assistive technology, because the name follows it.
+A tile of a project with notes nobody opened also says how many are new.
+A project's page shows each note as an envelope with its signature and its day, and with none of its words.
+A maker opens one note at a time, and the note's words appear on a page of its own.
+A sealed envelope is a `button` that posts its form, because opening sets the time of the note's first opening.
+An open envelope is a link.
+A safe request for the page of a sealed note shows the envelope and a button to open it.
+[RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.1) lets a server cause side effects on a safe request that the client didn't ask for.
+This contract stays stricter, so no prefetch and no scanner opens a note.
+A sealed envelope carries a heart as its seal and the word `New`, and an open one shows its flap raised.
+The word and the count say what the shapes show, so no reader depends on the icon or on a color.
+[Success criterion 1.4.1](https://www.w3.org/TR/WCAG22/#use-of-color) forbids color as the only visual means of telling one element from another.
+The screening may have flagged a signature as much as the words.
+A flagged note's envelope therefore shows a warning in the signature's place, and its page folds the words and the signature.
+A note's page leads to the notes beside it: by a link to a read one, and by a post to a sealed one.
+One button copies a project's link, and it says `Copied` in an element with the `status` role.
+[Success criterion 4.1.3](https://www.w3.org/TR/WCAG22/#status-messages) requires that assistive technology can present such a message without a change of focus.
+The page keeps that button out of view until its script runs, so a browser without scripts shows no button that does nothing.
+A browser that keeps its clipboard closed gets the link selected, to copy by hand.
+
+## Going back
+
+Every response carries `Cache-Control: no-store`, so a page a maker returns to comes from the server as it is now.
+A sender who goes back after sending meets the confirmation and never the form that sent the note.
+A script beside the form does that: it keeps a mark in the tab's session storage and replaces the form's place in the history.
+The mark reaches no server and ends with the tab, and the privacy notice names it.
+Leaving the service from the confirmation therefore takes two presses of the back button.
+A fresh visit to the link shows an empty form, and so does the way back from a refused note.
+A browser without scripts shows the empty form on the way back.
+A maker who goes back to the page of an erased note lands on the project's notes.
+An unknown note and another maker's note get that same answer, so it tells nobody whether a note exists.
 
 ## Wording
 
@@ -101,12 +140,12 @@ A response for too many notes has status 429, says that nothing reached the make
 
 ## Actions
 
-Erasing a note, deleting a project, deleting the account, and signing out are `button` elements in forms that post.
+Opening a note, erasing a note, deleting a project, deleting the account, and signing out are `button` elements in forms that post.
 A safe request changes nothing, as [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#safe.methods) requires.
 Each of the three deletions removes stored data, so [success criterion 3.3.4](https://www.w3.org/TR/WCAG22/#error-prevention-legal-financial-data) applies.
 Each has a confirmation page that says what goes with the deletion and offers one button to delete and one link to keep.
 The page for a note shows the note, the page for a project counts its notes, and the page for the account counts its projects.
-A note that the screening didn't flag shows no erase link until its maker opens the note's own `details` element.
+The page of a note that the screening didn't flag shows no erase link until its maker opens the page's `details` element.
 The [HTML Standard](https://html.spec.whatwg.org/multipage/interactive-elements.html#the-details-element) defines that element as a disclosure widget for more information or controls.
 A flagged note keeps its erase link in view and outside its fold, so a maker can erase it unread.
 Sign-in is one control named `Sign in with GitHub`, and no page of the service asks for a password or a code.
@@ -120,7 +159,7 @@ A post with an expired or missing token returns the form with the typed values.
 ## Keyboard, focus, and targets
 
 The Tab key reaches every link, field, and button in document order, and no element has a positive `tabindex`.
-The service adds no script, so the keyboard behavior of each control is the browser's own.
+The service's two scripts handle no key, so the keyboard behavior of each control is the browser's own.
 A focused element shows a solid outline at least 3 CSS pixels wide.
 [Success criterion 2.4.7](https://www.w3.org/TR/WCAG22/#focus-visible) requires a visible focus indicator.
 No authored element uses fixed or sticky positioning, so nothing hides a focused element.
@@ -138,17 +177,26 @@ A text field, the link a maker copies, and the place of a deletion sink into the
 A pressed control and an open fold sink too.
 Nothing has a drawn border except the bar beside a refusal or a notice.
 A small heart is the one ornament and the one strong color.
-It stands beside the service's name, on the button that sends a note, and on the page that confirms one.
+It stands beside the service's name, on the button that sends a note, on the page that confirms one, and as the seal of an unopened envelope.
 Text uses the reader's system typeface, and the page loads no font.
 Each page carries its styles inside itself and loads no style sheet, so it shows after one request.
-Nothing lies behind the page, and nothing moves with the pointer.
+Nothing lies behind the page, and nothing follows the pointer.
 Text keeps a contrast of at least 4.5 to 1 on the base for [success criterion 1.4.3](https://www.w3.org/TR/WCAG22/#contrast-minimum).
 [Success criterion 1.4.11](https://www.w3.org/TR/WCAG22/#non-text-contrast) asks 3 to 1 of what a reader needs to identify a control.
 A raised button or link has no edge of that contrast, and its label and icon identify it.
 The [Understanding document](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) says a control with visible content needs no boundary around its hit area.
 An empty text field has no such content, so the hard dark lip along its upper and left sides keeps 3 to 1 against the base.
 The focus outline and the ring of a refused field keep 3 to 1 as well.
-Motion is one short animation of the heart on the sent page, and it stops under the reduced-motion preference.
+Motion answers an act or marks a change of state, and no page moves merely because it loads.
+A control lifts under a pointer that hovers and sinks under a press.
+A heart beats once when a reader points at the service's name or at the button that sends.
+A refusal nudges, an opening fold settles, and a copied link shows a check mark.
+An opened note unfolds, and the heart of a sent note bursts in a ring and eight sparks.
+A page changes into the next without a hard cut, where the browser supports the `@view-transition` rule.
+Each motion lasts under one second, runs once, and changes `transform` alone, so nothing fades and no text loses contrast on the way.
+[Success criterion 2.2.2](https://www.w3.org/TR/WCAG22/#pause-stop-hide) asks for a way to stop motion that starts by itself and lasts more than five seconds, and none does.
+[Success criterion 2.3.3](https://www.w3.org/TR/WCAG22/#animation-from-interactions) asks at level AAA that motion from interaction can be disabled.
+A reader who set the reduced-motion preference gets no motion at all.
 Hierarchy comes from size, weight, and space, and color alone never carries a meaning.
 At a width of 320 CSS pixels no page scrolls sideways.
 [Success criterion 1.4.10](https://www.w3.org/TR/WCAG22/#reflow) requires that reflow.
@@ -158,13 +206,14 @@ A note, a name, or a link without spaces wraps inside the column.
 
 ## Links, lists, ornaments, and dates
 
-No link sits inside a sentence, and every link is a small raised button, so shape and never color tells it from text, for [success criterion 1.4.1](https://www.w3.org/TR/WCAG22/#use-of-color).
+No link sits inside a sentence, and every link is a raised button or a raised tile, so shape and never color tells it from text, for [success criterion 1.4.1](https://www.w3.org/TR/WCAG22/#use-of-color).
 The service's name alone leads home as plain bold text beside its heart.
 The text of each link states its destination within its sentence or list item, for [success criterion 2.4.4](https://www.w3.org/TR/WCAG22/#link-purpose-in-context).
 Projects and notes are items of one list each, and the notes run from the most recent.
 Every button and link carries a visible text label.
 Every link, button, and fold also carries one icon inside the same target, and every field's label carries one.
 The icons come from Feather under the MIT License, and the service serves their notice at `/third-party-notices.txt`.
+Feather has no open envelope, so the sealed and the open envelope are drawn for the service, the sealed one over Feather's own.
 A heading in the place of a deletion and each refusal carry a warning icon, so neither depends on its color.
 Assistive technology announces no icon, because the label beside it already names the control.
 Every date is a `time` element with a machine-readable `datetime`.
@@ -182,7 +231,11 @@ It also keeps the shadows' colors and the heart's colors off text.
 A route test finds one icon in every link, button, fold, and label on every page, the operator's pages included.
 The browser tests find every control raised and every field sunk without a border, on every state they audit.
 A browser test moves the pointer over the send form, focuses a field, and finds the page unchanged.
-`just lighthouse` audits nine pages with Lighthouse at the release gate.
+A style test finds no motion outside the reduced-motion guard, no animated property other than `transform`, and no motion longer than one second.
+Route tests open a note by a post, and find that a safe request leaves it sealed.
+Browser tests copy a link, find no copy button without scripts, and find the heart at rest after its burst.
+In three engines they go back after sending and after erasing.
+`just lighthouse` audits ten pages with Lighthouse at the release gate.
 It requires the full score for accessibility and best practices on every page, and for search on the three indexed pages.
 It holds performance to 95, and it fails on any other audit that `tools/lighthouse-verdict.ts` doesn't accept with a reason.
 The audit runs against the local server, so it establishes nothing about the deployed service's network.

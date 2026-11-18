@@ -60,7 +60,7 @@ workflow-check:
 # Run the full local gate, including the browser checks of every screen: Biome also refuses an import from src/core to anything outside it and any import cycle.
 check: secrets-check workflow-check lint typecheck test e2e
 
-# Audit nine pages of a seeded preview with Lighthouse, and fail on any finding the project hasn't accepted in tools/lighthouse-verdict.ts.
+# Audit ten pages of a seeded preview with Lighthouse, and fail on any finding the project hasn't accepted in tools/lighthouse-verdict.ts.
 lighthouse:
     mise x -- node tools/lighthouse.ts
 

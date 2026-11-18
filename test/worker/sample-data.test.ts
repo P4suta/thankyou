@@ -278,6 +278,38 @@ describe("sampleData", () => {
 		}
 	});
 
+	it("leaves the newest few notes of a project sealed, and marks every older one read after it arrived", () => {
+		const sealed: number[] = [];
+		for (const project of data.projects) {
+			const received = data.notes.filter(
+				(note) => note.projectId === project.id,
+			);
+			const unread = received.filter((note) => note.readAt === null);
+			const read = received.filter((note) => note.readAt !== null);
+			// A maker reads in order, so no sealed note is older than a read one.
+			expect(
+				Math.min(...unread.map((note) => note.createdAt)),
+				project.slug,
+			).toBeGreaterThanOrEqual(Math.max(...read.map((note) => note.createdAt)));
+			for (const note of read) {
+				expect(note.readAt).toBeGreaterThan(note.createdAt);
+				expect(note.readAt).toBeLessThanOrEqual(START);
+			}
+			sealed.push(unread.length);
+		}
+
+		// A list shows projects with new notes beside projects without any, and no project hides its notes behind pages of sealed ones.
+		expect(sealed).toContain(0);
+		expect(new Set(sealed).size).toBeGreaterThan(3);
+		expect(Math.max(...sealed)).toBeLessThan(NOTES_PER_PAGE);
+		const first = data.projects[0];
+		expect(
+			data.notes.filter(
+				(note) => note.projectId === first?.id && note.readAt === null,
+			).length,
+		).toBeGreaterThan(0);
+	});
+
 	it("gives the same data for the same moment", () => {
 		expect(sampleData(START)).toEqual(data);
 		expect(sampleStatements(START)).toEqual(sampleStatements(START));
@@ -331,6 +363,34 @@ describe("sampleStatements", () => {
 			).first<{ n: number }>();
 			expect(row?.n).toBe(rows.length);
 		}
+	});
+
+	it("gives an earlier preview's sample notes their read state, and keeps the time a maker opened one", async () => {
+		await seed();
+		const read = data.notes.find((note) => note.readAt !== null);
+		const sealed = data.notes.find((note) => note.readAt === null);
+		// An earlier preview stored its sample notes before any note had a read state.
+		await env.DB.prepare("UPDATE notes SET read_at = NULL").run();
+		await env.DB.prepare("UPDATE notes SET read_at = ?1 WHERE id = ?2")
+			.bind(START + 5, sealed?.id ?? "")
+			.run();
+
+		await seed();
+
+		const readAt = async (id: string | undefined) =>
+			(
+				await env.DB.prepare("SELECT read_at FROM notes WHERE id = ?1")
+					.bind(id ?? "")
+					.first<{ read_at: number | null }>()
+			)?.read_at;
+		expect(await readAt(read?.id)).toBe(read?.readAt);
+		expect(await readAt(sealed?.id)).toBe(START + 5);
+		const unread = await env.DB.prepare(
+			"SELECT COUNT(*) AS n FROM notes WHERE read_at IS NULL",
+		).first<{ n: number }>();
+		expect(unread?.n).toBe(
+			data.notes.filter((note) => note.readAt === null).length - 1,
+		);
 	});
 
 	it("gives the projects to a maker who signed in before the data arrived", async () => {
