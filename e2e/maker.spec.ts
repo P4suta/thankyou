@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Locator } from "@playwright/test";
 import { COPY, privacyNotice } from "../src/worker/copy.ts";
 import {
 	freshSlug,
@@ -113,6 +113,107 @@ test("a maker walks from a note to the notes beside it, and each sealed one open
 	await expect(page.locator(".letters .tile")).toHaveCount(3);
 	await expect(page.locator(".letters .tile.sealed")).toHaveCount(0);
 	await expect(page.getByText(COPY.project.tally(3, 0))).toBeVisible();
+});
+
+type Place = {
+	readonly top: number;
+	readonly bottom: number;
+	readonly start: number;
+	readonly end: number;
+};
+
+/** Where a control lies on its page, measured from the page's own corner, so a scrolled page reads the same. */
+async function placeOf(control: Locator): Promise<Place> {
+	await expect(control).toBeVisible();
+	return control.evaluate((element) => {
+		const box = element.getBoundingClientRect();
+		return {
+			top: box.top + scrollY,
+			bottom: box.bottom + scrollY,
+			start: box.left + scrollX,
+			end: box.right + scrollX,
+		};
+	});
+}
+
+/** A pointer that rests on the smallest of these controls rests on every one of them. */
+function expectOnePlace(places: readonly Place[], edge: "start" | "end"): void {
+	const [first] = places;
+	if (first === undefined) {
+		throw new Error("no place was measured");
+	}
+	for (const place of places) {
+		expect(place.top).toBeCloseTo(first.top, 0);
+		expect(place[edge]).toBeCloseTo(first[edge], 0);
+	}
+}
+
+test("the links between notes keep their place, whatever a note holds and whichever note stands beside it", async ({
+	page,
+	baseURL,
+}) => {
+	const slug = freshSlug();
+	const login = await signIn(page);
+	await registerProject(page, "Steady project", slug);
+	// The second note runs long, and the others are one line each.
+	const long = Array.from(
+		{ length: 14 },
+		(_, line) => `Line ${line + 1} of a note that runs on and on.`,
+	).join("\n");
+	await storeNotes(baseURL ?? "", login, slug, 4, undefined, (number) =>
+		number === 2 ? long : `Stored note ${number}.`,
+	);
+	await page.reload();
+	const sheet = page.getByRole("article");
+	const beside = page.getByRole("navigation", { name: COPY.note.besideLabel });
+	const older = beside
+		.getByRole("link", { name: COPY.note.older })
+		.or(beside.getByRole("button", { name: COPY.note.openOlder }));
+	const newer = beside
+		.getByRole("link", { name: COPY.note.newer })
+		.or(beside.getByRole("button", { name: COPY.note.openNewer }));
+	const back = page.getByRole("link", { name: COPY.note.back });
+	const olders: Place[] = [];
+	const newers: Place[] = [];
+	const backs: Place[] = [];
+
+	await page
+		.getByRole("button", { name: COPY.project.from("Sender 4") })
+		.click();
+	// Down to the oldest note: each older one still waits sealed, so a button opens it.
+	for (const number of [4, 3, 2]) {
+		await expect(sheet).toContainText(
+			number === 2 ? "Line 14" : `note ${number}.`,
+		);
+		olders.push(await placeOf(older));
+		backs.push(await placeOf(back));
+		// The links stand before the note, so no note pushes them down the page.
+		expect((await placeOf(older)).bottom).toBeLessThan(
+			(await placeOf(sheet)).top,
+		);
+		await older.click();
+	}
+	await expect(sheet).toContainText("note 1.");
+	await expect(older).toHaveCount(0);
+	backs.push(await placeOf(back));
+	// Up again: every note is read now, so plain links lead both ways.
+	for (const number of [1, 2, 3]) {
+		await expect(sheet).toContainText(
+			number === 2 ? "Line 14" : `note ${number}.`,
+		);
+		newers.push(await placeOf(newer));
+		if (number !== 1) {
+			olders.push(await placeOf(older));
+		}
+		await newer.click();
+	}
+	await expect(sheet).toContainText("note 4.");
+	await expect(newer).toHaveCount(0);
+	olders.push(await placeOf(older));
+
+	expectOnePlace(olders, "end");
+	expectOnePlace(newers, "start");
+	expectOnePlace(backs, "start");
 });
 
 test("a form opened before signing in refuses the maker's own note, and stores none", async ({

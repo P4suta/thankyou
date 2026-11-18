@@ -65,6 +65,14 @@ The word and the count say what the shapes show, so no reader depends on the ico
 The screening may have flagged a signature as much as the words.
 A flagged note's envelope therefore shows a warning in the signature's place, and its page folds the words and the signature.
 A note's page leads to the notes beside it: by a link to a read one, and by a post to a sealed one.
+Those two ways stand between the heading and the note, the newer one at the start of the line and the older one at its end.
+A review on November 19, 2026 asked for that place, so a maker who walks through notes presses where the last press was.
+GOV.UK puts [pagination](https://design-system.service.gov.uk/components/pagination/) after the content, and the review's request governs here, because a note's length would move a link under it.
+A missing neighbor leaves its end of the line empty, as the same page shows no link to a page that doesn't exist.
+The link back to all notes opens the page before its heading, where GOV.UK places a [back link](https://design-system.service.gov.uk/components/back-link/).
+The administration's page of one maker opens with its way back in the same place.
+A note's options stay under the note, because their fold opens in place and acts on the note just read.
+On a narrow page the two ways share the line, and their words break inside them.
 One button copies a project's link, and it says `Copied` in an element with the `status` role.
 [Success criterion 4.1.3](https://www.w3.org/TR/WCAG22/#status-messages) requires that assistive technology can present such a message without a change of focus.
 The page keeps that button out of view until its script runs, so a browser without scripts shows no button that does nothing.
@@ -304,6 +312,7 @@ An installed Chrome with its page cache on goes back after opening a note, after
 One loop runs with motion in each engine, and finds that each act starts its motion and that nothing repeats or outlasts a second.
 Keyboard tests read a note by keys alone, and find the focus on the first older note that arrives.
 Browser tests walk from a note to its neighbors, count the notes on a project's mailbox, and read the tiles in the order of their names.
+One walk measures the two ways and the way back on a short note, a long note, the newest note, and beside a sealed note, and finds each in one place.
 They refuse a maker's own note from a form opened before signing in, and leave the link to older notes in place when its fetch fails.
 The browser tests of translation meet a second preview with the switch on, beside a stand-in for the translating model, in each engine.
 They choose a language, read a translated note, a note the model failed on, and a note after its maker changed the language.

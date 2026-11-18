@@ -1550,9 +1550,11 @@ describe("a project's notes", () => {
 		expect(letter.text).toContain(
 			'<article class="panel sheet"><p class="note-text">Thank you!</p><p class="sender">Aiko</p><p class="sheet-date"><time datetime="2023-11-14T22:13:20.000Z">2023-11-14 22:13 UTC</time></p></article>',
 		);
+		// The way back to all notes opens the page, before its heading, where no note moves it.
 		expect(letter.text).toContain(
-			`<a href="/projects/yomydev">${COPY.note.back}</a>`,
+			`<main><p class="page-start"><a href="/projects/yomydev">${COPY.note.back}</a></p><h1>`,
 		);
+		expect(letter.text.split(COPY.note.back)).toHaveLength(2);
 		const list = await app.get("/projects/yomydev", cookies);
 		expect(list.text).toContain(
 			`<li><a class="tile" href="/projects/yomydev/notes/${note?.id}"><span class="tile-name">${COPY.project.from("Aiko")}</span><time datetime="2023-11-14T22:13:20.000Z">2023-11-14</time></a></li>`,
@@ -1890,12 +1892,19 @@ describe("a project's notes", () => {
 				`<nav class="beside" aria-label="${COPY.note.besideLabel}">(.*?)</nav>`,
 				"su",
 			).exec(text)?.[1] ?? null;
+		// Each way keeps a place of its own, the newer one first, and a missing neighbor leaves its place empty.
 		expect(beside(page.text)).toBe(
-			`<form method="post" action="${at(newest?.id)}/open"><button class="button" type="submit">${COPY.note.openNewer}</button></form><a href="${at(oldest?.id)}">${COPY.note.older}</a>`,
+			`<div><form method="post" action="${at(newest?.id)}/open"><button class="button" type="submit">${COPY.note.openNewer}</button></form></div><div><a href="${at(oldest?.id)}">${COPY.note.older}</a></div>`,
 		);
 		expect(beside(end.text)).toBe(
-			`<a href="${at(middle?.id)}">${COPY.note.newer}</a>`,
+			`<div><a href="${at(middle?.id)}">${COPY.note.newer}</a></div><div></div>`,
 		);
+		// The ways stand between the heading and the note, so the note's length never moves them.
+		for (const { text } of [page, end]) {
+			expect(text).toMatch(
+				/<\/h1><nav class="beside"[^>]*>.*?<\/nav><article class="panel sheet">/su,
+			);
+		}
 		expect(
 			await rows("SELECT read_at FROM notes WHERE read_at IS NULL"),
 		).toHaveLength(1);

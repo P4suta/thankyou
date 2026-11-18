@@ -648,13 +648,27 @@ select {
 	gap: 0.6rem;
 }
 
-/* The ways to the notes beside this one: the newer at the start of the line, and the older at its end. */
+/*
+ * The ways to the notes beside this one stand before the note: the newer at the start of the line, and the older at its end.
+ * Each keeps its own end of the line whether or not a note stands on the other side, so a maker who walks on presses where the last press was.
+ * On a narrow page the two share the line by the length of their words, and the words break inside them.
+ */
 .beside {
 	display: flex;
-	flex-wrap: wrap;
+	align-items: flex-start;
 	justify-content: space-between;
-	gap: 0.6rem 1.25rem;
-	margin-block: 1.6rem 0;
+	gap: 0.75rem;
+	margin-block: 0 1.35rem;
+}
+
+.beside > div {
+	min-inline-size: 0;
+}
+
+/* The button that opens a sealed neighbor keeps the width of a link, so the two kinds of a way differ by their words alone. */
+.beside .button {
+	padding-inline: 1rem;
+	text-align: start;
 }
 
 .note-options {
@@ -687,9 +701,9 @@ details[open] > summary > .icon {
 	margin-block-end: 0.3rem;
 }
 
-/* What ends a page and leads away from the reading sits apart from it. */
-.page-end {
-	margin-block: 2.5rem 0;
+/* The way back to the page this one belongs to opens the page, before its heading. */
+.page-start {
+	margin-block: 0.75rem 1rem;
 }
 
 /* Words for assistive technology alone, about what a sighted reader sees happen. */

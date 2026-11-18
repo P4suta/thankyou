@@ -423,22 +423,29 @@ describe("the notes beside a note", () => {
 		await app.post(`${clean}/open`, {}, { cookies });
 		const openFlagged = (await app.get(flagged, cookies)).text;
 		const openClean = (await app.get(clean, cookies)).text;
-		// The way to erase a flagged note stands in view before the way back, and outside any fold.
+		// The way to erase a flagged note stands in view right under the note, and outside any fold.
 		expect(openFlagged).toContain(COPY.project.flagged);
 		expect(openFlagged).not.toContain(COPY.project.options);
-		expect(place(openFlagged, COPY.project.erase)).toBeLessThan(
-			place(openFlagged, COPY.note.back),
+		expect(openFlagged).toContain(
+			`</article><p><a href="${flagged}/erase">${COPY.project.erase}</a></p></main>`,
 		);
 		// Any other note keeps it behind a fold that ends the page.
 		expect(openClean).not.toContain(COPY.project.flagged);
-		expect(place(openClean, COPY.project.options)).toBeGreaterThan(
-			place(openClean, COPY.note.back),
-		);
-		expect(place(openClean, COPY.project.erase)).toBeGreaterThan(
-			place(openClean, COPY.project.options),
+		expect(openClean).toContain(
+			`</article><details class="note-options"><summary>${COPY.project.options}</summary><a href="${clean}/erase">${COPY.project.erase}</a></details></main>`,
 		);
 		for (const text of [openFlagged, openClean]) {
 			expect(text.split(COPY.project.erase)).toHaveLength(2);
+		}
+		// The way back opens every page of a note, sealed or opened, before the heading.
+		for (const text of [
+			sealedFlagged.text,
+			sealedClean.text,
+			openFlagged,
+			openClean,
+		]) {
+			expect(place(text, COPY.note.back)).toBeGreaterThan(0);
+			expect(place(text, COPY.note.back)).toBeLessThan(place(text, "<h1>"));
 		}
 	});
 });
@@ -523,6 +530,11 @@ describe("the administration pages in each state", () => {
 		expect(restore?.button).toBe("button");
 		expect(restore?.carried).toContain('name="login" value="maker-1"');
 		expect(formOf(maker, COPY.operator.block)).toBeNull();
+		// The way back opens the page before its heading, as it does on a note's page.
+		expect(maker).toContain(
+			`<main><p class="page-start"><a href="/operator">${COPY.operatorMaker.back}</a></p><h1>`,
+		);
+		expect(maker.split(COPY.operatorMaker.back)).toHaveLength(2);
 	});
 
 	it("lists a suspended project and account without a login once another account holds that login", async () => {

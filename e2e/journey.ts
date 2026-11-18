@@ -97,6 +97,7 @@ const SUBMISSION_BYTES = 32;
  * Puts notes into a project through the dev server's own database API, as the preview's sample data arrives.
  * A browser can't send this many itself, because the burst limiter refuses the sixth note from one client within a minute.
  * The notes lie a minute apart unless the test says otherwise, the last one that long ago, each signed with its number.
+ * Each says its number unless the test gives it other words.
  */
 export async function storeNotes(
 	origin: string,
@@ -104,6 +105,7 @@ export async function storeNotes(
 	slug: string,
 	count: number,
 	apartMs = MINUTE_MS,
+	words: (number: number) => string = (number) => `Stored note ${number}.`,
 ): Promise<void> {
 	const now = Date.now();
 	const response = await fetch(
@@ -116,7 +118,7 @@ export async function storeNotes(
 					sql: "INSERT INTO notes (id, project_id, maker_id, text, sender_name, submission, created_at, screening) SELECT ?1, p.id, p.maker_id, ?2, ?3, ?4, CAST(?5 AS INTEGER), 'clean' FROM projects p JOIN makers m ON m.id = p.maker_id WHERE m.github_login = ?6 AND p.slug = ?7",
 					params: [
 						randomUUID(),
-						`Stored note ${index + 1}.`,
+						words(index + 1),
 						`Sender ${index + 1}`,
 						randomBytes(SUBMISSION_BYTES).toString("hex"),
 						String(now - (count - index) * apartMs),

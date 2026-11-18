@@ -155,14 +155,29 @@ type PageProps = {
 	/** What a search result or a link preview says of a page that a stranger can open; a maker's own pages carry none. */
 	readonly description?: string;
 	readonly head?: Child;
+	/** The way back to the page this one belongs to, which opens the page before its heading, where nothing on the page moves it. */
+	readonly back?: Way;
 	readonly children: Child;
+};
+
+type Way = {
+	readonly to: string;
+	readonly icon: IconName;
+	readonly label: string;
 };
 
 /**
  * The frame of every page: one title, one main heading, one column, and for a signed-in maker the same two links.
  * The page carries its styles inside itself, so it shows after one request.
  */
-const Page = ({ title, heading, description, head, children }: PageProps) => {
+const Page = ({
+	title,
+	heading,
+	description,
+	head,
+	back,
+	children,
+}: PageProps) => {
 	const { signedIn, operator, contact, nonce, current, answered } =
 		useContext(FrameContext);
 	return (
@@ -207,6 +222,13 @@ const Page = ({ title, heading, description, head, children }: PageProps) => {
 					) : null}
 				</header>
 				<main>
+					{back === undefined ? null : (
+						<p class="page-start">
+							<Go to={back.to} icon={back.icon}>
+								{back.label}
+							</Go>
+						</p>
+					)}
 					<h1>{heading}</h1>
 					{children}
 				</main>
@@ -932,18 +954,17 @@ export const NotePage = ({
 }) => {
 	const iso = new Date(note.createdAt).toISOString();
 	const when = shortDate(iso);
-	const back = (
-		<p class="page-end">
-			<Go to={`/projects/${project.slug}`} icon="inbox">
-				{COPY.note.back}
-			</Go>
-		</p>
-	);
+	const back: Way = {
+		to: `/projects/${project.slug}`,
+		icon: "inbox",
+		label: COPY.note.back,
+	};
 	if (note.readAt === null) {
 		return (
 			<Page
 				title={COPY.note.sealedTitle(project.name, when)}
 				heading={COPY.note.sealedHeading(project.name)}
+				back={back}
 			>
 				<div class="sealed-note">
 					<Icon name="mail-new" size={SEALED_ENVELOPE_PX} />
@@ -962,7 +983,6 @@ export const NotePage = ({
 				{note.screening === "flagged" ? (
 					<NoteOptions note={note} slug={project.slug} />
 				) : null}
-				{back}
 			</Page>
 		);
 	}
@@ -974,26 +994,27 @@ export const NotePage = ({
 					: COPY.note.title(project.name, note.senderName, when)
 			}
 			heading={COPY.note.heading(project.name)}
+			back={back}
 		>
+			{/* The ways to the notes beside this one stand before the note, each in a place of its own, so a maker who walks on presses where the last press was. */}
+			{neighbors.newer === null && neighbors.older === null ? null : (
+				<nav class="beside" aria-label={COPY.note.besideLabel}>
+					<div>
+						<Beside slug={project.slug} note={neighbors.newer} side="newer" />
+					</div>
+					<div>
+						<Beside slug={project.slug} note={neighbors.older} side="older" />
+					</div>
+				</nav>
+			)}
 			<article class="panel sheet">
 				<NoteWords note={note} translation={translation} />
 				<p class="sheet-date">
 					<time datetime={iso}>{when}</time>
 				</p>
 			</article>
-			{note.screening === "flagged" ? (
-				<NoteOptions note={note} slug={project.slug} />
-			) : null}
-			{neighbors.newer === null && neighbors.older === null ? null : (
-				<nav class="beside" aria-label={COPY.note.besideLabel}>
-					<Beside slug={project.slug} note={neighbors.newer} side="newer" />
-					<Beside slug={project.slug} note={neighbors.older} side="older" />
-				</nav>
-			)}
-			{back}
-			{note.screening === "flagged" ? null : (
-				<NoteOptions note={note} slug={project.slug} />
-			)}
+			{/* What acts on the note just read follows it: a fold that opens in place, or the way to erase a flagged note in plain view. */}
+			<NoteOptions note={note} slug={project.slug} />
 		</Page>
 	);
 };
@@ -1403,6 +1424,11 @@ export const OperatorMakerPage = ({
 	<Page
 		title={COPY.operatorMaker.title(maker.githubLogin)}
 		heading={COPY.operatorMaker.heading(maker.githubLogin)}
+		back={{
+			to: "/operator",
+			icon: "arrow-left",
+			label: COPY.operatorMaker.back,
+		}}
 	>
 		<p>{COPY.operatorMaker.githubId(maker.githubUserId)}</p>
 		{maker.blocked ? (
@@ -1451,11 +1477,6 @@ export const OperatorMakerPage = ({
 				))}
 			</ul>
 		)}
-		<p class="page-end">
-			<Go to="/operator" icon="arrow-left">
-				{COPY.operatorMaker.back}
-			</Go>
-		</p>
 	</Page>
 );
 
