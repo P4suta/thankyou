@@ -189,6 +189,26 @@ export async function clipboardOf(
 		);
 }
 
+/**
+ * Runs an act that posts a form whose answer leads back to the address the form stands at, and returns once the page after that answer has loaded.
+ * The address and the form look the same before and after, so a test that went on at once could leave before the post arrived.
+ */
+export async function afterPostTo(
+	page: Page,
+	path: string,
+	act: () => Promise<void>,
+): Promise<void> {
+	const answered = page.waitForResponse(
+		(response) =>
+			response.request().method() === "POST" &&
+			new URL(response.url()).pathname === path,
+	);
+	const loaded = page.waitForEvent("load");
+	await act();
+	expect((await answered).status()).toBe(303);
+	await loaded;
+}
+
 /** Opens a window with no cookies, as a sender who never signed in has. */
 export async function senderPage(browser: Browser): Promise<Page> {
 	const context = await browser.newContext();

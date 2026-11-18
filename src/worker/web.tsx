@@ -398,8 +398,9 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 	// The origin check below covers form posts only, so any other body is refused before it.
 	app.use(async (c, next) => {
 		// The type stands before any parameter, and it has to be a form's own: a longer name would pass the check of the origin unread.
-		const [type = ""] = named(c.req.header("content-type")).split(";");
-		if (c.req.method === "POST" && type.trim() !== FORM_TYPE) {
+		const header = named(c.req.header("content-type"));
+		const type = header.slice(0, header.concat(";").indexOf(";")).trim();
+		if (c.req.method === "POST" && type !== FORM_TYPE) {
 			return c.text("Unsupported Media Type", 415);
 		}
 		return next();

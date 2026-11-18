@@ -143,19 +143,24 @@ describe("what a post has to be", () => {
 		expect((await app.get("/projects/yomydev", cookies)).status).toBe(200);
 	});
 
-	it("takes a form whose type names its character set", async () => {
-		const app = harness();
-		const cookies = await app.signInAs(1);
+	it.each([`${FORM}; charset=UTF-8`, `${FORM} ; charset=UTF-8`, `${FORM};`])(
+		"takes a form whose type carries a parameter after it: %j",
+		async (type) => {
+			const app = harness();
+			const cookies = await app.signInAs(1);
 
-		const reply = await app.send("/register-project", {
-			method: "POST",
-			headers: { "content-type": `${FORM}; charset=UTF-8`, origin: ORIGIN },
-			body: "name=yomydev&slug=yomydev",
-			cookies,
-		});
+			const reply = await app.send("/register-project", {
+				method: "POST",
+				headers: { "content-type": type, origin: ORIGIN },
+				body: "name=yomydev&slug=yomydev",
+				cookies,
+			});
 
-		expect(reply.status).toBe(303);
-	});
+			expect(reply.status).toBe(303);
+			// The route read the form as well: the project the form named stands.
+			expect((await app.get("/projects/yomydev", cookies)).status).toBe(200);
+		},
+	);
 
 	it("says in plain words that a body is too large", async () => {
 		const app = harness();

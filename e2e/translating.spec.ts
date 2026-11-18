@@ -8,6 +8,7 @@ import {
 	UNTRANSLATED_MARKER,
 } from "../tools/stand-in.ts";
 import {
+	afterPostTo,
 	freshSlug,
 	registerProject,
 	senderPage,
@@ -31,7 +32,9 @@ async function choose(page: Page, tag: string): Promise<void> {
 	await page.goto("/account");
 	const choice = page.getByLabel(COPY.account.languageLabel);
 	await choice.selectOption(tag);
-	await page.getByRole("button", { name: COPY.account.languageSave }).click();
+	await afterPostTo(page, "/account/language", () =>
+		page.getByRole("button", { name: COPY.account.languageSave }).click(),
+	);
 	await expect(page).toHaveURL(/\/account$/u);
 	await expect(choice).toHaveValue(tag);
 }
@@ -99,7 +102,9 @@ test("a maker reaches the choice of a language by keyboard, and a note in anothe
 	await choice.selectOption("en");
 	const save = page.getByRole("button", { name: COPY.account.languageSave });
 	await tabTo(page, save);
-	await page.keyboard.press("Enter");
+	await afterPostTo(page, "/account/language", () =>
+		page.keyboard.press("Enter"),
+	);
 	await expect(page).toHaveURL(/\/account$/u);
 	await expect(choice).toHaveValue("en");
 

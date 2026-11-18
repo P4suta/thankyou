@@ -3,6 +3,7 @@ import { COPY } from "../src/worker/copy.ts";
 import { TRANSLATING_TEST_PORTS, workerOrigin } from "../tools/ports.ts";
 import { audit, expectVisibleFocus } from "./audit.ts";
 import {
+	afterPostTo,
 	freshSlug,
 	registerProject,
 	senderPage,
@@ -32,13 +33,14 @@ test("the states that translation adds satisfy the interface criteria, on the li
 	await page.goto("/account");
 	await audit(page, titles);
 	await expectVisibleFocus(page);
-	await page.getByLabel(COPY.account.languageLabel).selectOption("ja");
-	await page.getByRole("button", { name: COPY.account.languageSave }).click();
-	await expect(page.getByLabel(COPY.account.languageLabel)).toHaveValue("ja");
-	await audit(page, titles);
-	await page.getByLabel(COPY.account.languageLabel).selectOption("en");
-	await page.getByRole("button", { name: COPY.account.languageSave }).click();
-	await expect(page.getByLabel(COPY.account.languageLabel)).toHaveValue("en");
+	for (const tag of ["ja", "en"]) {
+		await page.getByLabel(COPY.account.languageLabel).selectOption(tag);
+		await afterPostTo(page, "/account/language", () =>
+			page.getByRole("button", { name: COPY.account.languageSave }).click(),
+		);
+		await expect(page.getByLabel(COPY.account.languageLabel)).toHaveValue(tag);
+		await audit(page, titles);
+	}
 
 	await page.goto("/privacy");
 	await audit(page, titles);
