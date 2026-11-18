@@ -8,7 +8,7 @@ import {
 } from "@playwright/test";
 import { COPY } from "../src/worker/copy.ts";
 import { signInLink } from "../tools/accounts.ts";
-import { LOCAL_DATABASE_ID } from "../tools/seed.ts";
+import { LOCAL_DATABASE_ID } from "../tools/ports.ts";
 import { NEW_ACCOUNT_LINK } from "../tools/stand-in.ts";
 
 /**

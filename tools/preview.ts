@@ -1,12 +1,10 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { parseArgs } from "node:util";
-import { PREVIEW_PORTS, workerOrigin } from "./ports.ts";
+import { LOCAL_DATABASE_ID, PREVIEW_PORTS, workerOrigin } from "./ports.ts";
 import { prepareState } from "./preview-state.ts";
 import { seedPreview } from "./seed.ts";
 import { STAND_IN_SECRETS, startStandIn } from "./stand-in.ts";
 
-/** The id `cloudflare.config.ts` gives the local D1 database. */
-const LOCAL_DATABASE_ID = "00000000-0000-4000-8000-000000000001";
 /** Where the schema's migrations live, which decide whether earlier preview data still fits. */
 const MIGRATIONS = "migrations";
 /** How long the dev server may take to answer before sample data gives up on it. */

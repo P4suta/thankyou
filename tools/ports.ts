@@ -14,6 +14,9 @@ export const LIGHTHOUSE_PORTS = {
 	browser: 5397,
 } as const;
 
+/** The id every local mode gives its D1 database: `cf dev` keys the local database by it, and the preview applies ./migrations to the same id. */
+export const LOCAL_DATABASE_ID = "00000000-0000-4000-8000-000000000001";
+
 /** Where a browser reaches the Worker on this machine. */
 export function workerOrigin(port: number | string): string {
 	return `http://localhost:${port}`;

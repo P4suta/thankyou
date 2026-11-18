@@ -121,6 +121,20 @@ export function readConfig(env: unknown): Config {
 	return ConfigSchema.parse(env);
 }
 
+/**
+ * What a configuration breaks, as each variable and its rule; nothing when the Worker would start with it.
+ * A build asks here before it goes out, so a fact the Worker would refuse stops the build instead of the service.
+ */
+export function configRefusals(env: unknown): readonly string[] {
+	const read = ConfigSchema.safeParse(env);
+	return read.success
+		? []
+		: read.error.issues.map(
+				// Stryker disable next-line StringLiteral: every rule names one variable, so no path holds a second part to join.
+				(issue) => `${issue.path.join(".")}: ${issue.message}`,
+			);
+}
+
 export type CookieNames = {
 	readonly secure: boolean;
 	readonly session: string;

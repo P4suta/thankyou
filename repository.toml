@@ -10,6 +10,6 @@ mise x -- just preview
 # Open a project's link in a private window and leave a note of your own.
 # `just check` runs the fast gate, and `just release-gate` adds the mutation campaign and a Lighthouse audit.
 # `just --list` shows the other recipes.
-# docs/adr/ records the decisions behind the service.'''
+# docs/adr/ records the decisions behind the service, and docs/deploying.md lists the steps of a deploy.'''
 copyright = "Yasunobu"
 license = "MIT OR Apache-2.0"

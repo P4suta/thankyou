@@ -59,8 +59,12 @@ workflow-check:
     mise x -- actionlint
     mise x -- zizmor --offline --pedantic .github/workflows
 
-# Run the full local gate, including the browser checks of every screen: Biome also refuses an import from src/core to anything outside it and any import cycle.
-check: secrets-check workflow-check lint typecheck test e2e
+# Build the Worker as a deploy would and check the result, without an upload, an account, or a live fact.
+build:
+    {{ pnpm }} exec cf deploy --dry-run --mode e2e
+
+# Run the full local gate, including the build and the browser checks of every screen: Biome also refuses an import from src/core to anything outside it and any import cycle.
+check: secrets-check workflow-check lint typecheck test build e2e
 
 # Audit ten pages of a seeded preview with Lighthouse, and fail on any finding the project hasn't accepted in tools/lighthouse-verdict.ts.
 lighthouse:
@@ -68,3 +72,15 @@ lighthouse:
 
 # The release gate: the fast gate, then the mutation campaign and the Lighthouse audit.
 release-gate: check mutation lighthouse
+
+# Rehearse the live deploy: one production build that uploads nothing and asks Cloudflare nothing; it refuses while tools/live.ts lacks a fact.
+deploy-rehearsal:
+    mise x -- node tools/deploy.ts --dry-run
+
+# Deploy the live service after the release gate: the database gets its migrations, then the Worker goes out; docs/deploying.md lists what a person does first.
+deploy *args: release-gate
+    mise x -- node tools/deploy.ts "$@"
+
+# Read the public pages of a running service and say what is wrong with them, as in `just smoke https://thanks.example`.
+smoke origin:
+    mise x -- node tools/smoke.ts "$1"

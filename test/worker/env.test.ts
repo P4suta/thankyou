@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { ZodError } from "zod";
-import { cookieNames, readConfig } from "../../src/worker/env.ts";
+import {
+	configRefusals,
+	cookieNames,
+	readConfig,
+} from "../../src/worker/env.ts";
 import { configWith, LIVE_VARIABLES, LOCAL_VARIABLES } from "./config.ts";
 
 const ORIGIN_VARIABLES = [
@@ -168,6 +172,22 @@ describe("a refused configuration", () => {
 				SCREENING_ENDPOINT: "https://localhost/v1",
 			}).map((issue) => issue.name),
 		).toEqual(["GITHUB_WEB_ORIGIN", "SCREENING_ENDPOINT"]);
+	});
+
+	it("tells a build what a configuration breaks, as each variable and its rule, without starting anything", () => {
+		expect(configRefusals(LOCAL_VARIABLES)).toEqual([]);
+		expect(configRefusals(LIVE_VARIABLES)).toEqual([]);
+		expect(
+			configRefusals({
+				...LIVE_VARIABLES,
+				GITHUB_WEB_ORIGIN: "http://github.test",
+				SCREENING_ENDPOINT: "https://localhost/v1",
+			}),
+		).toEqual([
+			"GITHUB_WEB_ORIGIN: a live mode reaches only public hosts over https",
+			"SCREENING_ENDPOINT: a live mode reaches only public hosts over https",
+		]);
+		expect(configRefusals(null)).toHaveLength(1);
 	});
 });
 
