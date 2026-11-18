@@ -44,9 +44,19 @@ export function githubUserId(raw: number): GithubUserId | null {
 	return Number.isSafeInteger(raw) && raw > 0 ? (raw as GithubUserId) : null;
 }
 
-const LOGIN_SHAPE = /^[!-~]{1,100}$/u;
+/** A login as a link carries it: GitHub reads logins without regard to case, so the lowercase form names one account. */
+export type LoginKey = Brand<string, "LoginKey">;
 
-/** Printable ASCII without spaces: wide enough for bot and enterprise logins, and safe to show beside a project's name. */
+const LOGIN_SHAPE = /^[A-Za-z0-9_-]{1,39}$/u;
+
+/**
+ * What GitHub lets an account that signs in hold: letters, digits, and hyphens, with an underscore before a managed account's short code.
+ * Every such login fits one path segment of a link unchanged.
+ */
 export function githubLogin(raw: string): GithubLogin | null {
 	return LOGIN_SHAPE.test(raw) ? (raw as GithubLogin) : null;
+}
+
+export function loginKey(login: GithubLogin): LoginKey {
+	return login.toLowerCase() as LoginKey;
 }

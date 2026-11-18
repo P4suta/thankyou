@@ -56,7 +56,7 @@ async function rows<T>(sql: string): Promise<T[]> {
 describe("every response", () => {
 	useEmptyStorage();
 
-	it.each(["/", "/to/missing", "/nowhere", "/projects"])(
+	it.each(["/", "/to/maker-1/missing", "/nowhere", "/projects"])(
 		"sends the protective headers for %s",
 		async (path) => {
 			const { response } = await harness().get(path);
@@ -79,8 +79,8 @@ describe("every response", () => {
 		for (const [path, session] of [
 			["/", undefined],
 			["/nowhere", undefined],
-			["/to/yomydev", undefined],
-			["/to/yomydev/sent", undefined],
+			["/to/maker-1/yomydev", undefined],
+			["/to/maker-1/yomydev/sent", undefined],
 			["/projects", cookies],
 			["/projects/yomydev", cookies],
 		] as const) {
@@ -101,8 +101,8 @@ describe("every response", () => {
 			[
 				["/", undefined],
 				["/nowhere", undefined],
-				["/to/yomydev", undefined],
-				["/to/yomydev/sent", undefined],
+				["/to/maker-1/yomydev", undefined],
+				["/to/maker-1/yomydev/sent", undefined],
 				["/projects", cookies],
 				["/projects/yomydev", cookies],
 				["/sign-in/callback", undefined],
@@ -264,6 +264,17 @@ describe("sign-in", () => {
 		},
 	);
 
+	it("ends the session of a maker whose login GitHub now reports for another account", async () => {
+		const app = harness();
+		const earlier = await app.signInAs(1, "mona");
+		await registered(app, earlier, "app", "App");
+
+		await app.signInAs(2, "mona");
+
+		expect((await app.get("/projects", earlier)).status).toBe(303);
+		expect((await app.get("/to/mona/app")).status).toBe(404);
+	});
+
 	it("tells a maker who declined at GitHub that they aren't signed in", async () => {
 		const app = harness();
 		const started = await app.get("/sign-in");
@@ -403,7 +414,7 @@ describe("posts", () => {
 		await registered(app, cookies);
 
 		const reply = await app.post(
-			"/to/yomydev",
+			"/to/maker-1/yomydev",
 			noteFields({ text: "a".repeat(64_000) }),
 		);
 
@@ -460,7 +471,7 @@ describe("a maker's projects", () => {
 			/<input[^>]*id="project-slug"[^>]*name="slug"[^>]*required[^>]*maxlength="40"[^>]*aria-describedby="project-slug-hint"/u,
 		);
 		expect(text).toContain(COPY.projects.nameHint);
-		expect(text).toContain(COPY.projects.slugHint(ORIGIN));
+		expect(text).toContain(COPY.projects.slugHint(ORIGIN, "maker-1"));
 		expect(text).not.toContain("aria-invalid");
 		expect(text).not.toMatch(/placeholder=/u);
 	});
@@ -479,7 +490,7 @@ describe("a maker's projects", () => {
 		expect(reply.response.headers.get("location")).toBe("/projects/little-app");
 		const { text } = await app.get("/projects", cookies);
 		expect(text).toContain("My little app");
-		expect(text).toContain(`${ORIGIN}/to/little-app`);
+		expect(text).toContain(`${ORIGIN}/to/maker-1/little-app`);
 		expect(text).toContain(COPY.projects.noteCount(0));
 		expect(text).not.toContain(COPY.projects.empty);
 	});
@@ -541,21 +552,39 @@ describe("a maker's projects", () => {
 		expect(reply.text).toMatch(/<input[^>]*name="name"[^>]*autofocus/u);
 	});
 
-	it("tells a maker that a link ending is taken", async () => {
+	it("tells a maker who uses a link ending twice that one project has it", async () => {
 		const app = harness();
-		const first = await app.signInAs(1);
-		const second = await app.signInAs(2);
-		await registered(app, first);
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies);
 
 		const reply = await app.post(
 			"/projects",
 			{ name: "Other", slug: "yomydev" },
-			{ cookies: second },
+			{ cookies },
 		);
 
 		expect(reply.status).toBe(422);
 		expect(reply.text).toContain(COPY.projects.errors["slug-taken"]);
 		expect(fieldValue(reply.text, "name")).toBe("Other");
+	});
+
+	it("lets two makers use one link ending, and delivers each note to the maker its link names", async () => {
+		const app = harness();
+		const first = await app.signInAs(1);
+		const second = await app.signInAs(2);
+		await registered(app, first, "app", "First app");
+		await registered(app, second, "app", "Second app");
+
+		const page = await app.get("/to/maker-2/app");
+		await app.post("/to/maker-2/app", noteFields({ text: "For the second" }));
+
+		expect(headingOf(page.text)).toBe(COPY.send.heading("Second app"));
+		expect((await app.get("/projects/app", second)).text).toContain(
+			"For the second",
+		);
+		expect((await app.get("/projects/app", first)).text).not.toContain(
+			"For the second",
+		);
 	});
 
 	it("shows a maker only their own projects", async () => {
@@ -567,8 +596,8 @@ describe("a maker's projects", () => {
 
 		const { text } = await app.get("/projects", first);
 
-		expect(text).toContain("/to/mine");
-		expect(text).not.toContain("/to/theirs");
+		expect(text).toContain("/to/maker-1/mine");
+		expect(text).not.toContain("/theirs");
 		expect((await app.get("/projects/theirs", first)).status).toBe(404);
 		expect((await app.get("/projects/missing", first)).status).toBe(404);
 		expect((await app.get("/projects/Not%20A%20Slug", first)).status).toBe(404);
@@ -583,7 +612,7 @@ describe("the send page", () => {
 		const cookies = await app.signInAs(1, "octocat");
 		await registered(app, cookies, "yomydev", "yomydev app");
 
-		const { status, text } = await app.get("/to/yomydev");
+		const { status, text } = await app.get("/to/octocat/yomydev");
 
 		expect(status).toBe(200);
 		expect(headingOf(text)).toBe(COPY.send.heading("yomydev app"));
@@ -598,7 +627,7 @@ describe("the send page", () => {
 		const app = harness();
 		await registered(app, await app.signInAs(1));
 
-		const { text } = await app.get("/to/yomydev");
+		const { text } = await app.get("/to/maker-1/yomydev");
 
 		expect(text).toContain(
 			`<label for="note-text">${COPY.send.textLabel}</label>`,
@@ -624,8 +653,8 @@ describe("the send page", () => {
 		const app = harness();
 		await registered(app, await app.signInAs(1));
 
-		const first = await app.get("/to/yomydev");
-		const second = await app.get("/to/yomydev");
+		const first = await app.get("/to/maker-1/yomydev");
+		const second = await app.get("/to/maker-1/yomydev");
 
 		expect(fieldValue(first.text, "submission")).toMatch(/^[0-9a-f]{64}$/u);
 		expect(fieldValue(first.text, "submission")).not.toBe(
@@ -642,15 +671,33 @@ describe("the send page", () => {
 		);
 	});
 
-	it.each(["missing", "Not%20A%20Slug", "ab"])(
-		"answers %s with the not-found page",
-		async (slug) => {
-			const { status, text } = await harness().get(`/to/${slug}`);
+	it.each([
+		"maker-1/missing",
+		"maker-1/Not%20A%20Slug",
+		"maker-1/ab",
+		"maker-2/yomydev",
+		"not%20a%20login/yomydev",
+		"yomydev",
+		"maker-1",
+	])("answers /to/%s with the not-found page", async (path) => {
+		const app = harness();
+		await registered(app, await app.signInAs(1));
 
-			expect(status).toBe(404);
-			expect(headingOf(text)).toBe(COPY.notFound.heading);
-		},
-	);
+		const { status, text } = await app.get(`/to/${path}`);
+
+		expect(status).toBe(404);
+		expect(headingOf(text)).toBe(COPY.notFound.heading);
+	});
+
+	it("reads the login in a link in any spelling", async () => {
+		const app = harness();
+		await registered(app, await app.signInAs(1, "Mona-Cat"));
+
+		const { status, text } = await app.get("/to/mona-cat/yomydev");
+
+		expect(status).toBe(200);
+		expect(text).toContain('action="/to/Mona-Cat/yomydev"');
+	});
 
 	it("shows a notice and no form while the project is paused", async () => {
 		const app = harness();
@@ -658,7 +705,7 @@ describe("the send page", () => {
 		await registered(app, cookies);
 		await app.post("/projects/yomydev/pause", {}, { cookies });
 
-		const { status, text } = await app.get("/to/yomydev");
+		const { status, text } = await app.get("/to/maker-1/yomydev");
 
 		expect(status).toBe(200);
 		expect(headingOf(text)).toBe(COPY.closed.heading("yomydev"));
@@ -674,29 +721,31 @@ describe("sending a note", () => {
 		const cookies = await app.signInAs(1, "octocat");
 		await registered(app, cookies);
 
-		const reply = await app.post("/to/yomydev", noteFields());
+		const reply = await app.post("/to/octocat/yomydev", noteFields());
 
 		expect(reply.status).toBe(303);
-		expect(reply.response.headers.get("location")).toBe("/to/yomydev/sent");
+		expect(reply.response.headers.get("location")).toBe(
+			"/to/octocat/yomydev/sent",
+		);
 		expect(
 			await rows("SELECT text, sender_name, submission FROM notes"),
 		).toEqual([
 			{ text: "Thank you!", sender_name: "Aiko", submission: SUBMISSION },
 		]);
-		const sent = await app.get("/to/yomydev/sent");
+		const sent = await app.get("/to/octocat/yomydev/sent");
 		expect(sent.status).toBe(200);
 		expect(headingOf(sent.text)).toBe(COPY.sent.heading);
 		expect(sent.text).toContain(COPY.sent.line("octocat"));
-		expect(sent.text).toContain('href="/to/yomydev"');
+		expect(sent.text).toContain('href="/to/octocat/yomydev"');
 	});
 
 	it("sets no cookie for a sender", async () => {
 		const app = harness();
 		await registered(app, await app.signInAs(1));
 
-		const page = await app.get("/to/yomydev");
-		const reply = await app.post("/to/yomydev", noteFields());
-		const sent = await app.get("/to/yomydev/sent");
+		const page = await app.get("/to/maker-1/yomydev");
+		const reply = await app.post("/to/maker-1/yomydev", noteFields());
+		const sent = await app.get("/to/maker-1/yomydev/sent");
 
 		for (const { response } of [page, reply, sent]) {
 			expect(response.headers.getSetCookie()).toEqual([]);
@@ -708,7 +757,7 @@ describe("sending a note", () => {
 		await registered(app, await app.signInAs(1));
 
 		await app.post(
-			"/to/yomydev",
+			"/to/maker-1/yomydev",
 			noteFields({ text: "  Line one\r\nLine two  ", name: "   " }),
 		);
 
@@ -721,11 +770,12 @@ describe("sending a note", () => {
 		const app = harness();
 		await registered(app, await app.signInAs(1));
 
-		await app.post("/to/yomydev", noteFields(), {
+		await app.post("/to/maker-1/yomydev", noteFields(), {
 			headers: { "cf-connecting-ip": "2001:db8:1:2:3:4:5:6" },
 		});
 
-		expect(app.ports.burstKeys).toEqual(["yomydev|v6:2001:db8:1:2"]);
+		const [project] = await rows<{ id: string }>("SELECT id FROM projects");
+		expect(app.ports.burstKeys).toEqual([`${project?.id}|v6:2001:db8:1:2`]);
 		expect(app.ports.botChecked).toEqual(["widget-token"]);
 	});
 
@@ -734,7 +784,7 @@ describe("sending a note", () => {
 		await registered(app, await app.signInAs(1));
 		app.ports.screeningAnswer = "flagged";
 
-		const reply = await app.post("/to/yomydev", noteFields());
+		const reply = await app.post("/to/maker-1/yomydev", noteFields());
 
 		expect(reply.status).toBe(303);
 		expect(app.ports.screened).toEqual(["Thank you!"]);
@@ -747,8 +797,8 @@ describe("sending a note", () => {
 		const app = harness();
 		await registered(app, await app.signInAs(1));
 
-		await app.post("/to/yomydev", noteFields());
-		const again = await app.post("/to/yomydev", noteFields());
+		await app.post("/to/maker-1/yomydev", noteFields());
+		const again = await app.post("/to/maker-1/yomydev", noteFields());
 
 		expect(again.status).toBe(303);
 		expect(await rows("SELECT 1 FROM notes")).toHaveLength(1);
@@ -766,7 +816,7 @@ describe("sending a note", () => {
 			await registered(app, await app.signInAs(1));
 			const fields = noteFields(change);
 
-			const reply = await app.post("/to/yomydev", fields);
+			const reply = await app.post("/to/maker-1/yomydev", fields);
 
 			expect(reply.status).toBe(422);
 			expect(titleOf(reply.text)).toBe(COPY.send.errorTitle("yomydev"));
@@ -797,7 +847,7 @@ describe("sending a note", () => {
 			await registered(app, await app.signInAs(1));
 			app.ports.botCheckAnswer = answer;
 
-			const reply = await app.post("/to/yomydev", noteFields());
+			const reply = await app.post("/to/maker-1/yomydev", noteFields());
 
 			expect(reply.status).toBe(status);
 			expect(reply.text).toContain(message);
@@ -812,7 +862,7 @@ describe("sending a note", () => {
 		await registered(app, await app.signInAs(1));
 		app.ports.burstAnswer = "exceeded";
 
-		const reply = await app.post("/to/yomydev", noteFields());
+		const reply = await app.post("/to/maker-1/yomydev", noteFields());
 
 		expect(reply.status).toBe(429);
 		expect(reply.response.headers.get("retry-after")).toBe("60");
@@ -827,12 +877,12 @@ describe("sending a note", () => {
 		await registered(app, await app.signInAs(1));
 		for (let n = 0; n < NOTES_PER_WINDOW; n += 1) {
 			await app.post(
-				"/to/yomydev",
+				"/to/maker-1/yomydev",
 				noteFields({ submission: n.toString(16).padStart(64, "0") }),
 			);
 		}
 
-		const reply = await app.post("/to/yomydev", noteFields());
+		const reply = await app.post("/to/maker-1/yomydev", noteFields());
 
 		expect(reply.status).toBe(429);
 		expect(reply.response.headers.get("retry-after")).toBe("3600");
@@ -846,7 +896,7 @@ describe("sending a note", () => {
 		await registered(app, await app.signInAs(1));
 
 		const reply = await app.post(
-			"/to/yomydev",
+			"/to/maker-1/yomydev",
 			noteFields({ submission: "tampered" }),
 		);
 
@@ -862,7 +912,7 @@ describe("sending a note", () => {
 		await registered(app, cookies);
 		await app.post("/projects/yomydev/pause", {}, { cookies });
 
-		const reply = await app.post("/to/yomydev", noteFields());
+		const reply = await app.post("/to/maker-1/yomydev", noteFields());
 
 		expect(reply.status).toBe(409);
 		expect(headingOf(reply.text)).toBe(COPY.closed.heading("yomydev"));
@@ -871,7 +921,7 @@ describe("sending a note", () => {
 	});
 
 	it("answers a note for an unknown project with the not-found page", async () => {
-		const reply = await harness().post("/to/missing", noteFields());
+		const reply = await harness().post("/to/maker-1/missing", noteFields());
 
 		expect(reply.status).toBe(404);
 	});
@@ -889,7 +939,7 @@ describe("a project's notes", () => {
 
 		expect(status).toBe(200);
 		expect(headingOf(text)).toBe(COPY.project.heading("yomydev app"));
-		expect(text).toContain(`${ORIGIN}/to/yomydev`);
+		expect(text).toContain(`${ORIGIN}/to/maker-1/yomydev`);
 		expect(text).toContain(COPY.project.empty);
 		expect(text).toContain(COPY.project.pause);
 	});
@@ -898,10 +948,10 @@ describe("a project's notes", () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 		await registered(app, cookies);
-		await app.post("/to/yomydev", noteFields({ text: "First note" }));
+		await app.post("/to/maker-1/yomydev", noteFields({ text: "First note" }));
 		app.ports.clock += 60_000;
 		await app.post(
-			"/to/yomydev",
+			"/to/maker-1/yomydev",
 			noteFields({ text: "Second note", name: "", submission: "6".repeat(64) }),
 		);
 
@@ -922,7 +972,7 @@ describe("a project's notes", () => {
 		const cookies = await app.signInAs(1);
 		await registered(app, cookies);
 		await app.post(
-			"/to/yomydev",
+			"/to/maker-1/yomydev",
 			noteFields({
 				text: `${MARKUP} https://spam.test`,
 				name: MARKUP.slice(0, 40),
@@ -942,10 +992,10 @@ describe("a project's notes", () => {
 		const cookies = await app.signInAs(1);
 		await registered(app, cookies);
 		app.ports.screeningAnswer = "flagged";
-		await app.post("/to/yomydev", noteFields({ text: "Buy now" }));
+		await app.post("/to/maker-1/yomydev", noteFields({ text: "Buy now" }));
 		app.ports.screeningAnswer = "clean";
 		await app.post(
-			"/to/yomydev",
+			"/to/maker-1/yomydev",
 			noteFields({ text: "Kind words", submission: "6".repeat(64) }),
 		);
 
@@ -964,7 +1014,7 @@ describe("a project's notes", () => {
 		const cookies = await app.signInAs(1);
 		await registered(app, cookies);
 		app.ports.screeningAnswer = "flagged";
-		await app.post("/to/yomydev", noteFields({ text: "Buy now" }));
+		await app.post("/to/maker-1/yomydev", noteFields({ text: "Buy now" }));
 		const [note] = await rows<{ id: string }>("SELECT id FROM notes");
 
 		const page = await app.get("/projects/yomydev", cookies);
@@ -991,7 +1041,7 @@ describe("a project's notes", () => {
 		for (let n = 0; n <= NOTES_PER_PAGE; n += 1) {
 			app.ports.clock += 1000;
 			await app.post(
-				"/to/yomydev",
+				"/to/maker-1/yomydev",
 				noteFields({
 					text: `Note number ${n}.`,
 					submission: n.toString(16).padStart(64, "0"),
@@ -1017,7 +1067,7 @@ describe("a project's notes", () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 		await registered(app, cookies);
-		await app.post("/to/yomydev", noteFields());
+		await app.post("/to/maker-1/yomydev", noteFields());
 
 		const { status, text } = await app.get(
 			"/projects/yomydev?before=garbage",
@@ -1055,7 +1105,7 @@ describe("a project's notes", () => {
 		const owner = await app.signInAs(1);
 		const other = await app.signInAs(2);
 		await registered(app, owner);
-		await app.post("/to/yomydev", noteFields());
+		await app.post("/to/maker-1/yomydev", noteFields());
 		const [note] = await rows<{ id: string }>("SELECT id FROM notes");
 
 		const replies = [
@@ -1096,7 +1146,7 @@ describe("a project's notes", () => {
 		]);
 		expect(page.text).toContain(COPY.project.suspended);
 		expect(page.text).not.toContain(COPY.project.resume);
-		expect((await app.get("/to/yomydev")).text).not.toContain("<form");
+		expect((await app.get("/to/maker-1/yomydev")).text).not.toContain("<form");
 	});
 });
 
@@ -1107,7 +1157,7 @@ describe("erasing a note", () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 		await registered(app, cookies);
-		await app.post("/to/yomydev", noteFields());
+		await app.post("/to/maker-1/yomydev", noteFields());
 		const [note] = await rows<{ id: string }>("SELECT id FROM notes");
 
 		const { status, text } = await app.get(
@@ -1129,7 +1179,7 @@ describe("erasing a note", () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 		await registered(app, cookies);
-		await app.post("/to/yomydev", noteFields());
+		await app.post("/to/maker-1/yomydev", noteFields());
 		const [note] = await rows<{ id: string }>("SELECT id FROM notes");
 
 		const reply = await app.post(

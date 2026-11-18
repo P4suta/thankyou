@@ -4,11 +4,15 @@ import { useEmptyStorage } from "./d1.ts";
 
 const AT = 1_700_000_000_000;
 
-function insertMaker(id: string, githubUserId: number): Promise<D1Result> {
+function insertMaker(
+	id: string,
+	githubUserId: number,
+	login: string | null = `login-${id}`,
+): Promise<D1Result> {
 	return env.DB.prepare(
 		"INSERT INTO makers (id, github_user_id, github_login, login_checked_at, created_at) VALUES (?, ?, ?, ?, ?)",
 	)
-		.bind(id, githubUserId, `login-${id}`, AT, AT)
+		.bind(id, githubUserId, login, AT, AT)
 		.run();
 }
 
@@ -80,19 +84,44 @@ describe("makers", () => {
 
 		await expect(insertMaker("maker-b", 1)).rejects.toThrow(/UNIQUE/u);
 	});
+
+	it.each(["mona", "MONA", "Mona"])(
+		"refuses the login %s while another maker holds mona",
+		async (login) => {
+			await insertMaker("maker-a", 1, "mona");
+
+			await expect(insertMaker("maker-b", 2, login)).rejects.toThrow(/UNIQUE/u);
+		},
+	);
+
+	it("keeps any number of makers whose login nobody knows now", async () => {
+		await insertMaker("maker-a", 1, null);
+		await insertMaker("maker-b", 2, null);
+
+		expect(await count("makers")).toBe(2);
+	});
 });
 
 describe("projects", () => {
 	useEmptyStorage();
 
-	it("refuses a slug that another project holds", async () => {
+	it("refuses a slug that the same maker holds", async () => {
+		await insertMaker("maker-a", 1);
+		await insertProject("project-a", "maker-a", "yomydev");
+
+		await expect(
+			insertProject("project-b", "maker-a", "yomydev"),
+		).rejects.toThrow(/UNIQUE/u);
+	});
+
+	it("lets two makers hold one slug", async () => {
 		await insertMaker("maker-a", 1);
 		await insertMaker("maker-b", 2);
 		await insertProject("project-a", "maker-a", "yomydev");
 
-		await expect(
-			insertProject("project-b", "maker-b", "yomydev"),
-		).rejects.toThrow(/UNIQUE/u);
+		await insertProject("project-b", "maker-b", "yomydev");
+
+		expect(await count("projects")).toBe(2);
 	});
 
 	it.each(["accepting", "paused", "suspended"])(

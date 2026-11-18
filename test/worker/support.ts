@@ -12,6 +12,8 @@ import {
 	githubUserId,
 	type Instant,
 	instant,
+	type LoginKey,
+	loginKey,
 	type MakerId,
 	makerId,
 	type NoteId,
@@ -46,6 +48,7 @@ export const aSlug = (raw: string): ProjectSlug =>
 	must(projectSlug(raw), "slug");
 export const aLogin = (raw: string): GithubLogin =>
 	must(githubLogin(raw), "login");
+export const aLoginKey = (raw: string): LoginKey => loginKey(aLogin(raw));
 export const aGithubUserId = (n: number): GithubUserId =>
 	must(githubUserId(n), "GitHub user id");
 

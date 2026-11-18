@@ -27,6 +27,7 @@ import { useEmptyStorage } from "./d1.ts";
 import {
 	aGithubUserId,
 	aLogin,
+	aLoginKey,
 	aMakerId,
 	aName,
 	aNoteId,
@@ -41,11 +42,12 @@ import {
 
 const db = () => env.DB;
 
-async function maker(n: number): Promise<MakerId> {
+/** Signs the GitHub account `n` in; a second call for one account stands for a later sign-in and keeps the maker. */
+async function maker(n: number, login = `maker-${n}`): Promise<MakerId> {
 	const signedIn = await signIn(db(), {
 		id: aMakerId(n),
 		githubUserId: aGithubUserId(n),
-		githubLogin: aLogin(`maker-${n}`),
+		githubLogin: aLogin(login),
 		now: START,
 	});
 	return signedIn.id;
@@ -113,6 +115,54 @@ describe("signIn", () => {
 			.first();
 		expect(row).toEqual({ login_checked_at: START + 1, created_at: START });
 	});
+
+	it("keeps one maker when the same account signs in with another spelling", async () => {
+		await maker(1, "Mona");
+
+		const again = await signIn(db(), {
+			id: aMakerId(2),
+			githubUserId: aGithubUserId(1),
+			githubLogin: aLogin("mona"),
+			now: START,
+		});
+
+		expect(again).toEqual({ id: aMakerId(1), githubLogin: "mona" });
+	});
+
+	it("gives a login to the account GitHub reports for it now, and stops the earlier holder's sessions and links", async () => {
+		const earlier = await maker(1, "mona");
+		await project(1, earlier, "app");
+		await openSession(db(), {
+			idHash: "hash-earlier",
+			makerId: earlier,
+			now: START,
+			expiresAt: at(START + 1000),
+		});
+
+		const later = await maker(2, "Mona");
+
+		expect(await sessionMaker(db(), "hash-earlier")).toBeNull();
+		expect(
+			await projectForSender(db(), aLoginKey("mona"), aSlug("app")),
+		).toBeNull();
+		await project(2, later, "app");
+		expect(
+			await projectForSender(db(), aLoginKey("mona"), aSlug("app")),
+		).toMatchObject({ id: aProjectId(2), makerLogin: "Mona" });
+	});
+
+	it("brings the earlier holder's links back under the login that maker signs in with next", async () => {
+		const earlier = await maker(1, "mona");
+		await project(1, earlier, "app");
+		await maker(2, "mona");
+
+		expect(await maker(1, "mona-renamed")).toBe(earlier);
+
+		expect(
+			await projectForSender(db(), aLoginKey("mona-renamed"), aSlug("app")),
+		).toMatchObject({ id: aProjectId(1), makerLogin: "mona-renamed" });
+		expect(await projectsOf(db(), earlier)).toHaveLength(1);
+	});
 });
 
 describe("sessions", () => {
@@ -169,21 +219,30 @@ describe("registerProject", () => {
 		});
 	});
 
-	it("refuses a slug that any maker already holds", async () => {
-		const first = await maker(1);
-		const second = await maker(2);
-		await project(1, first, "yomydev");
+	it("refuses a slug that the same maker already holds", async () => {
+		const makerId = await maker(1);
+		await project(1, makerId, "yomydev");
 
 		const outcome = await registerProject(db(), {
 			id: aProjectId(2),
-			makerId: second,
+			makerId,
 			slug: aSlug("yomydev"),
 			name: aName("Other"),
 			now: START,
 		});
 
 		expect(outcome).toBe("slug-taken");
-		expect(await projectsOf(db(), second)).toEqual([]);
+		expect(await projectsOf(db(), makerId)).toHaveLength(1);
+	});
+
+	it("lets another maker register a slug that one maker holds", async () => {
+		const first = await maker(1);
+		const second = await maker(2);
+		await project(1, first, "yomydev");
+
+		await project(2, second, "yomydev");
+
+		expect(await projectsOf(db(), second)).toHaveLength(1);
 	});
 
 	it("refuses one project more than a maker may hold, and leaves other makers room", async () => {
@@ -259,7 +318,9 @@ describe("projectForSender", () => {
 		const makerId = await maker(1);
 		await project(1, makerId, "yomydev");
 
-		expect(await projectForSender(db(), aSlug("yomydev"))).toEqual({
+		expect(
+			await projectForSender(db(), aLoginKey("maker-1"), aSlug("yomydev")),
+		).toEqual({
 			id: aProjectId(1),
 			slug: "yomydev",
 			name: "Project 1",
@@ -268,8 +329,33 @@ describe("projectForSender", () => {
 		});
 	});
 
-	it("finds nothing for an unknown slug", async () => {
-		expect(await projectForSender(db(), aSlug("missing"))).toBeNull();
+	it("reads the login in a link without regard to case, and shows it as GitHub spells it", async () => {
+		const makerId = await maker(1, "Mona-Cat");
+		await project(1, makerId, "yomydev");
+
+		expect(
+			await projectForSender(db(), aLoginKey("MONA-cat"), aSlug("yomydev")),
+		).toMatchObject({ id: aProjectId(1), makerLogin: "Mona-Cat" });
+	});
+
+	it("keeps two makers' projects of one slug apart", async () => {
+		await project(1, await maker(1), "yomydev");
+		await project(2, await maker(2), "yomydev");
+
+		expect(
+			await projectForSender(db(), aLoginKey("maker-2"), aSlug("yomydev")),
+		).toMatchObject({ id: aProjectId(2), makerLogin: "maker-2" });
+	});
+
+	it("finds nothing for an unknown login or an unknown slug", async () => {
+		await project(1, await maker(1), "yomydev");
+
+		expect(
+			await projectForSender(db(), aLoginKey("maker-1"), aSlug("missing")),
+		).toBeNull();
+		expect(
+			await projectForSender(db(), aLoginKey("nobody"), aSlug("yomydev")),
+		).toBeNull();
 	});
 });
 

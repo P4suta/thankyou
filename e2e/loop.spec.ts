@@ -23,11 +23,11 @@ test("a maker registers a project, a sender thanks them without an account, and 
 			name: COPY.project.heading("Loop project"),
 		}),
 	).toBeVisible();
-	await expect(page.getByText(`${baseURL}/to/${slug}`)).toBeVisible();
+	await expect(page.getByText(`${baseURL}/to/${login}/${slug}`)).toBeVisible();
 	await expect(page.getByText(COPY.project.empty)).toBeVisible();
 
 	const sender = await senderPage(browser);
-	await sender.goto(`/to/${slug}`);
+	await sender.goto(`/to/${login}/${slug}`);
 	await expect(
 		sender.getByRole("heading", {
 			level: 1,
@@ -35,7 +35,13 @@ test("a maker registers a project, a sender thanks them without an account, and 
 		}),
 	).toBeVisible();
 	await expect(sender.getByText(COPY.send.receiver(login))).toBeVisible();
-	await sendNote(sender, slug, "Thank you for the loop!\nIt helped.", "Aiko");
+	await sendNote(
+		sender,
+		login,
+		slug,
+		"Thank you for the loop!\nIt helped.",
+		"Aiko",
+	);
 	await expect(
 		sender.getByRole("heading", { level: 1, name: COPY.sent.heading }),
 	).toBeVisible();
@@ -59,7 +65,7 @@ test("a maker registers a project, a sender thanks them without an account, and 
 
 	await page.getByRole("button", { name: COPY.project.pause }).click();
 	await expect(page.getByText(COPY.project.paused)).toBeVisible();
-	await sender.goto(`/to/${slug}`);
+	await sender.goto(`/to/${login}/${slug}`);
 	await expect(
 		sender.getByRole("heading", {
 			level: 1,
@@ -69,7 +75,7 @@ test("a maker registers a project, a sender thanks them without an account, and 
 	await expect(sender.getByRole("textbox")).toHaveCount(0);
 
 	await page.getByRole("button", { name: COPY.project.resume }).click();
-	await sender.goto(`/to/${slug}`);
+	await sender.goto(`/to/${login}/${slug}`);
 	await expect(sender.getByLabel(COPY.send.textLabel)).toBeVisible();
 });
 
@@ -78,10 +84,10 @@ test("a flagged note reaches its maker folded, and another maker sees nothing of
 	browser,
 }) => {
 	const slug = freshSlug();
-	await signIn(page);
+	const login = await signIn(page);
 	await registerProject(page, "Folded project", slug);
 	const sender = await senderPage(browser);
-	await sendNote(sender, slug, `Buy my course ${FLAG_MARKER}`);
+	await sendNote(sender, login, slug, `Buy my course ${FLAG_MARKER}`);
 	await expect(
 		sender.getByRole("heading", { level: 1, name: COPY.sent.heading }),
 	).toBeVisible();

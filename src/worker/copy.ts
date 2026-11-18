@@ -91,8 +91,8 @@ export const COPY = {
 		nameLabel: "Project name (required)",
 		nameHint: "Up to 60 characters. People who thank you read it.",
 		slugLabel: "Link ending (required)",
-		slugHint: (origin: string) =>
-			`3 to 40 lowercase letters, digits, and hyphens. Your link becomes ${origin}/to/ followed by the ending.`,
+		slugHint: (origin: string, login: string) =>
+			`3 to 40 lowercase letters, digits, and hyphens. Your link becomes ${origin}/to/${login}/ followed by the ending.`,
 		submit: "Register project",
 		errorTitle: "Error: Your projects",
 		errors: {

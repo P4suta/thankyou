@@ -1,6 +1,6 @@
 import type { Brand } from "./types.ts";
 
-/** The last segment of a project's URL, `/to/<slug>`, chosen by its maker. */
+/** The last segment of a project's URL, `/to/<login>/<slug>`, chosen by its maker. */
 export type ProjectSlug = Brand<string, "ProjectSlug">;
 
 export const SLUG_MIN_LENGTH = 3;

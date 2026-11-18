@@ -22,6 +22,8 @@ import {
 	githubLogin,
 	type Instant,
 	instant,
+	type LoginKey,
+	loginKey,
 	type MakerId,
 	makerId,
 	type NoteId,
@@ -118,7 +120,12 @@ function noteFrom(row: unknown): Note {
 	};
 }
 
-/** Creates the maker on the first sign-in, and on later ones keeps the id and takes the login GitHub reports now. */
+/**
+ * Creates the maker on the first sign-in, and on later ones keeps the id and takes the login GitHub reports now.
+ * GitHub reports a login for one account at a time, so any other maker still stored under it holds an outdated login.
+ * That maker loses the login and every session, and that maker's links stop until the next sign-in brings the current login.
+ * The three statements run as one transaction, so a link never names one maker and delivers to another.
+ */
 export async function signIn(
 	db: D1Database,
 	input: {
@@ -128,18 +135,27 @@ export async function signIn(
 		readonly now: Instant;
 	},
 ): Promise<Maker> {
-	const row = await db
-		.prepare(
-			`INSERT INTO makers (id, github_user_id, github_login, login_checked_at, created_at)
-			VALUES (?1, ?2, ?3, ?4, ?4)
-			ON CONFLICT (github_user_id) DO UPDATE SET
-				github_login = excluded.github_login,
-				login_checked_at = excluded.login_checked_at
-			RETURNING id, github_login`,
-		)
-		.bind(input.id, input.githubUserId, input.githubLogin, input.now)
-		.first();
-	return makerFrom(row);
+	const [, , signedIn] = await db.batch([
+		db
+			.prepare(
+				"UPDATE makers SET github_login = NULL WHERE lower(github_login) = ?1 AND github_user_id <> ?2",
+			)
+			.bind(loginKey(input.githubLogin), input.githubUserId),
+		db.prepare(
+			"DELETE FROM sessions WHERE maker_id IN (SELECT id FROM makers WHERE github_login IS NULL)",
+		),
+		db
+			.prepare(
+				`INSERT INTO makers (id, github_user_id, github_login, login_checked_at, created_at)
+				VALUES (?1, ?2, ?3, ?4, ?4)
+				ON CONFLICT (github_user_id) DO UPDATE SET
+					github_login = excluded.github_login,
+					login_checked_at = excluded.login_checked_at
+				RETURNING id, github_login`,
+			)
+			.bind(input.id, input.githubUserId, input.githubLogin, input.now),
+	]);
+	return makerFrom(signedIn?.results[0]);
 }
 
 export async function openSession(
@@ -212,7 +228,7 @@ export async function registerProject(
 			`INSERT INTO projects (id, maker_id, slug, name, status, created_at)
 			SELECT ?1, ?2, ?3, ?4, 'accepting', ?5
 			WHERE (SELECT COUNT(*) FROM projects WHERE maker_id = ?2) < ?6
-			ON CONFLICT (slug) DO NOTHING`,
+			ON CONFLICT (maker_id, slug) DO NOTHING`,
 		)
 		.bind(
 			input.id,
@@ -227,8 +243,8 @@ export async function registerProject(
 		return "registered";
 	}
 	const holder = await db
-		.prepare("SELECT 1 FROM projects WHERE slug = ?1")
-		.bind(input.slug)
+		.prepare("SELECT 1 FROM projects WHERE maker_id = ?1 AND slug = ?2")
+		.bind(input.makerId, input.slug)
 		.first();
 	return holder === null ? "maker-full" : "slug-taken";
 }
@@ -255,17 +271,19 @@ export async function projectsOf(
 	}));
 }
 
+/** The project a link names: the maker by login in any spelling, then that maker's slug. */
 export async function projectForSender(
 	db: D1Database,
+	login: LoginKey,
 	slug: ProjectSlug,
 ): Promise<ProjectForSender | null> {
 	const row = await db
 		.prepare(
 			`SELECT p.id, p.slug, p.name, p.status, m.github_login
 			FROM projects p JOIN makers m ON m.id = p.maker_id
-			WHERE p.slug = ?1`,
+			WHERE lower(m.github_login) = ?1 AND p.slug = ?2`,
 		)
-		.bind(slug)
+		.bind(login, slug)
 		.first();
 	if (row === null) {
 		return null;

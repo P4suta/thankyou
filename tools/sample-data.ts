@@ -67,6 +67,8 @@ const PROJECTS = [
 	{ maker: 0, slug: "paper-kite", name: "Paper Kite", notes: 0 },
 	{ maker: 0, slug: "bento-grid", name: "bento-grid", notes: 5, paused: true },
 	{ maker: 1, slug: "harbor-notes", name: "Harbor Notes", notes: 12 },
+	// The slug the first maker also holds: each maker's link names the maker first.
+	{ maker: 1, slug: "lantern", name: "Lantern", notes: 6 },
 	{ maker: 1, slug: "sprout", name: "sprout", notes: 3 },
 ] as const;
 
@@ -248,10 +250,10 @@ export function sampleStatements(now: number): Statement[] {
 	const githubUserIds = new Map(
 		data.makers.map((maker) => [maker.id, String(maker.githubUserId)]),
 	);
-	const slugs = new Map(
-		data.projects.map((project) => [project.id, project.slug]),
+	const projects = new Map(
+		data.projects.map((project) => [project.id, project]),
 	);
-	const known = (value: string | undefined, what: string): string => {
+	const known = <T>(value: T | undefined, what: string): T => {
 		if (value === undefined) {
 			throw new Error(`a sample row names an unknown ${what}`);
 		}
@@ -278,17 +280,21 @@ export function sampleStatements(now: number): Statement[] {
 				known(githubUserIds.get(project.makerId), "maker"),
 			],
 		})),
-		...data.notes.map((note) => ({
-			sql: "INSERT OR IGNORE INTO notes (id, project_id, maker_id, text, sender_name, submission, created_at, screening) SELECT ?1, p.id, p.maker_id, ?2, NULLIF(?3, ''), ?4, CAST(?5 AS INTEGER), ?6 FROM projects p WHERE p.slug = ?7",
-			params: [
-				note.id,
-				note.text,
-				note.senderName ?? "",
-				note.submission,
-				String(note.createdAt),
-				note.screening,
-				known(slugs.get(note.projectId), "project"),
-			],
-		})),
+		...data.notes.map((note) => {
+			const project = known(projects.get(note.projectId), "project");
+			return {
+				sql: "INSERT OR IGNORE INTO notes (id, project_id, maker_id, text, sender_name, submission, created_at, screening) SELECT ?1, p.id, p.maker_id, ?2, NULLIF(?3, ''), ?4, CAST(?5 AS INTEGER), ?6 FROM projects p JOIN makers m ON m.id = p.maker_id WHERE p.slug = ?7 AND m.github_user_id = CAST(?8 AS INTEGER)",
+				params: [
+					note.id,
+					note.text,
+					note.senderName ?? "",
+					note.submission,
+					String(note.createdAt),
+					note.screening,
+					project.slug,
+					known(githubUserIds.get(project.makerId), "maker"),
+				],
+			};
+		}),
 	];
 }

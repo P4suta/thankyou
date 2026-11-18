@@ -1,5 +1,4 @@
-import type { ProjectSlug } from "./project-slug.ts";
-import type { Brand } from "./types.ts";
+import type { Brand, ProjectId } from "./types.ts";
 
 /** What the burst limiter counts: one client's posts to one project. */
 export type BurstKey = Brand<string, "BurstKey">;
@@ -118,6 +117,6 @@ function clientNetwork(address: string | null): string {
  * One key per project and client network: an IPv4 address, or the first 64 bits of an IPv6 address.
  * Clients whose address is absent or unreadable share one bucket per project, so a missing address never lifts the limit.
  */
-export function burstKey(slug: ProjectSlug, address: string | null): BurstKey {
-	return `${slug}|${clientNetwork(address)}` as BurstKey;
+export function burstKey(project: ProjectId, address: string | null): BurstKey {
+	return `${project}|${clientNetwork(address)}` as BurstKey;
 }

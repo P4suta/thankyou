@@ -34,6 +34,7 @@ import { useEmptyStorage } from "./d1.ts";
 import {
 	aGithubUserId,
 	aLogin,
+	aLoginKey,
 	aMakerId,
 	aNoteId,
 	aSender,
@@ -106,13 +107,21 @@ describe("sampleData", () => {
 		expect(unique(data.projects.map((project) => project.id))).toBe(
 			data.projects.length,
 		);
-		expect(unique(data.projects.map((project) => project.slug))).toBe(
-			data.projects.length,
-		);
+		expect(
+			unique(
+				data.projects.map((project) => `${project.makerId}/${project.slug}`),
+			),
+		).toBe(data.projects.length);
 		expect(unique(data.notes.map((note) => note.id))).toBe(data.notes.length);
 		expect(unique(data.notes.map((note) => note.submission))).toBe(
 			data.notes.length,
 		);
+	});
+
+	it("gives two makers one slug, as their separate links allow", () => {
+		const slugs = data.projects.map((project) => project.slug);
+
+		expect(new Set(slugs).size).toBeLessThan(slugs.length);
 	});
 
 	it("belongs to the stand-in accounts a person can sign in as", () => {
@@ -188,32 +197,35 @@ describe("sampleData", () => {
 describe("sampleStatements", () => {
 	useEmptyStorage();
 
-	it("fills an empty database with data the repository reads back", async () => {
-		await seed();
-		const maker = await signInAsSampleMaker(0);
+	it.each([0, 1])(
+		"fills an empty database with data the repository reads back for sample maker %d",
+		async (n) => {
+			await seed();
+			const maker = await signInAsSampleMaker(n);
 
-		const projects = await projectsOf(env.DB, maker.id);
+			const projects = await projectsOf(env.DB, maker.id);
 
-		const expected = data.projects.filter(
-			(project) => project.makerId === data.makers[0]?.id,
-		);
-		expect(projects.map((project) => project.slug).sort()).toEqual(
-			expected.map((project) => project.slug).sort(),
-		);
-		for (const project of projects) {
-			expect(project.noteCount).toBe(
-				data.notes.filter((note) => note.projectId === project.id).length,
+			const expected = data.projects.filter(
+				(project) => project.makerId === data.makers[n]?.id,
 			);
-			let cursor = null;
-			let read = 0;
-			do {
-				const page = await notesOf(env.DB, maker.id, project.id, cursor);
-				read += page.notes.length;
-				cursor = page.next;
-			} while (cursor !== null);
-			expect(read).toBe(project.noteCount);
-		}
-	});
+			expect(projects.map((project) => project.slug).sort()).toEqual(
+				expected.map((project) => project.slug).sort(),
+			);
+			for (const project of projects) {
+				expect(project.noteCount).toBe(
+					data.notes.filter((note) => note.projectId === project.id).length,
+				);
+				let cursor = null;
+				let read = 0;
+				do {
+					const page = await notesOf(env.DB, maker.id, project.id, cursor);
+					read += page.notes.length;
+					cursor = page.next;
+				} while (cursor !== null);
+				expect(read).toBe(project.noteCount);
+			}
+		},
+	);
 
 	it("keeps one copy of each row when it runs twice", async () => {
 		await seed();
@@ -245,7 +257,11 @@ describe("sampleStatements", () => {
 		const busiest = data.projects
 			.filter((project) => project.status === "accepting")
 			.map((project) => project.slug)[0];
-		const project = await projectForSender(env.DB, aSlug(busiest ?? ""));
+		const project = await projectForSender(
+			env.DB,
+			aLoginKey(data.makers[0]?.githubLogin ?? ""),
+			aSlug(busiest ?? ""),
+		);
 		expect(project).not.toBeNull();
 		if (project === null) {
 			return;

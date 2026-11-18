@@ -54,11 +54,12 @@ export async function senderPage(browser: Browser): Promise<Page> {
 
 export async function sendNote(
 	page: Page,
+	login: string,
 	slug: string,
 	text: string,
 	name = "",
 ): Promise<void> {
-	await page.goto(`/to/${slug}`);
+	await page.goto(`/to/${login}/${slug}`);
 	await page.getByLabel(COPY.send.textLabel).fill(text);
 	await page.getByLabel(COPY.send.nameLabel).fill(name);
 	await page.getByRole("button", { name: COPY.send.submit }).click();

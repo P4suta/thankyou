@@ -14,6 +14,14 @@ import type {
 	ProjectSummary,
 } from "./repository.ts";
 
+/** The path of a project's link: the maker's login as GitHub spells it, then the slug the maker chose. */
+export function sendPath(project: {
+	readonly makerLogin: string;
+	readonly slug: string;
+}): string {
+	return `/to/${project.makerLogin}/${project.slug}`;
+}
+
 const Heart = () => (
 	<span class="heart" aria-hidden="true">
 		♥
@@ -135,7 +143,7 @@ export const SendPage = ({
 			head={<script src={scriptUrl} async defer></script>}
 		>
 			<p>{COPY.send.receiver(project.makerLogin)}</p>
-			<form class="panel" method="post" action={`/to/${project.slug}`}>
+			<form class="panel" method="post" action={sendPath(project)}>
 				{formError ? (
 					<p class="error" id="note-form-error">
 						{COPY.send.errors[error]}
@@ -215,7 +223,7 @@ export const SentPage = ({
 			{COPY.sent.line(project.makerLogin)}
 		</p>
 		<p>
-			<a href={`/to/${project.slug}`}>{COPY.sent.again}</a>
+			<a href={sendPath(project)}>{COPY.sent.again}</a>
 		</p>
 	</Page>
 );
@@ -283,7 +291,9 @@ export const ProjectsPage = ({
 							<a class="project-name" href={`/projects/${project.slug}`}>
 								{project.name}
 							</a>
-							<span class="url">{`${origin}/to/${project.slug}`}</span>
+							<span class="url">
+								{origin + sendPath({ makerLogin: login, slug: project.slug })}
+							</span>
 							<span class="count">
 								{COPY.projects.noteCount(project.noteCount)}
 							</span>
@@ -323,7 +333,7 @@ export const ProjectsPage = ({
 				<div class="field">
 					<label for="project-slug">{COPY.projects.slugLabel}</label>
 					<p class="hint" id="project-slug-hint">
-						{COPY.projects.slugHint(origin)}
+						{COPY.projects.slugHint(origin, login)}
 					</p>
 					{errors.slug === null ? null : (
 						<p class="error" id="project-slug-error">
@@ -400,11 +410,13 @@ const NoteActions = ({
 
 export const ProjectPage = ({
 	project,
+	login,
 	origin,
 	notes,
 	next,
 }: {
 	readonly project: Project;
+	readonly login: string;
 	readonly origin: string;
 	readonly notes: readonly Note[];
 	readonly next: NoteCursor | null;
@@ -418,7 +430,9 @@ export const ProjectPage = ({
 		</p>
 		<section class="panel">
 			<h2>{COPY.project.linkHeading}</h2>
-			<p class="url">{`${origin}/to/${project.slug}`}</p>
+			<p class="url">
+				{origin + sendPath({ makerLogin: login, slug: project.slug })}
+			</p>
 			<p class="hint">{COPY.project.linkLine}</p>
 			{project.status === "accepting" ? (
 				<form method="post" action={`/projects/${project.slug}/pause`}>

@@ -1,18 +1,18 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { burstKey } from "../../src/core/burst-key.ts";
-import { type ProjectSlug, projectSlug } from "../../src/core/project-slug.ts";
+import { type ProjectId, projectId } from "../../src/core/types.ts";
 
-function slug(raw: string): ProjectSlug {
-	const value = projectSlug(raw);
+function project(raw: string): ProjectId {
+	const value = projectId(raw);
 	if (value === null) {
-		throw new Error(`not a slug: ${raw}`);
+		throw new Error(`not a project id: ${raw}`);
 	}
 	return value;
 }
 
-const YOMYDEV = slug("yomydev");
-const OTHER = slug("other-project");
+const YOMYDEV = project("aaaaaaaa-0000-4000-8000-000000000001");
+const OTHER = project("aaaaaaaa-0000-4000-8000-000000000002");
 const HEXTET = fc.integer({ min: 0, max: 0xffff });
 const hextets = (count: number) =>
 	fc.array(HEXTET, { minLength: count, maxLength: count });

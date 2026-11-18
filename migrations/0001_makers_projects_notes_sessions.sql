@@ -1,24 +1,30 @@
 -- Timestamps are milliseconds since the Unix epoch.
 
 -- GitHub's numeric user id identifies a maker; the login can change, so each sign-in refreshes it.
+-- A link names a maker by login, so `github_login` is empty once GitHub reports that login for another account.
 CREATE TABLE makers (
   id TEXT PRIMARY KEY,
   github_user_id INTEGER NOT NULL UNIQUE,
-  github_login TEXT NOT NULL,
+  github_login TEXT,
   login_checked_at INTEGER NOT NULL,
   created_at INTEGER NOT NULL
 );
 
+-- GitHub reads logins without regard to case, so one login in any spelling names one maker.
+CREATE UNIQUE INDEX makers_login ON makers (lower(github_login));
+
 -- A project is what a sender thanks its maker for; `suspended` is the operator's stop.
+-- A maker chooses the slug, and two makers may choose the same one.
 -- The pair (id, maker_id) is unique so that a note can name both and can't name a maker other than the project's.
 CREATE TABLE projects (
   id TEXT PRIMARY KEY,
   maker_id TEXT NOT NULL REFERENCES makers(id) ON DELETE CASCADE,
-  slug TEXT NOT NULL UNIQUE,
+  slug TEXT NOT NULL,
   name TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('accepting', 'paused', 'suspended')),
   created_at INTEGER NOT NULL,
-  UNIQUE (id, maker_id)
+  UNIQUE (id, maker_id),
+  UNIQUE (maker_id, slug)
 );
 
 CREATE INDEX projects_maker ON projects (maker_id, created_at);

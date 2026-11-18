@@ -5,6 +5,7 @@ import {
 	githubLogin,
 	githubUserId,
 	instant,
+	loginKey,
 	makerId,
 	noteId,
 	projectId,
@@ -103,15 +104,12 @@ describe("githubUserId", () => {
 });
 
 describe("githubLogin", () => {
-	it.each([
-		"octocat",
-		"a",
-		"some-user_corp",
-		"dependabot[bot]",
-		"x".repeat(100),
-	])("accepts %j unchanged", (raw) => {
-		expect(githubLogin(raw)).toBe(raw);
-	});
+	it.each(["octocat", "a", "Mona-Cat", "some-user_corp", "x".repeat(39)])(
+		"accepts %j unchanged",
+		(raw) => {
+			expect(githubLogin(raw)).toBe(raw);
+		},
+	);
 
 	it.each([
 		"",
@@ -119,19 +117,62 @@ describe("githubLogin", () => {
 		"tab\there",
 		"line\nbreak",
 		"ünïcode",
-		"x".repeat(101),
+		"dependabot[bot]",
+		"a/b",
+		"a?b",
+		"a#b",
+		"a%20b",
+		"a.b",
+		"x".repeat(40),
 	])("refuses %j", (raw) => {
 		expect(githubLogin(raw)).toBeNull();
 	});
 
-	it("returns its input or nothing, and only printable ASCII without spaces", () => {
+	it("returns its input or nothing, and only what a link can carry as one path segment", () => {
 		fc.assert(
 			fc.property(fc.string({ unit: "binary" }), (raw) => {
 				const login = githubLogin(raw);
 				if (login !== null) {
 					expect(login).toBe(raw);
-					expect(raw).toMatch(/^[!-~]{1,100}$/u);
+					expect(raw).toMatch(/^[A-Za-z0-9_-]{1,39}$/u);
 				}
+			}),
+		);
+	});
+});
+
+describe("loginKey", () => {
+	const LOGIN = fc
+		.stringMatching(/^[A-Za-z0-9_-]{1,39}$/u)
+		.map((raw) => githubLogin(raw))
+		.filter((login) => login !== null);
+
+	it("reads two spellings of one login as one key", () => {
+		const upper = githubLogin("Mona-Cat");
+		const lower = githubLogin("mona-cat");
+		expect(upper).not.toBeNull();
+		expect(lower).not.toBeNull();
+		if (upper !== null && lower !== null) {
+			expect(loginKey(upper)).toBe("mona-cat");
+			expect(loginKey(upper)).toBe(loginKey(lower));
+		}
+	});
+
+	it("keeps two logins apart", () => {
+		const one = githubLogin("mona");
+		const other = githubLogin("mona-cat");
+		if (one !== null && other !== null) {
+			expect(loginKey(one)).not.toBe(loginKey(other));
+		}
+	});
+
+	it("is the login without regard to case, and a login itself", () => {
+		fc.assert(
+			fc.property(LOGIN, (login) => {
+				const key = loginKey(login);
+				expect(key).toBe(login.toLowerCase());
+				expect(githubLogin(key)).toBe(key);
+				expect(loginKey(githubLogin(login.toUpperCase()) ?? login)).toBe(key);
 			}),
 		);
 	});

@@ -24,7 +24,14 @@ import {
 	pendingSignIn,
 	SIGN_IN_LIFETIME_MS,
 } from "../core/sign-in.ts";
-import { makerId, type NoteId, noteId, projectId } from "../core/types.ts";
+import {
+	githubLogin,
+	loginKey,
+	makerId,
+	type NoteId,
+	noteId,
+	projectId,
+} from "../core/types.ts";
 import { COPY, type RegistrationError, type SendError } from "./copy.ts";
 import { pkceChallenge, sha256Hex } from "./crypto.ts";
 import { type Config, cookieNames, readConfig } from "./env.ts";
@@ -61,6 +68,7 @@ import {
 	SentPage,
 	SignInFailedPage,
 	SuspendedPage,
+	sendPath,
 } from "./views.tsx";
 
 export type PortsFor = (env: Env, config: Config) => Ports;
@@ -327,7 +335,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 			const step = nextIntakeStep(facts);
 			if (step.kind === "ask" && step.fact === "burst") {
 				const key = burstKey(
-					project.slug,
+					project.id,
 					c.req.header("cf-connecting-ip") ?? null,
 				);
 				facts = { ...facts, burst: await ports.burst(key) };
@@ -358,7 +366,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 							.then((found) => recordScreening(c.env.DB, id, found)),
 					);
 				}
-				return c.redirect(`/to/${project.slug}/sent`, 303);
+				return c.redirect(`${sendPath(project)}/sent`, 303);
 			} else if (step.reason === "not-accepting") {
 				return page(c, <ClosedPage project={project} />, 409);
 			} else {
@@ -389,11 +397,14 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 	async function projectFromPath(
 		c: AppContext,
 	): Promise<ProjectForSender | null> {
+		const login = githubLogin(c.req.param("login") ?? "");
 		const slug = projectSlug(c.req.param("slug") ?? "");
-		return slug === null ? null : projectForSender(c.env.DB, slug);
+		return login === null || slug === null
+			? null
+			: projectForSender(c.env.DB, loginKey(login), slug);
 	}
 
-	app.get("/to/:slug", async (c) => {
+	app.get("/to/:login/:slug", async (c) => {
 		const project = await projectFromPath(c);
 		if (project === null) {
 			return notFound(c);
@@ -414,12 +425,12 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		);
 	});
 
-	app.post("/to/:slug", async (c) => {
+	app.post("/to/:login/:slug", async (c) => {
 		const project = await projectFromPath(c);
 		return project === null ? notFound(c) : intake(c, project);
 	});
 
-	app.get("/to/:slug/sent", async (c) => {
+	app.get("/to/:login/:slug/sent", async (c) => {
 		const project = await projectFromPath(c);
 		return project === null
 			? notFound(c)
@@ -522,6 +533,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 			c,
 			<ProjectPage
 				project={project}
+				login={maker.githubLogin}
 				origin={c.get("config").PUBLIC_ORIGIN}
 				notes={notes}
 				next={next}

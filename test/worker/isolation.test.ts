@@ -37,7 +37,7 @@ const MAX_OPERATIONS = 25;
 
 type Operation =
 	| { readonly kind: "register"; readonly maker: 0 | 1; readonly slug: number }
-	| { readonly kind: "send"; readonly slug: number }
+	| { readonly kind: "send"; readonly maker: 0 | 1; readonly slug: number }
 	| {
 			readonly kind: "status";
 			readonly maker: 0 | 1;
@@ -59,7 +59,11 @@ const operation: fc.Arbitrary<Operation> = fc.oneof(
 		maker: makerIndex,
 		slug: slugIndex,
 	}),
-	fc.record({ kind: fc.constant("send" as const), slug: slugIndex }),
+	fc.record({
+		kind: fc.constant("send" as const),
+		maker: makerIndex,
+		slug: slugIndex,
+	}),
 	fc.record({
 		kind: fc.constant("status" as const),
 		maker: makerIndex,
@@ -76,26 +80,28 @@ const operation: fc.Arbitrary<Operation> = fc.oneof(
 
 type ModelProject = {
 	readonly id: ProjectId;
-	readonly owner: 0 | 1;
 	status: "paused" | "accepting";
 };
 type ModelNote = {
 	readonly id: NoteId;
-	readonly slug: number;
+	/** The key of the project the note went to. */
+	readonly project: string;
 	erased: boolean;
 };
 
+/** Two makers may hold one slug, so a project's key names its maker first. */
+function keyOf(maker: 0 | 1, slug: number): string {
+	return `${maker}/${slug}`;
+}
+
 /** What should be true after any sequence: the model applies each operation only when its maker holds the target. */
 class Model {
-	readonly projects = new Map<number, ModelProject>();
+	readonly projects = new Map<string, ModelProject>();
 	readonly notes: ModelNote[] = [];
 
 	visibleNotes(maker: 0 | 1, slug: number): NoteId[] {
-		if (this.projects.get(slug)?.owner !== maker) {
-			return [];
-		}
 		return this.notes
-			.filter((note) => note.slug === slug && !note.erased)
+			.filter((note) => note.project === keyOf(maker, slug) && !note.erased)
 			.map((note) => note.id)
 			.reverse();
 	}
@@ -129,7 +135,8 @@ async function apply(
 ): Promise<void> {
 	const slug = aSlug(SLUGS[step.slug] ?? "alpha");
 	const now = at(START + index + 1);
-	const held = model.projects.get(step.slug);
+	const key = keyOf(step.maker, step.slug);
+	const held = model.projects.get(key);
 	if (step.kind === "register") {
 		const id = aProjectId(index + 1);
 		const outcome = await registerProject(env.DB, {
@@ -141,11 +148,7 @@ async function apply(
 		});
 		expect(outcome).toBe(held === undefined ? "registered" : "slug-taken");
 		if (held === undefined) {
-			model.projects.set(step.slug, {
-				id,
-				owner: step.maker,
-				status: "accepting",
-			});
+			model.projects.set(key, { id, status: "accepting" });
 		}
 		return;
 	}
@@ -163,10 +166,10 @@ async function apply(
 			now,
 		});
 		expect(outcome).toBe("stored");
-		model.notes.push({ id, slug: step.slug, erased: false });
+		model.notes.push({ id, project: key, erased: false });
 		return;
 	}
-	const owns = held?.owner === step.maker;
+	const owns = held !== undefined;
 	if (step.kind === "status") {
 		const changed = await changeStatus(
 			env.DB,
@@ -182,7 +185,7 @@ async function apply(
 	}
 	const target = model.notes[step.note];
 	const erasable =
-		owns && target !== undefined && target.slug === step.slug && !target.erased;
+		owns && target !== undefined && target.project === key && !target.erased;
 	const erased = await eraseNote(
 		env.DB,
 		makers[step.maker],
@@ -202,30 +205,33 @@ async function expectIsolation(
 ): Promise<void> {
 	for (const maker of MAKERS) {
 		const listed = await projectsOf(env.DB, makers[maker]);
-		const expectedSlugs = SLUGS.filter(
-			(_, index) => model.projects.get(index)?.owner === maker,
+		const other = maker === 0 ? 1 : 0;
+		const expectedSlugs = SLUGS.filter((_, index) =>
+			model.projects.has(keyOf(maker, index)),
 		);
 		expect(listed.map((project) => project.slug).sort()).toEqual(
 			[...expectedSlugs].sort(),
 		);
 		for (const [index, name] of SLUGS.entries()) {
-			const held = model.projects.get(index);
-			const mine = held?.owner === maker;
+			const held = model.projects.get(keyOf(maker, index));
 			const seen = await projectOf(env.DB, makers[maker], aSlug(name));
-			expect(seen === null).toBe(!mine);
-			if (seen !== null) {
-				expect(seen.status).toBe(held?.status);
-			}
+			expect(seen?.id ?? null).toBe(held?.id ?? null);
+			expect(seen?.status).toBe(held?.status);
 			if (held !== undefined) {
 				const page = await notesOf(env.DB, makers[maker], held.id, null);
 				expect(page.notes.map((note) => note.id)).toEqual(
 					model.visibleNotes(maker, index),
 				);
 			}
+			const theirs = model.projects.get(keyOf(other, index));
+			if (theirs !== undefined) {
+				const page = await notesOf(env.DB, makers[maker], theirs.id, null);
+				expect(page.notes).toEqual([]);
+			}
 			for (const note of model.notes) {
 				const shown = await noteOf(env.DB, makers[maker], aSlug(name), note.id);
 				expect(shown !== null).toBe(
-					mine && note.slug === index && !note.erased,
+					note.project === keyOf(maker, index) && !note.erased,
 				);
 			}
 		}

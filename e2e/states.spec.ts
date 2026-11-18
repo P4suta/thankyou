@@ -33,7 +33,7 @@ test("every state a reader can meet satisfies the interface criteria", async ({
 	await expect(page.getByText(COPY.signInFailed.declined)).toBeVisible();
 	await audit(page, titles);
 
-	await signIn(page);
+	const login = await signIn(page);
 	await audit(page, titles);
 
 	await page.getByLabel(COPY.projects.nameLabel).fill("States project");
@@ -52,11 +52,11 @@ test("every state a reader can meet satisfies the interface criteria", async ({
 	await audit(page, titles);
 
 	const sender = await senderPage(browser);
-	await sender.goto(`/to/${slug}`);
+	await sender.goto(`/to/${login}/${slug}`);
 	await audit(sender, titles);
 	await expectVisibleFocus(sender);
 
-	await sendNote(sender, slug, "   ", "Aiko");
+	await sendNote(sender, login, slug, "   ", "Aiko");
 	await expect(sender.getByText(COPY.send.errors["text-empty"])).toBeVisible();
 	await expect(sender.getByLabel(COPY.send.textLabel)).toBeFocused();
 	await expect(sender.getByLabel(COPY.send.textLabel)).toHaveAttribute(
@@ -68,12 +68,13 @@ test("every state a reader can meet satisfies the interface criteria", async ({
 
 	await sendNote(
 		sender,
+		login,
 		slug,
 		`A long word: ${"thankyou".repeat(40)}\nAnd a link https://example.com/${"a".repeat(120)}`,
 		"A".repeat(50),
 	);
 	await audit(sender, titles);
-	await sendNote(sender, slug, `Buy my course ${FLAG_MARKER}`);
+	await sendNote(sender, login, slug, `Buy my course ${FLAG_MARKER}`);
 
 	await expect(async () => {
 		await page.reload();
@@ -90,7 +91,7 @@ test("every state a reader can meet satisfies the interface criteria", async ({
 
 	await page.getByRole("button", { name: COPY.project.pause }).click();
 	await audit(page, titles);
-	await sender.goto(`/to/${slug}`);
+	await sender.goto(`/to/${login}/${slug}`);
 	await audit(sender, titles);
 });
 
@@ -99,10 +100,10 @@ test("a sender completes the form with the keyboard alone", async ({
 	browser,
 }) => {
 	const slug = freshSlug();
-	await signIn(page);
+	const login = await signIn(page);
 	await registerProject(page, "Keyboard project", slug);
 	const sender = await senderPage(browser);
-	await sender.goto(`/to/${slug}`);
+	await sender.goto(`/to/${login}/${slug}`);
 
 	await sender.keyboard.press("Tab");
 	await expect(
@@ -129,10 +130,10 @@ test("a post without the bot check's token returns the form with the typed note"
 	browser,
 }) => {
 	const slug = freshSlug();
-	await signIn(page);
+	const login = await signIn(page);
 	await registerProject(page, "Token project", slug);
 	const sender = await senderPage(browser);
-	await sender.goto(`/to/${slug}`);
+	await sender.goto(`/to/${login}/${slug}`);
 	await sender.getByLabel(COPY.send.textLabel).fill("Kept after the refusal.");
 	await sender
 		.locator('input[name="cf-turnstile-response"]')
@@ -153,17 +154,17 @@ test("the burst limiter refuses a client that keeps posting to one project", asy
 	browser,
 }) => {
 	const slug = freshSlug();
-	await signIn(page);
+	const login = await signIn(page);
 	await registerProject(page, "Burst project", slug);
 	const sender = await senderPage(browser);
 
 	for (let post = 1; post < POSTS_PAST_THE_BURST; post += 1) {
-		await sendNote(sender, slug, `Note ${post}`);
+		await sendNote(sender, login, slug, `Note ${post}`);
 		await expect(
 			sender.getByRole("heading", { level: 1, name: COPY.sent.heading }),
 		).toBeVisible();
 	}
-	await sendNote(sender, slug, "One too many");
+	await sendNote(sender, login, slug, "One too many");
 
 	await expect(
 		sender.getByText(COPY.send.errors["too-many-from-client"]),
