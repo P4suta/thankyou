@@ -28,6 +28,7 @@ type Facts = {
 	readonly bare: readonly string[];
 	readonly flat: readonly string[];
 	readonly edged: readonly string[];
+	readonly unhelped: readonly string[];
 	readonly positiveTabindex: number;
 };
 
@@ -94,6 +95,19 @@ function facts(targetPx: number): Facts {
 			edged.push(name(field));
 		}
 	}
+	// Every field names a line of help, and the page holds each line a field names.
+	const unhelped: string[] = [];
+	for (const field of fields) {
+		const lines = (field.getAttribute("aria-describedby") ?? "")
+			.split(" ")
+			.filter((id) => id !== "");
+		if (
+			lines.length === 0 ||
+			lines.some((id) => document.getElementById(id) === null)
+		) {
+			unhelped.push(name(field));
+		}
+	}
 	return {
 		bodyFontPx: Number.parseFloat(body.fontSize),
 		bodyLinePx: Number.parseFloat(body.lineHeight),
@@ -105,6 +119,7 @@ function facts(targetPx: number): Facts {
 		bare,
 		flat,
 		edged,
+		unhelped,
 		positiveTabindex: document.querySelectorAll(
 			'[tabindex]:not([tabindex="0"], [tabindex="-1"])',
 		).length,
@@ -139,6 +154,7 @@ export async function audit(
 	expect(measured.bare, `controls without one icon on ${path}`).toEqual([]);
 	expect(measured.flat, `controls that don't stand out on ${path}`).toEqual([]);
 	expect(measured.edged, `fields with a drawn border on ${path}`).toEqual([]);
+	expect(measured.unhelped, `fields without their help on ${path}`).toEqual([]);
 	expect(measured.positiveTabindex).toBe(0);
 
 	const viewport = page.viewportSize();

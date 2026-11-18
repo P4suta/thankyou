@@ -242,7 +242,8 @@ export const COPY = {
 		delete: "Delete your account",
 		languageHeading: "Language of your notes",
 		languageLine:
-			"A note written in another language arrives with a translation into the language you choose. The note itself always comes first. Notes that arrived earlier stay as they are.",
+			"A note written in another language arrives with a translation into the language you choose. The note itself always comes first.",
+		languageHint: "Notes that arrived earlier stay as they are.",
 		languageLabel: "Translate notes into",
 		languageNone: "Don't translate",
 		languageSave: "Save language",
@@ -404,6 +405,7 @@ export const COPY = {
 		heading: "Administration",
 		lookupHeading: "Look up a maker",
 		lookupLabel: "GitHub login",
+		lookupHint: "The maker's name on GitHub, as it stands in a project's link.",
 		lookup: "Look up",
 		stoppedHeading: "Suspended projects",
 		noStopped: "No project is suspended.",

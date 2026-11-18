@@ -61,7 +61,8 @@ test("a maker reaches the choice of a language by keyboard, and a note in anothe
 	await page.getByRole("link", { name: COPY.nav.account }).click();
 	const choice = page.getByLabel(COPY.account.languageLabel);
 
-	// The choice starts at none, and each language reads in itself and says which one it is.
+	// The choice carries its line of help, starts at none, and each language reads in itself and says which one it is.
+	await expect(choice).toHaveAccessibleDescription(COPY.account.languageHint);
 	await expect(choice).toHaveValue("");
 	const options = choice.locator("option");
 	await expect(options).toHaveCount(LANGUAGE_TAGS.length + 1);

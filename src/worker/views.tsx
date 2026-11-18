@@ -1112,9 +1112,16 @@ const LanguageChoice = ({ chosen }: { readonly chosen: Language | null }) => (
 				<FieldLabel field="account-language" icon="globe">
 					{COPY.account.languageLabel}
 				</FieldLabel>
+				<p class="hint" id="account-language-hint">
+					{COPY.account.languageHint}
+				</p>
 				{/* Each engine draws a select of its own, so the page draws the hollow and the mark that says it opens. */}
 				<span class="select">
-					<select id="account-language" name="language">
+					<select
+						id="account-language"
+						name="language"
+						aria-describedby={described("account-language", false)}
+					>
 						<option value="" selected={chosen === null}>
 							{COPY.account.languageNone}
 						</option>
@@ -1315,11 +1322,15 @@ export const OperatorPage = ({
 				<FieldLabel field="operator-login" icon="user">
 					{COPY.operator.lookupLabel}
 				</FieldLabel>
+				<p class="hint" id="operator-login-hint">
+					{COPY.operator.lookupHint}
+				</p>
 				<input
 					id="operator-login"
 					name="login"
 					type="text"
 					required
+					aria-describedby={described("operator-login", false)}
 					autocapitalize="none"
 					spellcheck={false}
 				/>

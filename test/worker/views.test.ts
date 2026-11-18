@@ -490,10 +490,16 @@ describe("the administration pages in each state", () => {
 
 	it("lists what is suspended with a quiet way to restore each, which returns to the list", async () => {
 		const { app, cookies, yomydev } = await administered();
-		const empty = (await app.get("/operator", cookies)).text;
+		const first = await app.get("/operator", cookies);
+		const empty = first.text;
 		expect(empty).toContain(COPY.operator.noStopped);
 		expect(empty).toContain(COPY.operator.noBlocked);
 		expect(tagOf(empty, "operator-login")).toContain('spellcheck="false"');
+		// The lookup field names its line of help, as every field of the service does.
+		expectUntouched(first, "operator-login");
+		expect(empty).toContain(
+			`<p class="hint" id="operator-login-hint">${COPY.operator.lookupHint}</p>`,
+		);
 
 		await app.post(`/operator/projects/${yomydev}/suspend`, {}, { cookies });
 		await app.post("/operator/accounts/1/block", {}, { cookies });

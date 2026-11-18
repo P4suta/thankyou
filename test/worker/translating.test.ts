@@ -167,9 +167,9 @@ describe("a maker's language with the switch on", () => {
 
 		const { text, markup } = await app.get("/account", await app.signInAs(1));
 
-		// The label names the select by its id, and the form posts the choice to the address that keeps it.
+		// The label names the select by its id, the select names its line of help, and the form posts the choice to the address that keeps it.
 		expect(text).toContain(
-			`<label for="account-language">${COPY.account.languageLabel}</label><span class="select"><select id="account-language" name="language">`,
+			`<label for="account-language">${COPY.account.languageLabel}</label><p class="hint" id="account-language-hint">${COPY.account.languageHint}</p><span class="select"><select id="account-language" name="language" aria-describedby="account-language-hint">`,
 		);
 		expect(text).toMatch(
 			new RegExp(
@@ -302,10 +302,11 @@ describe("a note that arrives with the switch on", () => {
 		expect(page).toContain(`<p class="note-text">${FRENCH}</p>`);
 		expect(page).not.toContain(COPY.note.translated);
 		// The choice reaches the notes that arrive after it, so its line tells a maker what happens to the others.
-		expect(COPY.account.languageLine).toContain(
+		expect(COPY.account.languageHint).toBe(
 			"Notes that arrived earlier stay as they are.",
 		);
 		expect(account.text).toContain(COPY.account.languageLine);
+		expect(account.text).toContain(COPY.account.languageHint);
 	});
 
 	it("gets none when the screening flags it, and stays folded as it came", async () => {

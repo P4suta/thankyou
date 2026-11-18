@@ -268,7 +268,8 @@ The sheet removes each engine's own drawing of the select, so the field keeps th
 An icon at its end says that it opens.
 WebKit drew the unstyled select 24 CSS pixels high, under the 48 that this contract asks of every target.
 Each language in the select reads in itself and carries its own `lang`, as the language links do in an example of [Understanding 3.1.2](https://www.w3.org/WAI/WCAG22/Understanding/language-of-parts.html), which is informative.
-The form says that the note comes first and that earlier notes stay unchanged, because the choice reaches only the notes that arrive after it.
+The page says before the form that the note comes first.
+The select's line of help says that earlier notes stay unchanged, because the choice reaches only the notes that arrive after it.
 An opened note shows the sender's words and name first, then one line that says a machine made the translation, then the translation.
 The line names the language the sender wrote in when the model named one.
 The sender's words carry that language in `lang` and the translation carries the maker's, for [success criterion 3.1.2](https://www.w3.org/TR/WCAG22/#language-of-parts).
@@ -290,6 +291,7 @@ The same test refuses a background image, a gradient, a fixed layer, a drawn bor
 It also keeps the shadows' colors and the heart's colors off text.
 A route test finds one icon in every link, button, fold, and label on every page, the administration pages included.
 The browser tests find every control raised and every field sunk without a border, on every state they audit.
+They also find that every field names a line of help that the page holds.
 A browser test moves the pointer over the send form, focuses a field, and finds the page unchanged.
 A style test finds no motion outside the reduced-motion guard, no animated property other than `transform`, and no motion longer than one second.
 Route tests open a note by a post, and find that a safe request leaves it sealed.
