@@ -1,6 +1,13 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { COPY } from "../src/worker/copy.ts";
-import { freshSlug, registerProject, signIn, storeNotes } from "./journey.ts";
+import {
+	clipboardOf,
+	freshSlug,
+	registerProject,
+	signIn,
+	storeNotes,
+	test,
+} from "./journey.ts";
 
 /** Longer than the copied link's confirmation stays, and shorter than a reader would wait. */
 const CONFIRMATION_TIMEOUT_MS = 5000;
@@ -10,11 +17,12 @@ const LONGEST_MOTION_MS = 1000;
 test("one press copies a project's link and says so, and the button returns to what it was", async ({
 	page,
 	baseURL,
+	browserName,
 }) => {
 	const slug = freshSlug();
 	const login = await signIn(page);
 	await registerProject(page, "Copy project", slug);
-	await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+	const copied = await clipboardOf(page, browserName);
 	const button = page.locator("#copy-link");
 	const said = page.getByRole("status");
 
@@ -22,9 +30,7 @@ test("one press copies a project's link and says so, and the button returns to w
 	await expect(said).toHaveText("");
 	await button.click();
 
-	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-		`${baseURL}/to/${login}/${slug}`,
-	);
+	await expect.poll(copied).toBe(`${baseURL}/to/${login}/${slug}`);
 	await expect(button).toHaveText(COPY.project.linkCopied);
 	await expect(said).toHaveText(COPY.project.linkCopied);
 	// The check mark takes the place of the icon, so the button holds one icon at every moment.

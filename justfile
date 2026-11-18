@@ -18,13 +18,13 @@ preview *args:
 seed:
     mise x -- node tools/seed.ts
 
-# Run the browser tests against the preview server at desktop and narrow widths, passing extra arguments to Playwright.
+# Run the browser tests against the preview server in three engines and an installed Chrome, passing extra arguments to Playwright.
 e2e *args:
     {{ pnpm }} exec playwright test "$@"
 
-# Install the browsers that `just e2e` drives.
+# Install the browsers that `just e2e` drives; Playwright leaves a Chrome that the machine already has as it is.
 e2e-install *args:
-    {{ pnpm }} exec playwright install "$@" chromium firefox webkit
+    {{ pnpm }} exec playwright install "$@" chromium firefox webkit chrome
 
 # Run the Vitest projects, passing extra arguments to Vitest.
 test *args:

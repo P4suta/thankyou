@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { COPY } from "../src/worker/copy.ts";
 import { OPERATOR_LOGIN } from "../tools/accounts.ts";
 import { audit } from "./audit.ts";
@@ -8,6 +8,7 @@ import {
 	senderPage,
 	signIn,
 	signInAs,
+	test,
 } from "./journey.ts";
 
 test("an operator stops a project and blocks an account, and undoes both", async ({

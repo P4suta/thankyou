@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { COPY } from "../src/worker/copy.ts";
 import { FLAG_MARKER } from "../tools/stand-in.ts";
 import { audit, expectVisibleFocus } from "./audit.ts";
@@ -8,6 +8,7 @@ import {
 	senderPage,
 	sendNote,
 	signIn,
+	test,
 } from "./journey.ts";
 
 /** One more post than the burst limiter admits within a minute. */
@@ -276,6 +277,39 @@ test("a system that prefers dark gets a dark base, and the pages pass the same a
 	);
 	await audit(maker, titles);
 	await maker.goto("/register-project");
+	await audit(maker, titles);
+
+	// A sealed note's own page, a maker's own link, and every page that asks before it deletes stand on the dark base too.
+	await sendNote(
+		sender,
+		login,
+		slug,
+		"A second one in the dark.",
+		"Early bird",
+	);
+	await maker.goto(`/projects/${slug}`);
+	const sealed = maker.getByRole("button", {
+		name: COPY.project.from("Early bird"),
+	});
+	const opening = await sealed.locator("xpath=..").getAttribute("action");
+	await maker.goto((opening ?? "").replace(/\/open$/u, ""));
+	await expect(maker.getByText(COPY.note.sealedLine)).toBeVisible();
+	await audit(maker, titles);
+	await maker.getByRole("button", { name: COPY.note.open }).click();
+	await maker.getByText(COPY.project.options).click();
+	await audit(maker, titles);
+	await maker.getByRole("link", { name: COPY.project.erase }).click();
+	await audit(maker, titles);
+	await maker.goto(`/to/${login}/${slug}`);
+	await audit(maker, titles);
+	await maker.getByRole("link", { name: COPY.own.notes }).click();
+	await maker.getByRole("link", { name: COPY.project.settings }).click();
+	await audit(maker, titles);
+	await maker.getByRole("link", { name: COPY.projectSettings.delete }).click();
+	await audit(maker, titles);
+	await maker.getByRole("link", { name: COPY.nav.account }).click();
+	await audit(maker, titles);
+	await maker.getByRole("link", { name: COPY.account.delete }).click();
 	await audit(maker, titles);
 	await makers.close();
 	await senders.close();

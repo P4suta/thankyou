@@ -1,9 +1,35 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { type Browser, expect, type Page } from "@playwright/test";
+import {
+	type Browser,
+	test as base,
+	expect,
+	type Locator,
+	type Page,
+} from "@playwright/test";
 import { COPY } from "../src/worker/copy.ts";
 import { signInLink } from "../tools/accounts.ts";
 import { LOCAL_DATABASE_ID } from "../tools/seed.ts";
 import { NEW_ACCOUNT_LINK } from "../tools/stand-in.ts";
+
+/**
+ * The test function of every browser test.
+ * Playwright closes the one window it opens for a test, and leaves every other window a test opened until its worker ends.
+ * WebKit slowed with each window left open, until late tests ran past their time, so each test closes the windows it opened.
+ */
+export const test = base.extend<{ closesItsWindows: undefined }>({
+	closesItsWindows: [
+		async ({ browser, context }, use) => {
+			await use(undefined);
+			await Promise.all(
+				browser
+					.contexts()
+					.filter((opened) => opened !== context)
+					.map((opened) => opened.close()),
+			);
+		},
+		{ auto: true },
+	],
+});
 
 const SLUG_RANDOM_BYTES = 6;
 
@@ -70,13 +96,14 @@ const SUBMISSION_BYTES = 32;
 /**
  * Puts notes into a project through the dev server's own database API, as the preview's sample data arrives.
  * A browser can't send this many itself, because the burst limiter refuses the sixth note from one client within a minute.
- * The notes lie a minute apart, the last one a minute ago, each signed with its number.
+ * The notes lie a minute apart unless the test says otherwise, the last one that long ago, each signed with its number.
  */
 export async function storeNotes(
 	origin: string,
 	login: string,
 	slug: string,
 	count: number,
+	apartMs = MINUTE_MS,
 ): Promise<void> {
 	const now = Date.now();
 	const response = await fetch(
@@ -92,7 +119,7 @@ export async function storeNotes(
 						`Stored note ${index + 1}.`,
 						`Sender ${index + 1}`,
 						randomBytes(SUBMISSION_BYTES).toString("hex"),
-						String(now - (count - index) * MINUTE_MS),
+						String(now - (count - index) * apartMs),
 						login,
 						slug,
 					],
@@ -105,6 +132,59 @@ export async function storeNotes(
 			`the dev server stored no notes: ${response.status} ${await response.text()}`,
 		);
 	}
+}
+
+/** More presses than any page of the service has stops, so a control out of the keyboard's reach fails a test instead of hanging it. */
+const TAB_STOPS_AT_MOST = 80;
+
+/**
+ * Presses Tab until the control holds the focus, as a reader without a pointer reaches it.
+ * Safari on a Mac keeps links out of Tab's path until its reader turns that on, and Option with Tab reaches them from the start.
+ */
+export async function tabTo(page: Page, control: Locator): Promise<void> {
+	const engine = page.context().browser()?.browserType().name();
+	const key =
+		engine === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+	for (let press = 0; press < TAB_STOPS_AT_MOST; press += 1) {
+		await page.keyboard.press(key);
+		if (
+			(await control.count()) === 1 &&
+			(await control.evaluate((element) => element === document.activeElement))
+		) {
+			return;
+		}
+	}
+	throw new Error(`Tab never reached ${String(control)}`);
+}
+
+/**
+ * Lets a test read what a page copied.
+ * Chromium alone grants a test its clipboard, so the other engines get a clipboard that keeps what the page wrote.
+ */
+export async function clipboardOf(
+	page: Page,
+	browserName: string,
+): Promise<() => Promise<string>> {
+	if (browserName === "chromium") {
+		await page
+			.context()
+			.grantPermissions(["clipboard-read", "clipboard-write"]);
+		return () => page.evaluate(() => navigator.clipboard.readText());
+	}
+	await page.evaluate(() => {
+		Object.defineProperty(navigator, "clipboard", {
+			value: {
+				writeText: (text: string) => {
+					document.documentElement.setAttribute("data-copied", text);
+					return Promise.resolve();
+				},
+			},
+		});
+	});
+	return () =>
+		page.evaluate(
+			() => document.documentElement.getAttribute("data-copied") ?? "",
+		);
 }
 
 /** Opens a window with no cookies, as a sender who never signed in has. */

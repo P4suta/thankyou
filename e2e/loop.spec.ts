@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { COPY } from "../src/worker/copy.ts";
 import { FLAG_MARKER } from "../tools/stand-in.ts";
 import {
@@ -7,6 +7,7 @@ import {
 	senderPage,
 	sendNote,
 	signIn,
+	test,
 } from "./journey.ts";
 
 test("a maker registers a project, a sender thanks them without an account, and the maker reads, erases, and deletes", async ({
@@ -161,6 +162,36 @@ test("a refused note leaves the way back to the form open, and a sent one closes
 	await sender.goBack();
 	await expect(sender).toHaveURL(new RegExp(`/to/${login}/${slug}/sent$`, "u"));
 	await expect(sender.getByLabel(COPY.send.textLabel)).toHaveCount(0);
+});
+
+test("a note mended on the page that refused it closes the way back as well", async ({
+	page,
+	browser,
+}) => {
+	const slug = freshSlug();
+	const login = await signIn(page);
+	await registerProject(page, "Mended project", slug);
+	const sender = await senderPage(browser);
+
+	await sendNote(sender, login, slug, "See https://example.com/page", "Aiko");
+	await expect(
+		sender.getByText(COPY.send.errors["text-has-link"]),
+	).toBeVisible();
+	// The sender mends the note where it came back, on a page that answered a post.
+	await sender.getByLabel(COPY.send.textLabel).fill("Thank you, mended.");
+	await sender.getByRole("button", { name: COPY.send.submit }).click();
+	await expect(
+		sender.getByRole("heading", { level: 1, name: COPY.sent.heading }),
+	).toBeVisible();
+
+	// A browser would ask to send the refused form again here, and the way back leads to the confirmation.
+	await sender.goBack();
+	await expect(sender).toHaveURL(new RegExp(`/to/${login}/${slug}/sent$`, "u"));
+	await expect(
+		sender.getByRole("heading", { level: 1, name: COPY.sent.heading }),
+	).toBeVisible();
+	await page.reload();
+	await expect(page.locator(".letters .tile")).toHaveCount(1);
 });
 
 test("a maker signs out from the account page, and deletes the account from there", async ({

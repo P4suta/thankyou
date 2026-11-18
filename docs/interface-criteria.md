@@ -76,6 +76,11 @@ Every response carries `Cache-Control: no-store`, so a page a maker returns to c
 Chrome still brings such a page back from its memory, as the page was before the maker opened or erased a note.
 Every page that a signed-in maker asks for therefore carries a script that loads the page again when the browser restores it.
 A page that answers a post carries no such script, because loading it again would send the form again.
+A browser goes back to the answer of a post by sending the form again, and shows an error of its own in the page's place.
+Every page that answers a post therefore carries a script that gives it an ordinary page's place in the history, so the way back asks for its address anew.
+A sender who mends a refused note where it came back, and sends it, meets the confirmation on the way back.
+A maker who mends a refused registration meets an empty form on the way back.
+Loading a refused form again stays the browser's own affair: Chromium and Firefox ask for the empty form, and WebKit sends the form again.
 Older notes arrive as a maker scrolls toward the end of a project's list, and a browser without scripts gets a link to them there.
 The address then says how far the list reached, and the server shows that far in one page.
 The way back from a note therefore returns to the same notes at the same place.
@@ -175,7 +180,9 @@ A post with an expired or missing token returns the form with the typed values.
 ## Keyboard, focus, and targets
 
 The Tab key reaches every link, field, and button in document order, and no element has a positive `tabindex`.
-The service's four scripts handle no key, so the keyboard behavior of each control is the browser's own.
+The service's five scripts handle no key, so the keyboard behavior of each control is the browser's own.
+One script moves the focus: when older notes arrive while their link holds the focus, the focus goes to the first note that arrived, because the link may leave the page.
+Safari on a Mac keeps links out of Tab's path until its reader turns that on, and Option with Tab reaches them from the start.
 A focused element shows a solid outline at least 3 CSS pixels wide.
 [Success criterion 2.4.7](https://www.w3.org/TR/WCAG22/#focus-visible) requires a visible focus indicator.
 No authored element uses fixed or sticky positioning, so nothing hides a focused element.
@@ -243,7 +250,7 @@ Route tests read titles, headings, labels, error wiring, typed values, status co
 Browser tests drive the whole loop at desktop and narrow widths.
 They check reflow at 320 CSS pixels, enlarged text, the spacing values, focus outlines, target sizes, and keyboard order.
 An axe scan runs on every state, and it proves only what its rules cover.
-Seven states pass the same audit in the dark scheme.
+Fifteen states pass the same audit in the dark scheme.
 A unit test computes, for the light scheme and for the dark one, the contrast of every text color and ring with the base, and of the field's lip blended over the base, and it fails below the two ratios.
 The same test refuses a background image, a gradient, a fixed layer, a drawn border, or a font the page has to load.
 It also keeps the shadows' colors and the heart's colors off text.
@@ -254,7 +261,13 @@ A style test finds no motion outside the reduced-motion guard, no animated prope
 Route tests open a note by a post, and find that a safe request leaves it sealed.
 Browser tests copy a link, find no copy button without scripts, and find the heart at rest after its burst.
 One scrolls a list of 45 notes to its end, opens the oldest, goes back, and finds the same notes.
-In three engines they go back after sending and after erasing.
+Every browser test except the layout audit runs in Chromium, Firefox, and WebKit.
+In those engines they go back after sending, after erasing, after deleting a project, and after a mended note or registration.
+An installed Chrome with its page cache on goes back after opening a note, after sending, and after a mended note.
+One loop runs with motion in each engine, and finds that each act starts its motion and that nothing repeats or outlasts a second.
+Keyboard tests read a note by keys alone, and find the focus on the first older note that arrives.
+Browser tests walk from a note to its neighbors, count the notes on a project's mailbox, and read the tiles in the order of their names.
+They refuse a maker's own note from a form opened before signing in, and leave the link to older notes in place when its fetch fails.
 `just lighthouse` audits ten pages with Lighthouse at the release gate.
 It requires the full score for accessibility and best practices on every page, and for search on the three indexed pages.
 It holds performance to 95, and it fails on any other audit that `tools/lighthouse-verdict.ts` doesn't accept with a reason.

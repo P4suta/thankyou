@@ -39,7 +39,15 @@ if (
 			const arrived = page.querySelector(".letters");
 			const next = page.getElementById("older-notes");
 			const through = arrived?.getAttribute("data-through") ?? "";
+			// A maker who reached the link by keyboard goes on from the first note that arrives, since the link may leave the page.
+			const first =
+				document.activeElement === older
+					? arrived?.querySelector("a, button")
+					: null;
 			list.append(...(arrived?.children ?? []));
+			if (first instanceof HTMLElement) {
+				first.focus();
+			}
 			history.replaceState(
 				history.state,
 				"",
