@@ -16,14 +16,18 @@ import {
 } from "../../src/core/note-text.ts";
 import { PROJECT_STATUSES } from "../../src/core/project-status.ts";
 
+const LINKED_TEXT = noteText("Buy it at https://spam.example today");
+const LINKED_NAME = senderName("www.spam.example");
 const TEXTS: readonly NoteTextResult[] = [
 	noteText("Thank you!"),
+	LINKED_TEXT,
 	{ ok: false, reason: "empty" },
 	{ ok: false, reason: "too-long" },
 ];
 const NAMES: readonly SenderNameResult[] = [
 	senderName("Aiko"),
 	senderName(""),
+	LINKED_NAME,
 	{ ok: false, reason: "too-long" },
 ];
 const BURSTS: readonly (Burst | null)[] = [null, "within", "exceeded"];
@@ -104,7 +108,9 @@ function admissible(facts: IntakeFacts): boolean {
 		facts.status === "accepting" &&
 		facts.burst === "within" &&
 		facts.text.ok &&
+		facts.text !== LINKED_TEXT &&
 		facts.name.ok &&
+		facts.name !== LINKED_NAME &&
 		facts.botCheck === "passed" &&
 		facts.submission !== null
 	);
@@ -163,6 +169,13 @@ describe("nextIntakeStep", () => {
 		[{ text: { ok: false, reason: "empty" } }, "text-empty"],
 		[{ text: { ok: false, reason: "too-long" } }, "text-too-long"],
 		[{ name: { ok: false, reason: "too-long" } }, "name-too-long"],
+		[{ text: LINKED_TEXT }, "text-has-link"],
+		[{ name: LINKED_NAME }, "name-has-link"],
+		[{ text: LINKED_TEXT, name: LINKED_NAME }, "text-has-link"],
+		[
+			{ text: LINKED_TEXT, name: { ok: false, reason: "too-long" } },
+			"text-has-link",
+		],
 		[{ submission: null }, "form-stale"],
 		[{ botCheck: "failed" }, "bot-check-failed"],
 		[{ botCheck: "unavailable" }, "bot-check-unavailable"],
@@ -204,6 +217,16 @@ describe("nextIntakeStep", () => {
 				botCheck: null,
 			}),
 		).toEqual({ kind: "refused", reason: "text-empty" });
+	});
+
+	it.each([
+		[{ text: LINKED_TEXT }, "text-has-link"],
+		[{ name: LINKED_NAME }, "name-has-link"],
+	] as const)("refuses %j before spending a bot check", (change, reason) => {
+		expect(nextIntakeStep({ ...READY, ...change, botCheck: null })).toEqual({
+			kind: "refused",
+			reason,
+		});
 	});
 
 	it("stores or accepts only what passed every check, for every combination of facts", () => {

@@ -132,7 +132,12 @@ export type SendForm = {
 	readonly submission: string;
 };
 
-const TEXT_ERRORS: readonly SendError[] = ["text-empty", "text-too-long"];
+const TEXT_ERRORS: readonly SendError[] = [
+	"text-empty",
+	"text-too-long",
+	"text-has-link",
+];
+const NAME_ERRORS: readonly SendError[] = ["name-too-long", "name-has-link"];
 
 export const SendPage = ({
 	project,
@@ -148,7 +153,7 @@ export const SendPage = ({
 	readonly scriptUrl: string;
 }) => {
 	const textInvalid = error !== null && TEXT_ERRORS.includes(error);
-	const nameInvalid = error === "name-too-long";
+	const nameInvalid = error !== null && NAME_ERRORS.includes(error);
 	const formError = error !== null && !textInvalid && !nameInvalid;
 	return (
 		<Page

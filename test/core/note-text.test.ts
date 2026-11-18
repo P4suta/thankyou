@@ -6,6 +6,7 @@ import {
 	SENDER_NAME_MAX_LENGTH,
 	senderName,
 } from "../../src/core/note-text.ts";
+import { MARK_RUN_MAX } from "../../src/core/text.ts";
 import { awkwardText } from "./arbitraries.ts";
 
 const NUL = "\u{0}";
@@ -15,6 +16,11 @@ const ZERO_WIDTH_SPACE = "\u{200b}";
 const ZERO_WIDTH_JOINER = "\u{200d}";
 const BYTE_ORDER_MARK = "\u{feff}";
 const COMBINING_ACUTE = "\u{301}";
+/** A combining mark that composes with no letter, so a run of it stays a run. */
+const STROKE = "\u{336}";
+/** An enclosing mark, which no normalization moves past its neighbors. */
+const ENCLOSING = "\u{489}";
+const LONG_MARK_RUN = new RegExp(`\\p{M}{${MARK_RUN_MAX + 1}}`, "u");
 const E_ACUTE = "\u{e9}";
 const FAMILY = `\u{1f468}${ZERO_WIDTH_JOINER}\u{1f469}${ZERO_WIDTH_JOINER}\u{1f467}`;
 /** What the cleaner removes: controls except the line feed, bidirectional controls, and invisible separators. */
@@ -64,6 +70,30 @@ describe("noteText", () => {
 		expect(accepted("  \n a\n\n\n\n\nb \n ")).toBe("a\n\nb");
 	});
 
+	it("keeps a run of combining marks up to the limit and drops the rest of a longer one", () => {
+		expect(accepted(`a${STROKE.repeat(MARK_RUN_MAX)}b`)).toBe(
+			`a${STROKE.repeat(MARK_RUN_MAX)}b`,
+		);
+		expect(accepted(`a${STROKE.repeat(MARK_RUN_MAX + 1)}b`)).toBe(
+			`a${STROKE.repeat(MARK_RUN_MAX)}b`,
+		);
+		expect(accepted(`a${STROKE.repeat(40)}b${STROKE.repeat(40)}`)).toBe(
+			`a${STROKE.repeat(MARK_RUN_MAX)}b${STROKE.repeat(MARK_RUN_MAX)}`,
+		);
+	});
+
+	it("counts the marks left after composing, and keeps the first ones of a mixed run", () => {
+		expect(accepted(`e${COMBINING_ACUTE.repeat(MARK_RUN_MAX + 2)}`)).toBe(
+			`${E_ACUTE}${COMBINING_ACUTE.repeat(MARK_RUN_MAX)}`,
+		);
+		expect(
+			accepted(`a${STROKE.repeat(MARK_RUN_MAX)}${ENCLOSING}${STROKE}`),
+		).toBe(`a${STROKE.repeat(MARK_RUN_MAX)}`);
+		expect(accepted(`a${ENCLOSING}${STROKE.repeat(MARK_RUN_MAX)}`)).toBe(
+			`a${ENCLOSING}${STROKE.repeat(MARK_RUN_MAX - 1)}`,
+		);
+	});
+
 	it.each(["", "   ", "\n\n", ZERO_WIDTH_SPACE, `${BIDI_OVERRIDE}\t`])(
 		"refuses %j as empty",
 		(raw) => {
@@ -99,6 +129,7 @@ describe("noteText", () => {
 				expect(text.normalize("NFC")).toBe(text);
 				expect(text).not.toMatch(REMOVED);
 				expect(text).not.toMatch(/\n{3,}/u);
+				expect(text).not.toMatch(LONG_MARK_RUN);
 				expect(text.trim()).toBe(text);
 				expect(noteText(text)).toEqual({ ok: true, text });
 			}),
@@ -140,6 +171,13 @@ describe("senderName", () => {
 		});
 	});
 
+	it("drops the marks of a run past the limit", () => {
+		expect(senderName(`A${STROKE.repeat(MARK_RUN_MAX + 5)}iko`)).toEqual({
+			ok: true,
+			name: `A${STROKE.repeat(MARK_RUN_MAX)}iko`,
+		});
+	});
+
 	it("accepts a name of exactly the maximum length and refuses one more character", () => {
 		expect(senderName("a".repeat(SENDER_NAME_MAX_LENGTH)).ok).toBe(true);
 		expect(senderName("a".repeat(SENDER_NAME_MAX_LENGTH + 1))).toEqual({
@@ -161,6 +199,7 @@ describe("senderName", () => {
 				expect(name.normalize("NFC")).toBe(name);
 				expect(name).not.toMatch(REMOVED);
 				expect(name).not.toMatch(/\n|\s{2,}/u);
+				expect(name).not.toMatch(LONG_MARK_RUN);
 				expect(name.trim()).toBe(name);
 				expect(senderName(name)).toEqual({ ok: true, name });
 			}),

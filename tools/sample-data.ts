@@ -99,7 +99,7 @@ const KIND_NOTES = [
 	"The docs for {project} are the best I've read this year. Whoever wrote them: thank you.",
 	"We replaced three internal tools with {project}. The whole team says thanks 🎉",
 	"Thank you! 🙏✨",
-	"I wrote about how I use {project} here: https://example.com/blog/how-i-use-it — thanks for building it.",
+	"I wrote a blog post about how I use {project}, and three colleagues started using it the same week.",
 	"{project} helped me land my first job. I showed a demo built on it in the interview.",
 	"Not a bug report, not a feature request. Just: thank you.",
 	"Your changelog made me smile. Thanks for caring about the details.",
@@ -134,7 +134,7 @@ const LONG_NOTE = [
 
 /** What the screening holds back: selling and abuse. */
 const FLAGGED_NOTES = [
-	"Boost your stars today! Cheap followers and reviews at https://example.com/stars — limited offer!!!",
+	"Boost your stars today! Cheap followers and reviews, limited offer!!! Search for star-boost-deals.",
 	"You should be ashamed of shipping this garbage.",
 	"Earn $500 a day from home. Message me for details.",
 ] as const;

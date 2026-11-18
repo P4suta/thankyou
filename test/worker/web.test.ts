@@ -587,6 +587,26 @@ describe("a maker's projects", () => {
 		},
 	);
 
+	it.each(["Visit https://spam.test", "www.spam.test"])(
+		"refuses the project name %j, which the send page would show in public",
+		async (name) => {
+			const app = harness();
+			const cookies = await app.signInAs(1);
+
+			const reply = await app.post(
+				"/register-project",
+				{ name, slug: "yomydev" },
+				{ cookies },
+			);
+
+			expect(reply.status).toBe(422);
+			expect(reply.text).toContain(COPY.register.errors["name-has-link"]);
+			expect(reply.text).toMatch(/<input[^>]*name="name"[^>]*aria-invalid/u);
+			expect(fieldValue(reply.text, "name")).toBe(name);
+			expect(await rows("SELECT 1 FROM projects")).toEqual([]);
+		},
+	);
+
 	it("marks both fields when both are wrong and focuses the first", async () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
@@ -861,6 +881,17 @@ describe("sending a note", () => {
 		[{ text: "   " }, "text", COPY.send.errors["text-empty"]],
 		[{ text: "a".repeat(1001) }, "text", COPY.send.errors["text-too-long"]],
 		[{ name: "a".repeat(51) }, "name", COPY.send.errors["name-too-long"]],
+		[
+			{ text: "Read https://spam.test now" },
+			"text",
+			COPY.send.errors["text-has-link"],
+		],
+		[
+			{ text: "Thanks! WWW.spam.test" },
+			"text",
+			COPY.send.errors["text-has-link"],
+		],
+		[{ name: "www.spam.test" }, "name", COPY.send.errors["name-has-link"]],
 	])(
 		"returns the form with the fix and the typed values for %j",
 		async (change, field, message) => {
@@ -1024,16 +1055,13 @@ describe("a project's notes", () => {
 		expect(text).not.toContain(COPY.project.empty);
 	});
 
-	it("shows markup and links in a note as inert text", async () => {
+	it("shows markup in a note as inert text", async () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 		await registered(app, cookies);
 		await app.post(
 			"/to/maker-1/yomydev",
-			noteFields({
-				text: `${MARKUP} https://spam.test`,
-				name: MARKUP.slice(0, 40),
-			}),
+			noteFields({ text: MARKUP, name: MARKUP.slice(0, 40) }),
 		);
 
 		const { text } = await app.get("/projects/yomydev", cookies);
@@ -1041,7 +1069,28 @@ describe("a project's notes", () => {
 		expect(text).not.toContain("<script>alert");
 		expect(text).not.toContain("<img src=x");
 		expect(text).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
-		expect(text).not.toMatch(/<a[^>]*spam\.test/u);
+	});
+
+	it("still shows a stored note that holds a link, as inert text", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies);
+		await app.post("/to/maker-1/yomydev", noteFields());
+		await env.DB.prepare(
+			"UPDATE notes SET text = 'Stored before the rule: https://spam.test', sender_name = 'www.spam.test'",
+		).run();
+		const [note] = await rows<{ id: string }>("SELECT id FROM notes");
+
+		const page = await app.get("/projects/yomydev", cookies);
+		const confirmation = await app.get(
+			`/projects/yomydev/notes/${note?.id}/erase`,
+			cookies,
+		);
+
+		expect(page.status).toBe(200);
+		expect(page.text).toContain("Stored before the rule: https://spam.test");
+		expect(page.text).not.toMatch(/<a[^>]*spam\.test/u);
+		expect(confirmation.status).toBe(200);
 	});
 
 	it("folds a flagged note until the maker opens it", async () => {

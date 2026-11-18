@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { noteWindowStart } from "../../src/core/caps.ts";
+import { hasLink } from "../../src/core/links.ts";
 import { NOTES_PER_PAGE } from "../../src/core/note-cursor.ts";
 import { submission } from "../../src/core/note-intake.ts";
 import {
@@ -85,10 +86,13 @@ describe("sampleData", () => {
 				name: project.name,
 			});
 			expect(["accepting", "suspended"]).toContain(project.status);
+			expect(hasLink(project.name)).toBe(false);
 		}
 		for (const note of data.notes) {
 			expect(noteId(note.id)).toBe(note.id);
 			expect(noteText(note.text)).toEqual({ ok: true, text: note.text });
+			expect(hasLink(note.text)).toBe(false);
+			expect(hasLink(note.senderName ?? "")).toBe(false);
 			expect(senderName(note.senderName ?? "")).toEqual({
 				ok: true,
 				name: note.senderName,
@@ -170,7 +174,6 @@ describe("sampleData", () => {
 		expect(texts.some((text) => text.includes("\n"))).toBe(true);
 		expect(texts.some((text) => /[^\p{ASCII}]/u.test(text))).toBe(true);
 		expect(texts.some((text) => text.includes("<"))).toBe(true);
-		expect(texts.some((text) => /https?:\/\//u.test(text))).toBe(true);
 		expect(texts.some((text) => text.length <= 12)).toBe(true);
 		expect(
 			texts.some((text) => [...text].length > NOTE_TEXT_MAX_LENGTH * 0.9),

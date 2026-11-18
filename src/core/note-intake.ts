@@ -1,3 +1,4 @@
+import { hasLink } from "./links.ts";
 import type {
 	NoteText,
 	NoteTextResult,
@@ -40,7 +41,9 @@ export type IntakeRefusal =
 	| "form-stale"
 	| "text-empty"
 	| "text-too-long"
+	| "text-has-link"
 	| "name-too-long"
+	| "name-has-link"
 	| "bot-check-failed"
 	| "bot-check-unavailable"
 	| "project-full";
@@ -66,6 +69,7 @@ function refused(reason: IntakeRefusal): IntakeStep {
 /**
  * The next thing to do with a post: gather one more fact, store the note, or answer.
  * The order keeps cost and exposure low: a closed project asks nothing, a flooding client spends no bot check, and only a note that passed every check reaches storage.
+ * A link in the note or the name is refused here and not in the text rules, so a note already stored with one still reads back.
  * A repeated submission counts as accepted, because the sender's note is already stored and screened once.
  */
 export function nextIntakeStep(facts: IntakeFacts): IntakeStep {
@@ -86,8 +90,14 @@ export function nextIntakeStep(facts: IntakeFacts): IntakeStep {
 			facts.text.reason === "empty" ? "text-empty" : "text-too-long",
 		);
 	}
+	if (hasLink(facts.text.text)) {
+		return refused("text-has-link");
+	}
 	if (!facts.name.ok) {
 		return refused("name-too-long");
+	}
+	if (facts.name.name !== null && hasLink(facts.name.name)) {
+		return refused("name-has-link");
 	}
 	if (facts.botCheck === null) {
 		return { kind: "ask", fact: "botCheck" };

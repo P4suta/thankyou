@@ -6,6 +6,7 @@ import { html } from "hono/html";
 import type { Child } from "hono/jsx";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { burstKey } from "../core/burst-key.ts";
+import { hasLink } from "../core/links.ts";
 import { decodeCursor } from "../core/note-cursor.ts";
 import {
 	type IntakeFacts,
@@ -102,7 +103,9 @@ const PROJECT_RETRY_S = 3600;
 const SEND_STATUS: Record<SendError, ContentfulStatusCode> = {
 	"text-empty": 422,
 	"text-too-long": 422,
+	"text-has-link": 422,
 	"name-too-long": 422,
+	"name-has-link": 422,
 	"form-stale": 422,
 	"bot-check-failed": 403,
 	"bot-check-unavailable": 503,
@@ -507,12 +510,15 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		const slug = projectSlug(form.slug);
 		const refuse = (errors: Partial<RegistrationErrors>) =>
 			registerPage(c, form, { ...NO_REGISTRATION_ERRORS, ...errors }, 422);
-		if (!name.ok || slug === null) {
-			const nameError: RegistrationError | null = name.ok
-				? null
-				: name.reason === "empty"
-					? "name-empty"
-					: "name-too-long";
+		// The send page shows a project's name to anyone, so the name follows the rule for notes and carries no link.
+		const nameError: RegistrationError | null = name.ok
+			? hasLink(name.name)
+				? "name-has-link"
+				: null
+			: name.reason === "empty"
+				? "name-empty"
+				: "name-too-long";
+		if (!name.ok || nameError !== null || slug === null) {
 			return refuse({
 				name: nameError,
 				slug: slug === null ? "slug-invalid" : null,

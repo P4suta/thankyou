@@ -58,6 +58,7 @@ Every field has a visible `label` element, following [success criterion 3.3.2](h
 A required field says `(required)` in its label and carries the `required` attribute, as the [validation tutorial](https://www.w3.org/WAI/tutorials/forms/validation/#validating-required-input) shows.
 An optional field says `(optional)` in its label, which is a judgment the [instructions tutorial](https://www.w3.org/WAI/tutorials/forms/instructions/) leaves open.
 Each length limit is visible before any input, and its field references it through `aria-describedby`.
+The same hint says that a note, a sender's name, and a project's name take no links, so a sender learns the rule before the refusal.
 No placeholder stands in for a label.
 The name field carries `autocomplete="name"` for [success criterion 1.3.5](https://www.w3.org/TR/WCAG22/#identify-input-purpose).
 The browser counts `maxlength` in code units and the server counts characters, so the server accepts every note the browser lets a sender type.

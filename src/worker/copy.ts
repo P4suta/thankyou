@@ -4,6 +4,7 @@ import type { IntakeRefusal } from "../core/note-intake.ts";
 export type RegistrationError =
 	| "name-empty"
 	| "name-too-long"
+	| "name-has-link"
 	| "slug-invalid"
 	| "slug-taken"
 	| "maker-full";
@@ -44,16 +45,20 @@ export const COPY = {
 		receiver: (login: string, project: string) =>
 			`Write a few words to ${login}, who made ${project}. Your note goes to ${login} and never appears in public.`,
 		textLabel: "Your note (required)",
-		textHint: "Up to 1,000 characters.",
+		textHint: "Up to 1,000 characters, without links.",
 		nameLabel: "Your name (optional)",
-		nameHint: "Up to 50 characters. Leave it empty to send without a name.",
+		nameHint:
+			"Up to 50 characters, without links. Leave it empty to send without a name.",
 		submit: "Send note",
 		noscript: "Turn on JavaScript to send a note.",
 		errorTitle: (project: string) => `Error: Say thanks for ${project}`,
 		errors: {
 			"text-empty": "Write your note before you send it.",
 			"text-too-long": "Shorten your note to 1,000 characters or fewer.",
+			"text-has-link":
+				"Take the link out of your note. A note can't carry links.",
 			"name-too-long": "Shorten your name to 50 characters or fewer.",
+			"name-has-link": "Take the link out of your name.",
 			"bot-check-failed":
 				"Your note wasn't sent. Complete the check below the form, then send again.",
 			"bot-check-unavailable":
@@ -103,7 +108,8 @@ export const COPY = {
 		heading: "Register a project",
 		line: "A project is anything you made: an app, a site, a library, a talk.",
 		nameLabel: "Project name (required)",
-		nameHint: "Up to 60 characters. People see it when they thank you.",
+		nameHint:
+			"Up to 60 characters, without links. People see it when they thank you.",
 		slugLabel: "Link ending (required)",
 		slugHint: (origin: string, login: string) =>
 			`3 to 40 lowercase letters, digits, and hyphens. Your link becomes ${origin}/to/${login}/ followed by the ending.`,
@@ -112,6 +118,7 @@ export const COPY = {
 		errors: {
 			"name-empty": "Enter a project name.",
 			"name-too-long": "Shorten the name to 60 characters or fewer.",
+			"name-has-link": "Take the link out of the name.",
 			"slug-invalid":
 				"Use 3 to 40 lowercase letters, digits, and hyphens, with no hyphen at either end.",
 			"slug-taken":

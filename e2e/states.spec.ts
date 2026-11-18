@@ -70,11 +70,21 @@ test("every state a reader can meet satisfies the interface criteria", async ({
 	await expect(sender.getByLabel(COPY.send.nameLabel)).toHaveValue("Aiko");
 	await audit(sender, titles);
 
+	await sendNote(sender, login, slug, "See https://example.com/page", "Aiko");
+	await expect(
+		sender.getByText(COPY.send.errors["text-has-link"]),
+	).toBeVisible();
+	await expect(sender.getByLabel(COPY.send.textLabel)).toBeFocused();
+	await expect(sender.getByLabel(COPY.send.textLabel)).toHaveValue(
+		"See https://example.com/page",
+	);
+	await audit(sender, titles);
+
 	await sendNote(
 		sender,
 		login,
 		slug,
-		`A long word: ${"thankyou".repeat(40)}\nAnd a link https://example.com/${"a".repeat(120)}`,
+		`A long word: ${"thankyou".repeat(40)}\nAnd a second line after it.`,
 		"A".repeat(50),
 	);
 	await audit(sender, titles);
@@ -84,9 +94,6 @@ test("every state a reader can meet satisfies the interface criteria", async ({
 		await page.reload();
 		await expect(page.getByText(COPY.project.flagged)).toBeVisible();
 	}).toPass();
-	await expect(page.getByRole("link", { name: /example\.com/u })).toHaveCount(
-		0,
-	);
 	await audit(page, titles);
 
 	await page.getByRole("link", { name: COPY.project.erase }).first().click();
