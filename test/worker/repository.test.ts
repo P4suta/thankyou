@@ -8,8 +8,9 @@ import {
 import { NOTES_PER_PAGE } from "../../src/core/note-cursor.ts";
 import type { MakerId, ProjectId } from "../../src/core/types.ts";
 import {
-	changeStatus,
 	closeSession,
+	deleteMaker,
+	deleteProject,
 	eraseNote,
 	noteOf,
 	notesOf,
@@ -359,37 +360,88 @@ describe("projectForSender", () => {
 	});
 });
 
-describe("changeStatus", () => {
+async function countOf(table: string): Promise<number> {
+	const row = await db()
+		.prepare(`SELECT COUNT(*) AS n FROM ${table}`)
+		.first<{ n: number }>();
+	return row?.n ?? -1;
+}
+
+describe("deleteProject", () => {
 	useEmptyStorage();
 
-	it("changes the status of the maker's own project", async () => {
+	it("deletes the maker's own project with its notes, and frees the slug", async () => {
 		const makerId = await maker(1);
 		await project(1, makerId, "yomydev");
+		await project(2, makerId, "kept");
+		await note(1, aProjectId(1));
+		await note(2, aProjectId(2));
 
-		expect(await changeStatus(db(), makerId, aSlug("yomydev"), "paused")).toBe(
-			true,
-		);
+		expect(await deleteProject(db(), makerId, aSlug("yomydev"))).toBe(true);
 
-		expect((await projectOf(db(), makerId, aSlug("yomydev")))?.status).toBe(
-			"paused",
-		);
+		expect(await projectOf(db(), makerId, aSlug("yomydev"))).toBeNull();
+		expect(
+			await projectForSender(db(), aLoginKey("maker-1"), aSlug("yomydev")),
+		).toBeNull();
+		expect(await countOf("projects")).toBe(1);
+		expect(await countOf("notes")).toBe(1);
+		await project(3, makerId, "yomydev");
 	});
 
-	it("changes nothing for another maker's project or an unknown slug", async () => {
+	it("deletes nothing for another maker's project or an unknown slug", async () => {
 		const owner = await maker(1);
 		const other = await maker(2);
 		await project(1, owner, "yomydev");
+		await note(1, aProjectId(1));
 
-		expect(await changeStatus(db(), other, aSlug("yomydev"), "paused")).toBe(
-			false,
-		);
-		expect(await changeStatus(db(), owner, aSlug("missing"), "paused")).toBe(
-			false,
-		);
+		expect(await deleteProject(db(), other, aSlug("yomydev"))).toBe(false);
+		expect(await deleteProject(db(), owner, aSlug("missing"))).toBe(false);
 
-		expect((await projectOf(db(), owner, aSlug("yomydev")))?.status).toBe(
-			"accepting",
-		);
+		expect(await countOf("projects")).toBe(1);
+		expect(await countOf("notes")).toBe(1);
+	});
+});
+
+describe("deleteMaker", () => {
+	useEmptyStorage();
+
+	it("deletes the maker with every project, note, and session, and leaves other makers whole", async () => {
+		const leaving = await maker(1);
+		const staying = await maker(2);
+		await project(1, leaving, "yomydev");
+		await project(2, staying, "yomydev");
+		await note(1, aProjectId(1));
+		await note(2, aProjectId(2));
+		const session = { now: START, expiresAt: at(START + 1000) };
+		await openSession(db(), { ...session, idHash: "hash-1", makerId: leaving });
+		await openSession(db(), { ...session, idHash: "hash-2", makerId: staying });
+
+		await deleteMaker(db(), leaving);
+
+		expect(await sessionMaker(db(), "hash-1")).toBeNull();
+		expect(await sessionMaker(db(), "hash-2")).not.toBeNull();
+		expect(await countOf("makers")).toBe(1);
+		expect(await countOf("projects")).toBe(1);
+		expect(await countOf("notes")).toBe(1);
+		expect(
+			await projectForSender(db(), aLoginKey("maker-1"), aSlug("yomydev")),
+		).toBeNull();
+	});
+
+	it("starts the same GitHub account over as a new maker without the old projects", async () => {
+		const leaving = await maker(1);
+		await project(1, leaving, "yomydev");
+
+		await deleteMaker(db(), leaving);
+		const again = await signIn(db(), {
+			id: aMakerId(9),
+			githubUserId: aGithubUserId(1),
+			githubLogin: aLogin("maker-1"),
+			now: START,
+		});
+
+		expect(again.id).toBe(aMakerId(9));
+		expect(await projectsOf(db(), again.id)).toEqual([]);
 	});
 });
 

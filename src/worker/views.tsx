@@ -1,4 +1,4 @@
-import type { Child } from "hono/jsx";
+import { type Child, createContext, useContext } from "hono/jsx";
 import { encodeCursor, type NoteCursor } from "../core/note-cursor.ts";
 import {
 	NOTE_TEXT_MAX_LENGTH,
@@ -13,6 +13,12 @@ import type {
 	ProjectForSender,
 	ProjectSummary,
 } from "./repository.ts";
+
+/** What every page shows around its content, whichever page it is. */
+export type Frame = { readonly signedIn: boolean };
+
+/** The route sets the frame once for the page it answers with, so no page passes it along. */
+export const FrameContext = createContext<Frame>({ signedIn: false });
 
 /** The path of a project's link: the maker's login as GitHub spells it, then the slug the maker chose. */
 export function sendPath(project: {
@@ -35,49 +41,61 @@ type PageProps = {
 	readonly children: Child;
 };
 
-/** The frame of every page: one title, one main heading, one column. */
-const Page = ({ title, heading, head, children }: PageProps) => (
-	<html lang="en">
-		<head>
-			<meta charset="utf-8" />
-			<meta name="viewport" content="width=device-width, initial-scale=1" />
-			<title>{title}</title>
-			<link rel="stylesheet" href="/site.css" />
-			{head}
-		</head>
-		<body>
-			<header class="site-header">
-				<a class="brand" href="/">
-					{COPY.serviceName}
-					<Heart />
-				</a>
-			</header>
-			<main>
-				<h1>{heading}</h1>
-				{children}
-			</main>
-		</body>
-	</html>
-);
+/** The frame of every page: one title, one main heading, one column, and for a signed-in maker the same two links. */
+const Page = ({ title, heading, head, children }: PageProps) => {
+	const { signedIn } = useContext(FrameContext);
+	return (
+		<html lang="en">
+			<head>
+				<meta charset="utf-8" />
+				<meta name="viewport" content="width=device-width, initial-scale=1" />
+				<title>{title}</title>
+				<link rel="stylesheet" href="/site.css" />
+				{head}
+			</head>
+			<body>
+				<header class="site-header">
+					<a class="brand" href="/">
+						{COPY.serviceName}
+						<Heart />
+					</a>
+					{signedIn ? (
+						<nav aria-label={COPY.nav.label}>
+							<a href="/projects">{COPY.nav.projects}</a>
+							<a href="/account">{COPY.nav.account}</a>
+						</nav>
+					) : null}
+				</header>
+				<main>
+					<h1>{heading}</h1>
+					{children}
+				</main>
+			</body>
+		</html>
+	);
+};
 
-export const IntroPage = ({ signedIn }: { readonly signedIn: boolean }) => (
-	<Page title={COPY.intro.title} heading={COPY.intro.heading}>
-		{COPY.intro.lines.map((line) => (
-			<p>{line}</p>
-		))}
-		<p class="actions">
-			{signedIn ? (
-				<a class="button primary" href="/projects">
-					{COPY.intro.toProjects}
-				</a>
-			) : (
-				<a class="button primary" href="/sign-in">
-					{COPY.intro.signIn}
-				</a>
-			)}
-		</p>
-	</Page>
-);
+export const IntroPage = () => {
+	const { signedIn } = useContext(FrameContext);
+	return (
+		<Page title={COPY.intro.title} heading={COPY.intro.heading}>
+			{COPY.intro.lines.map((line) => (
+				<p>{line}</p>
+			))}
+			<p class="actions">
+				{signedIn ? (
+					<a class="button primary" href="/projects">
+						{COPY.intro.toProjects}
+					</a>
+				) : (
+					<a class="button primary" href="/sign-in">
+						{COPY.intro.signIn}
+					</a>
+				)}
+			</p>
+		</Page>
+	);
+};
 
 export const NotFoundPage = () => (
 	<Page title={COPY.notFound.title} heading={COPY.notFound.heading}>
@@ -142,7 +160,7 @@ export const SendPage = ({
 			heading={COPY.send.heading(project.name)}
 			head={<script src={scriptUrl} async defer></script>}
 		>
-			<p>{COPY.send.receiver(project.makerLogin)}</p>
+			<p>{COPY.send.receiver(project.makerLogin, project.name)}</p>
 			<form class="panel" method="post" action={sendPath(project)}>
 				{formError ? (
 					<p class="error" id="note-form-error">
@@ -228,12 +246,57 @@ export const SentPage = ({
 	</Page>
 );
 
+/** What a sender meets at the link of a project that takes no notes. */
 export const ClosedPage = ({ project }: { readonly project: Project }) => (
 	<Page
 		title={COPY.closed.title(project.name)}
 		heading={COPY.closed.heading(project.name)}
 	>
 		<p>{COPY.closed.line}</p>
+	</Page>
+);
+
+export const ProjectsPage = ({
+	login,
+	origin,
+	projects,
+}: {
+	readonly login: string;
+	readonly origin: string;
+	readonly projects: readonly ProjectSummary[];
+}) => (
+	<Page title={COPY.projects.title} heading={COPY.projects.heading}>
+		{projects.length === 0 ? (
+			<p>{COPY.projects.empty}</p>
+		) : (
+			<ul class="projects">
+				{projects.map((project) => (
+					<li class="project">
+						<a class="project-name" href={`/projects/${project.slug}`}>
+							{project.name}
+						</a>
+						<span class="url">
+							{origin + sendPath({ makerLogin: login, slug: project.slug })}
+						</span>
+						<span class="count">
+							{COPY.projects.noteCount(project.noteCount)}
+						</span>
+						{project.status === "suspended" ? (
+							<span class="notice">{COPY.projects.suspended}</span>
+						) : null}
+					</li>
+				))}
+			</ul>
+		)}
+		<p class="actions">
+			{/* The one action of an empty list stands out; beside a list it stays quiet. */}
+			<a
+				class={projects.length === 0 ? "button primary" : "button"}
+				href="/register-project"
+			>
+				{COPY.projects.register}
+			</a>
+		</p>
 	</Page>
 );
 
@@ -254,16 +317,14 @@ export const NO_REGISTRATION_ERRORS: RegistrationErrors = {
 	form: null,
 };
 
-export const ProjectsPage = ({
+export const RegisterPage = ({
 	login,
 	origin,
-	projects,
 	form,
 	errors,
 }: {
 	readonly login: string;
 	readonly origin: string;
-	readonly projects: readonly ProjectSummary[];
 	readonly form: RegistrationForm;
 	readonly errors: RegistrationErrors;
 }) => {
@@ -271,51 +332,24 @@ export const ProjectsPage = ({
 		errors.name !== null || errors.slug !== null || errors.form !== null;
 	return (
 		<Page
-			title={failed ? COPY.projects.errorTitle : COPY.projects.title}
-			heading={COPY.projects.heading}
+			title={failed ? COPY.register.errorTitle : COPY.register.title}
+			heading={COPY.register.heading}
 		>
-			<div class="account">
-				<p>{COPY.projects.signedInAs(login)}</p>
-				<form method="post" action="/sign-out">
-					<button class="button" type="submit">
-						{COPY.projects.signOut}
-					</button>
-				</form>
-			</div>
-			{projects.length === 0 ? (
-				<p>{COPY.projects.empty}</p>
-			) : (
-				<ul class="projects">
-					{projects.map((project) => (
-						<li class="project">
-							<a class="project-name" href={`/projects/${project.slug}`}>
-								{project.name}
-							</a>
-							<span class="url">
-								{origin + sendPath({ makerLogin: login, slug: project.slug })}
-							</span>
-							<span class="count">
-								{COPY.projects.noteCount(project.noteCount)}
-							</span>
-						</li>
-					))}
-				</ul>
-			)}
-			<h2>{COPY.projects.registerHeading}</h2>
-			<form class="panel" method="post" action="/projects">
+			<p>{COPY.register.line}</p>
+			<form class="panel" method="post" action="/register-project">
 				{errors.form === null ? null : (
 					<p class="error" id="project-form-error">
-						{COPY.projects.errors[errors.form]}
+						{COPY.register.errors[errors.form]}
 					</p>
 				)}
 				<div class="field">
-					<label for="project-name">{COPY.projects.nameLabel}</label>
+					<label for="project-name">{COPY.register.nameLabel}</label>
 					<p class="hint" id="project-name-hint">
-						{COPY.projects.nameHint}
+						{COPY.register.nameHint}
 					</p>
 					{errors.name === null ? null : (
 						<p class="error" id="project-name-error">
-							{COPY.projects.errors[errors.name]}
+							{COPY.register.errors[errors.name]}
 						</p>
 					)}
 					<input
@@ -331,13 +365,13 @@ export const ProjectsPage = ({
 					/>
 				</div>
 				<div class="field">
-					<label for="project-slug">{COPY.projects.slugLabel}</label>
+					<label for="project-slug">{COPY.register.slugLabel}</label>
 					<p class="hint" id="project-slug-hint">
-						{COPY.projects.slugHint(origin, login)}
+						{COPY.register.slugHint(origin, login)}
 					</p>
 					{errors.slug === null ? null : (
 						<p class="error" id="project-slug-error">
-							{COPY.projects.errors[errors.slug]}
+							{COPY.register.errors[errors.slug]}
 						</p>
 					)}
 					<input
@@ -356,7 +390,7 @@ export const ProjectsPage = ({
 				</div>
 				<p class="actions">
 					<button class="button primary" type="submit">
-						{COPY.projects.submit}
+						{COPY.register.submit}
 					</button>
 				</p>
 			</form>
@@ -389,7 +423,11 @@ const NoteWords = ({ note }: { readonly note: Note }) => {
 	);
 };
 
-/** The time and the way to erase stay outside any fold, so a maker can erase a flagged note unread. */
+/**
+ * The time, and the way to erase.
+ * A note someone meant kindly carries no visible way to remove it: the action waits behind a disclosure of the note's own.
+ * A flagged note keeps the action in view and outside its fold, so a maker can erase it unread.
+ */
 const NoteActions = ({
 	note,
 	slug,
@@ -398,13 +436,23 @@ const NoteActions = ({
 	readonly slug: string;
 }) => {
 	const iso = new Date(note.createdAt).toISOString();
+	const erase = (
+		<a href={`/projects/${slug}/notes/${note.id}/erase`}>
+			{COPY.project.erase}
+		</a>
+	);
 	return (
-		<p class="note-meta">
+		<div class="note-meta">
 			<time datetime={iso}>{shortDate(iso)}</time>
-			<a href={`/projects/${slug}/notes/${note.id}/erase`}>
-				{COPY.project.erase}
-			</a>
-		</p>
+			{note.screening === "flagged" ? (
+				erase
+			) : (
+				<details class="note-options">
+					<summary>{COPY.project.options}</summary>
+					{erase}
+				</details>
+			)}
+		</div>
 	);
 };
 
@@ -425,32 +473,12 @@ export const ProjectPage = ({
 		title={COPY.project.title(project.name)}
 		heading={COPY.project.heading(project.name)}
 	>
-		<p>
-			<a href="/projects">{COPY.project.back}</a>
-		</p>
 		<section class="panel">
 			<h2>{COPY.project.linkHeading}</h2>
 			<p class="url">
 				{origin + sendPath({ makerLogin: login, slug: project.slug })}
 			</p>
 			<p class="hint">{COPY.project.linkLine}</p>
-			{project.status === "accepting" ? (
-				<form method="post" action={`/projects/${project.slug}/pause`}>
-					<button class="button" type="submit">
-						{COPY.project.pause}
-					</button>
-				</form>
-			) : null}
-			{project.status === "paused" ? (
-				<>
-					<p class="notice">{COPY.project.paused}</p>
-					<form method="post" action={`/projects/${project.slug}/resume`}>
-						<button class="button" type="submit">
-							{COPY.project.resume}
-						</button>
-					</form>
-				</>
-			) : null}
 			{project.status === "suspended" ? (
 				<p class="notice">{COPY.project.suspended}</p>
 			) : null}
@@ -477,6 +505,9 @@ export const ProjectPage = ({
 				</a>
 			</p>
 		)}
+		<p class="page-end">
+			<a href={`/projects/${project.slug}/delete`}>{COPY.project.delete}</a>
+		</p>
 	</Page>
 );
 
@@ -503,11 +534,69 @@ export const ErasePage = ({
 	</Page>
 );
 
-export const SuspendedPage = () => (
-	<Page title={COPY.suspended.title} heading={COPY.suspended.heading}>
-		<p>{COPY.suspended.line}</p>
+export const DeleteProjectPage = ({
+	project,
+}: {
+	readonly project: ProjectSummary;
+}) => (
+	<Page
+		title={COPY.deleteProject.title(project.name)}
+		heading={COPY.deleteProject.heading(project.name)}
+	>
+		<p>{COPY.deleteProject.line(project.noteCount)}</p>
+		<form method="post" action={`/projects/${project.slug}/delete`}>
+			<p class="actions">
+				<button class="button danger" type="submit">
+					{COPY.deleteProject.confirm}
+				</button>
+				<a href={`/projects/${project.slug}`}>{COPY.deleteProject.keep}</a>
+			</p>
+		</form>
+	</Page>
+);
+
+export const AccountPage = ({ login }: { readonly login: string }) => (
+	<Page title={COPY.account.title} heading={COPY.account.heading}>
+		<p>{COPY.account.signedInAs(login)}</p>
+		<form method="post" action="/sign-out">
+			<p class="actions">
+				<button class="button" type="submit">
+					{COPY.account.signOut}
+				</button>
+			</p>
+		</form>
+		<h2>{COPY.account.deleteHeading}</h2>
+		<p>{COPY.account.deleteLine}</p>
 		<p>
-			<a href="/projects">{COPY.project.back}</a>
+			<a href="/account/delete">{COPY.account.delete}</a>
+		</p>
+	</Page>
+);
+
+export const DeleteAccountPage = ({
+	projectCount,
+}: {
+	readonly projectCount: number;
+}) => (
+	<Page title={COPY.deleteAccount.title} heading={COPY.deleteAccount.heading}>
+		<p>{COPY.deleteAccount.line(projectCount)}</p>
+		<p>{COPY.deleteAccount.later}</p>
+		<form method="post" action="/account/delete">
+			<p class="actions">
+				<button class="button danger" type="submit">
+					{COPY.deleteAccount.confirm}
+				</button>
+				<a href="/account">{COPY.deleteAccount.keep}</a>
+			</p>
+		</form>
+	</Page>
+);
+
+export const AccountDeletedPage = () => (
+	<Page title={COPY.accountDeleted.title} heading={COPY.accountDeleted.heading}>
+		<p>{COPY.accountDeleted.line}</p>
+		<p>
+			<a href="/">{COPY.accountDeleted.home}</a>
 		</p>
 	</Page>
 );

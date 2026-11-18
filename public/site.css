@@ -44,7 +44,18 @@ main {
 }
 
 .site-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0 1.25rem;
 	padding-block-start: 1rem;
+}
+
+.site-header nav {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 1.25rem;
 }
 
 main {
@@ -89,6 +100,11 @@ a {
 	color: var(--ink);
 	font-weight: 800;
 	text-decoration: none;
+}
+
+.site-header nav a {
+	color: var(--ink);
+	font-weight: 700;
 }
 
 .heart {
@@ -213,19 +229,6 @@ textarea {
 	color: var(--accent);
 }
 
-.account {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: 0.5rem 1rem;
-	margin-block-end: 1rem;
-}
-
-.account p {
-	margin: 0;
-}
-
 .projects,
 .notes {
 	margin: 0;
@@ -280,8 +283,22 @@ summary {
 	cursor: pointer;
 }
 
+/* A kind note shows no way to remove it until its maker asks, so the line that opens the way stays plain. */
+.note-options > summary {
+	font-weight: 400;
+}
+
 details[open] > summary {
 	margin-block-end: 0.5rem;
+}
+
+.note-options[open] > summary {
+	margin-block-end: 0;
+}
+
+/* What ends a page and changes more than a note sits apart from the reading. */
+.page-end {
+	margin-block: 2.5rem 0;
 }
 
 .sent {

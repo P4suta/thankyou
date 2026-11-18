@@ -11,38 +11,45 @@ export function freshSlug(): string {
 }
 
 const LOGIN_MARK = "LOGIN";
+const [BEFORE_LOGIN = "", AFTER_LOGIN = ""] = COPY.account
+	.signedInAs(LOGIN_MARK)
+	.split(LOGIN_MARK);
+const literal = (text: string) =>
+	text.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 /** The line that names the signed-in maker, with the login as its one group. */
 const SIGNED_IN_AS = new RegExp(
-	`^${COPY.projects
-		.signedInAs(LOGIN_MARK)
-		.replace(".", "\\.")
-		.replace(LOGIN_MARK, "(.+)")}$`,
+	`^${literal(BEFORE_LOGIN)}(.+)${literal(AFTER_LOGIN)}$`,
 	"u",
 );
 
-/** Signs in through the stand-in for GitHub as an account nobody used before, and returns its login. */
+/** Signs in through the stand-in for GitHub as an account nobody used before, and returns its login from the account page. */
 export async function signIn(page: Page): Promise<string> {
 	await page.goto("/");
 	await page.getByRole("link", { name: COPY.intro.signIn }).click();
 	await page.getByRole("link", { name: NEW_ACCOUNT_LINK }).click();
 	await expect(page).toHaveURL(/\/projects$/u);
+	await page.getByRole("link", { name: COPY.nav.account }).click();
 	const line = (await page.getByText(SIGNED_IN_AS).textContent()) ?? "";
 	const login = SIGNED_IN_AS.exec(line.trim())?.[1];
 	if (login === undefined) {
-		throw new Error(`the projects page names no maker: ${line}`);
+		throw new Error(`the account page names no maker: ${line}`);
 	}
+	await page.getByRole("link", { name: COPY.nav.projects }).click();
+	await expect(page).toHaveURL(/\/projects$/u);
 	return login;
 }
 
+/** Registers a project from the list's own link, and ends on the new project's page. */
 export async function registerProject(
 	page: Page,
 	name: string,
 	slug: string,
 ): Promise<void> {
 	await page.goto("/projects");
-	await page.getByLabel(COPY.projects.nameLabel).fill(name);
-	await page.getByLabel(COPY.projects.slugLabel).fill(slug);
-	await page.getByRole("button", { name: COPY.projects.submit }).click();
+	await page.getByRole("link", { name: COPY.projects.register }).click();
+	await page.getByLabel(COPY.register.nameLabel).fill(name);
+	await page.getByLabel(COPY.register.slugLabel).fill(slug);
+	await page.getByRole("button", { name: COPY.register.submit }).click();
 	await expect(page).toHaveURL(new RegExp(`/projects/${slug}$`, "u"));
 }
 

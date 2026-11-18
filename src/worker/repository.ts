@@ -309,20 +309,26 @@ export async function projectOf(
 	return row === null ? null : projectFrom(row);
 }
 
-/** Whether the maker holds the project and it now has the status. */
-export async function changeStatus(
+/** Deletes the project with its notes, which the schema removes with it; whether the maker held such a project. */
+export async function deleteProject(
 	db: D1Database,
 	maker: MakerId,
 	slug: ProjectSlug,
-	status: ProjectStatus,
 ): Promise<boolean> {
 	const result = await db
-		.prepare(
-			"UPDATE projects SET status = ?1 WHERE maker_id = ?2 AND slug = ?3",
-		)
-		.bind(status, maker, slug)
+		.prepare("DELETE FROM projects WHERE maker_id = ?1 AND slug = ?2")
+		.bind(maker, slug)
 		.run();
-	return result.meta.changes === 1;
+	// D1 counts the notes that leave with the project among the changes.
+	return result.meta.changes > 0;
+}
+
+/** Deletes the maker; the schema removes every project, note, and session with the row. */
+export async function deleteMaker(
+	db: D1Database,
+	maker: MakerId,
+): Promise<void> {
+	await db.prepare("DELETE FROM makers WHERE id = ?1").bind(maker).run();
 }
 
 /**

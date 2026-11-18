@@ -158,7 +158,6 @@ describe("nextIntakeStep", () => {
 	});
 
 	it.each([
-		[{ status: "paused" }, "not-accepting"],
 		[{ status: "suspended" }, "not-accepting"],
 		[{ burst: "exceeded" }, "too-many-from-client"],
 		[{ text: { ok: false, reason: "empty" } }, "text-empty"],
@@ -175,11 +174,11 @@ describe("nextIntakeStep", () => {
 		});
 	});
 
-	it("refuses a paused project before asking for anything", () => {
+	it("refuses a project the operator stopped before asking for anything", () => {
 		expect(
 			nextIntakeStep({
 				...READY,
-				status: "paused",
+				status: "suspended",
 				burst: null,
 				botCheck: null,
 			}),

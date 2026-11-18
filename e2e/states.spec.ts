@@ -36,14 +36,18 @@ test("every state a reader can meet satisfies the interface criteria", async ({
 	const login = await signIn(page);
 	await audit(page, titles);
 
-	await page.getByLabel(COPY.projects.nameLabel).fill("States project");
-	await page.getByLabel(COPY.projects.slugLabel).fill("Not A Slug");
-	await page.getByRole("button", { name: COPY.projects.submit }).click();
+	await page.getByRole("link", { name: COPY.projects.register }).click();
+	await audit(page, titles);
+	await expectVisibleFocus(page);
+
+	await page.getByLabel(COPY.register.nameLabel).fill("States project");
+	await page.getByLabel(COPY.register.slugLabel).fill("Not A Slug");
+	await page.getByRole("button", { name: COPY.register.submit }).click();
 	await expect(
-		page.getByText(COPY.projects.errors["slug-invalid"]),
+		page.getByText(COPY.register.errors["slug-invalid"]),
 	).toBeVisible();
-	await expect(page.getByLabel(COPY.projects.slugLabel)).toBeFocused();
-	await expect(page.getByLabel(COPY.projects.nameLabel)).toHaveValue(
+	await expect(page.getByLabel(COPY.register.slugLabel)).toBeFocused();
+	await expect(page.getByLabel(COPY.register.nameLabel)).toHaveValue(
 		"States project",
 	);
 	await audit(page, titles);
@@ -89,10 +93,22 @@ test("every state a reader can meet satisfies the interface criteria", async ({
 	await audit(page, titles);
 	await page.getByRole("link", { name: COPY.erase.keep }).click();
 
-	await page.getByRole("button", { name: COPY.project.pause }).click();
+	await page.getByText(COPY.project.options).first().click();
 	await audit(page, titles);
-	await sender.goto(`/to/${login}/${slug}`);
-	await audit(sender, titles);
+
+	await page.getByRole("link", { name: COPY.project.delete }).click();
+	await audit(page, titles);
+	await page.getByRole("link", { name: COPY.deleteProject.keep }).click();
+
+	await page.getByRole("link", { name: COPY.nav.projects }).click();
+	await audit(page, titles);
+
+	await page.getByRole("link", { name: COPY.nav.account }).click();
+	await audit(page, titles);
+	await page.getByRole("link", { name: COPY.account.delete }).click();
+	await audit(page, titles);
+	await page.getByRole("button", { name: COPY.deleteAccount.confirm }).click();
+	await audit(page, titles);
 });
 
 test("a sender completes the form with the keyboard alone", async ({

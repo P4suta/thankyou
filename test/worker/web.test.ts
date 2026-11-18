@@ -28,7 +28,11 @@ async function registered(
 	slug = "yomydev",
 	name = "yomydev",
 ): Promise<void> {
-	const reply = await app.post("/projects", { name, slug }, { cookies });
+	const reply = await app.post(
+		"/register-project",
+		{ name, slug },
+		{ cookies },
+	);
 	expect(reply.status).toBe(303);
 }
 
@@ -232,9 +236,9 @@ describe("sign-in", () => {
 		await app.signInAs(1, "first-login");
 		const cookies = await app.signInAs(1, "renamed");
 
-		const { text } = await app.get("/projects", cookies);
+		const { text } = await app.get("/account", cookies);
 
-		expect(text).toContain(COPY.projects.signedInAs("renamed"));
+		expect(text).toContain(COPY.account.signedInAs("renamed"));
 		expect(await rows("SELECT id FROM makers")).toHaveLength(1);
 	});
 
@@ -357,8 +361,12 @@ describe("sign-in", () => {
 
 	it.each([
 		"/projects",
+		"/register-project",
 		"/projects/yomydev",
+		"/projects/yomydev/delete",
 		"/projects/yomydev/notes/x/erase",
+		"/account",
+		"/account/delete",
 	])(
 		"sends a visitor without a session from %s to the introduction",
 		async (path) => {
@@ -384,7 +392,7 @@ describe("posts", () => {
 		const cookies = await app.signInAs(1);
 
 		const reply = await app.post(
-			"/projects",
+			"/register-project",
 			{ name: "yomydev", slug: "yomydev" },
 			{ cookies, headers: { origin: "https://elsewhere.test" } },
 		);
@@ -397,7 +405,7 @@ describe("posts", () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 
-		const reply = await app.send("/projects", {
+		const reply = await app.send("/register-project", {
 			method: "POST",
 			headers: { "content-type": "application/json", origin: ORIGIN },
 			body: JSON.stringify({ name: "yomydev", slug: "yomydev" }),
@@ -422,20 +430,41 @@ describe("posts", () => {
 		expect(await rows("SELECT 1 FROM notes")).toEqual([]);
 	});
 
-	it.each(["/sign-out", "/projects/yomydev/pause", "/projects/yomydev/resume"])(
+	it.each([
+		["/sign-out", 404],
+		["/projects/yomydev/delete", 200],
+		["/account/delete", 200],
+	] as const)(
 		"changes nothing when a safe request reaches %s",
-		async (path) => {
+		async (path, status) => {
 			const app = harness();
 			const cookies = await app.signInAs(1);
 			await registered(app, cookies);
 
 			const reply = await app.get(path, cookies);
 
-			expect(reply.status).toBe(404);
-			expect(await rows("SELECT status FROM projects")).toEqual([
-				{ status: "accepting" },
-			]);
+			expect(reply.status).toBe(status);
+			expect(await rows("SELECT 1 FROM makers")).toHaveLength(1);
+			expect(await rows("SELECT 1 FROM projects")).toHaveLength(1);
 			expect(await rows("SELECT 1 FROM sessions")).toHaveLength(1);
+		},
+	);
+
+	it.each(["pause", "resume"])(
+		"offers a maker no way to %s a project",
+		async (action) => {
+			const app = harness();
+			const cookies = await app.signInAs(1);
+			await registered(app, cookies);
+
+			const reply = await app.post(
+				`/projects/yomydev/${action}`,
+				{},
+				{ cookies },
+			);
+
+			expect(reply.status).toBe(404);
+			expect((await app.get("/to/maker-1/yomydev")).text).toContain("<form");
 		},
 	);
 });
@@ -452,14 +481,35 @@ describe("a maker's projects", () => {
 		expect(status).toBe(200);
 		expect(headingOf(text)).toBe(COPY.projects.heading);
 		expect(text).toContain(COPY.projects.empty);
-		expect(text).toContain(COPY.projects.signedInAs("maker-1"));
+		expect(text).toMatch(
+			new RegExp(
+				`<a class="button primary" href="/register-project">${COPY.projects.register}</a>`,
+				"u",
+			),
+		);
+		expect(text).not.toContain("<form");
+	});
+
+	it("keeps the registration form off the list once the maker has a project", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies);
+
+		const { text } = await app.get("/projects", cookies);
+
+		expect(count(text, /href="\/register-project"/gu)).toBe(1);
+		expect(text).not.toContain("<form");
 	});
 
 	it("labels the registration fields and states their limits before any input", async () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 
-		const { text } = await app.get("/projects", cookies);
+		const { status, text } = await app.get("/register-project", cookies);
+
+		expect(status).toBe(200);
+		expect(headingOf(text)).toBe(COPY.register.heading);
+		expect(text).toContain('action="/register-project"');
 
 		expect(text).toMatch(
 			/<label for="project-name">[^<]*\(required\)<\/label>/u,
@@ -470,8 +520,8 @@ describe("a maker's projects", () => {
 		expect(text).toMatch(
 			/<input[^>]*id="project-slug"[^>]*name="slug"[^>]*required[^>]*maxlength="40"[^>]*aria-describedby="project-slug-hint"/u,
 		);
-		expect(text).toContain(COPY.projects.nameHint);
-		expect(text).toContain(COPY.projects.slugHint(ORIGIN, "maker-1"));
+		expect(text).toContain(COPY.register.nameHint);
+		expect(text).toContain(COPY.register.slugHint(ORIGIN, "maker-1"));
 		expect(text).not.toContain("aria-invalid");
 		expect(text).not.toMatch(/placeholder=/u);
 	});
@@ -481,7 +531,7 @@ describe("a maker's projects", () => {
 		const cookies = await app.signInAs(1);
 
 		const reply = await app.post(
-			"/projects",
+			"/register-project",
 			{ name: "  My  little app ", slug: "little-app" },
 			{ cookies },
 		);
@@ -496,21 +546,21 @@ describe("a maker's projects", () => {
 	});
 
 	it.each([
-		[{ name: "", slug: "yomydev" }, "name", COPY.projects.errors["name-empty"]],
+		[{ name: "", slug: "yomydev" }, "name", COPY.register.errors["name-empty"]],
 		[
 			{ name: "a".repeat(61), slug: "yomydev" },
 			"name",
-			COPY.projects.errors["name-too-long"],
+			COPY.register.errors["name-too-long"],
 		],
 		[
 			{ name: "yomydev", slug: "No Spaces" },
 			"slug",
-			COPY.projects.errors["slug-invalid"],
+			COPY.register.errors["slug-invalid"],
 		],
 		[
 			{ name: "yomydev", slug: "ab" },
 			"slug",
-			COPY.projects.errors["slug-invalid"],
+			COPY.register.errors["slug-invalid"],
 		],
 	])(
 		"returns the form with the fix and the typed values for %j",
@@ -518,10 +568,10 @@ describe("a maker's projects", () => {
 			const app = harness();
 			const cookies = await app.signInAs(1);
 
-			const reply = await app.post("/projects", fields, { cookies });
+			const reply = await app.post("/register-project", fields, { cookies });
 
 			expect(reply.status).toBe(422);
-			expect(titleOf(reply.text)).toBe(COPY.projects.errorTitle);
+			expect(titleOf(reply.text)).toBe(COPY.register.errorTitle);
 			expect(reply.text).toContain(message);
 			expect(fieldValue(reply.text, "name")).toBe(fields.name);
 			expect(fieldValue(reply.text, "slug")).toBe(fields.slug);
@@ -542,7 +592,7 @@ describe("a maker's projects", () => {
 		const cookies = await app.signInAs(1);
 
 		const reply = await app.post(
-			"/projects",
+			"/register-project",
 			{ name: "", slug: "x" },
 			{ cookies },
 		);
@@ -558,13 +608,13 @@ describe("a maker's projects", () => {
 		await registered(app, cookies);
 
 		const reply = await app.post(
-			"/projects",
+			"/register-project",
 			{ name: "Other", slug: "yomydev" },
 			{ cookies },
 		);
 
 		expect(reply.status).toBe(422);
-		expect(reply.text).toContain(COPY.projects.errors["slug-taken"]);
+		expect(reply.text).toContain(COPY.register.errors["slug-taken"]);
 		expect(fieldValue(reply.text, "name")).toBe("Other");
 	});
 
@@ -617,10 +667,12 @@ describe("the send page", () => {
 		expect(status).toBe(200);
 		expect(headingOf(text)).toBe(COPY.send.heading("yomydev app"));
 		expect(titleOf(text)).toContain("yomydev app");
-		expect(text.indexOf(COPY.send.receiver("octocat"))).toBeGreaterThan(0);
-		expect(text.indexOf(COPY.send.receiver("octocat"))).toBeLessThan(
-			text.indexOf("<textarea"),
-		);
+		expect(
+			text.indexOf(COPY.send.receiver("octocat", "yomydev app")),
+		).toBeGreaterThan(0);
+		expect(
+			text.indexOf(COPY.send.receiver("octocat", "yomydev app")),
+		).toBeLessThan(text.indexOf("<textarea"));
 	});
 
 	it("labels the fields, states their limits, and marks which one is required", async () => {
@@ -699,11 +751,11 @@ describe("the send page", () => {
 		expect(text).toContain('action="/to/Mona-Cat/yomydev"');
 	});
 
-	it("shows a notice and no form while the project is paused", async () => {
+	it("shows a notice and no form once the operator stopped the project", async () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 		await registered(app, cookies);
-		await app.post("/projects/yomydev/pause", {}, { cookies });
+		await env.DB.prepare("UPDATE projects SET status = 'suspended'").run();
 
 		const { status, text } = await app.get("/to/maker-1/yomydev");
 
@@ -906,11 +958,11 @@ describe("sending a note", () => {
 		expect(await rows("SELECT 1 FROM notes")).toEqual([]);
 	});
 
-	it("takes no note for a paused project and asks nothing about the sender", async () => {
+	it("takes no note for a project the operator stopped, and asks nothing about the sender", async () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 		await registered(app, cookies);
-		await app.post("/projects/yomydev/pause", {}, { cookies });
+		await env.DB.prepare("UPDATE projects SET status = 'suspended'").run();
 
 		const reply = await app.post("/to/maker-1/yomydev", noteFields());
 
@@ -941,7 +993,12 @@ describe("a project's notes", () => {
 		expect(headingOf(text)).toBe(COPY.project.heading("yomydev app"));
 		expect(text).toContain(`${ORIGIN}/to/maker-1/yomydev`);
 		expect(text).toContain(COPY.project.empty);
-		expect(text).toContain(COPY.project.pause);
+		expect(text).toMatch(
+			new RegExp(
+				`<a href="/projects/yomydev/delete">${COPY.project.delete}</a>`,
+				"u",
+			),
+		);
 	});
 
 	it("lists notes from the most recent with name and time", async () => {
@@ -1027,6 +1084,7 @@ describe("a project's notes", () => {
 		const folded = /<details>(.*?)<\/details>/su.exec(page.text)?.[1] ?? "";
 		expect(page.text).toContain(erase);
 		expect(folded).not.toContain(erase);
+		expect(page.text).not.toContain('<details class="note-options">');
 		const confirmFold =
 			/<details>(.*?)<\/details>/su.exec(confirmation.text)?.[1] ?? "";
 		expect(confirmFold).toContain("Buy now");
@@ -1078,29 +1136,25 @@ describe("a project's notes", () => {
 		expect(count(text, /<li class="note"/gu)).toBe(1);
 	});
 
-	it("pauses and resumes a project, and repeats neither", async () => {
+	it("keeps the way to erase an ordinary note behind a disclosure of the note's own", async () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 		await registered(app, cookies);
+		await app.post("/to/maker-1/yomydev", noteFields());
+		const [note] = await rows<{ id: string }>("SELECT id FROM notes");
 
-		const paused = await app.post("/projects/yomydev/pause", {}, { cookies });
-		const page = await app.get("/projects/yomydev", cookies);
-		await app.post("/projects/yomydev/pause", {}, { cookies });
+		const { text } = await app.get("/projects/yomydev", cookies);
 
-		expect(paused.status).toBe(303);
-		expect(paused.response.headers.get("location")).toBe("/projects/yomydev");
-		expect(page.text).toContain(COPY.project.paused);
-		expect(page.text).toContain(COPY.project.resume);
-		expect(await rows("SELECT status FROM projects")).toEqual([
-			{ status: "paused" },
-		]);
-		await app.post("/projects/yomydev/resume", {}, { cookies });
-		expect(await rows("SELECT status FROM projects")).toEqual([
-			{ status: "accepting" },
-		]);
+		const options =
+			/<details class="note-options">(.*?)<\/details>/su.exec(text)?.[1] ?? "";
+		const erase = `<a href="/projects/yomydev/notes/${note?.id}/erase">${COPY.project.erase}</a>`;
+		expect(options).toContain(`<summary>${COPY.project.options}</summary>`);
+		expect(options).toContain(erase);
+		expect(text.replace(options, "")).not.toContain(erase);
+		expect(text).not.toMatch(/<details[^>]*open/u);
 	});
 
-	it("lets no other maker pause, resume, read, or erase", async () => {
+	it("lets no other maker read, erase, or delete", async () => {
 		const app = harness();
 		const owner = await app.signInAs(1);
 		const other = await app.signInAs(2);
@@ -1110,7 +1164,8 @@ describe("a project's notes", () => {
 
 		const replies = [
 			await app.get("/projects/yomydev", other),
-			await app.post("/projects/yomydev/pause", {}, { cookies: other }),
+			await app.get("/projects/yomydev/delete", other),
+			await app.post("/projects/yomydev/delete", {}, { cookies: other }),
 			await app.get(`/projects/yomydev/notes/${note?.id}/erase`, other),
 			await app.post(
 				`/projects/yomydev/notes/${note?.id}/erase`,
@@ -1119,35 +1174,204 @@ describe("a project's notes", () => {
 			),
 		];
 
-		expect(replies.map((reply) => reply.status)).toEqual([404, 404, 404, 404]);
+		expect(replies.map((reply) => reply.status)).toEqual([
+			404, 404, 404, 404, 404,
+		]);
 		expect(replies.every((reply) => !reply.text.includes("Thank you!"))).toBe(
 			true,
 		);
-		expect(await rows("SELECT status FROM projects")).toEqual([
-			{ status: "accepting" },
-		]);
+		expect(await rows("SELECT 1 FROM projects")).toHaveLength(1);
 		expect(await rows("SELECT text FROM notes")).toEqual([
 			{ text: "Thank you!" },
 		]);
 	});
 
-	it("keeps a suspended project closed whatever its maker asks", async () => {
+	it("tells the maker when the operator stopped the project, and keeps its notes readable", async () => {
 		const app = harness();
 		const cookies = await app.signInAs(1);
 		await registered(app, cookies);
+		await app.post("/to/maker-1/yomydev", noteFields());
 		await env.DB.prepare("UPDATE projects SET status = 'suspended'").run();
 
-		const reply = await app.post("/projects/yomydev/resume", {}, { cookies });
 		const page = await app.get("/projects/yomydev", cookies);
+		const list = await app.get("/projects", cookies);
 
-		expect(reply.status).toBe(409);
-		expect(await rows("SELECT status FROM projects")).toEqual([
-			{ status: "suspended" },
-		]);
 		expect(page.text).toContain(COPY.project.suspended);
-		expect(page.text).not.toContain(COPY.project.resume);
-		expect((await app.get("/to/maker-1/yomydev")).text).not.toContain("<form");
+		expect(page.text).toContain("Thank you!");
+		expect(list.text).toContain(COPY.projects.suspended);
 	});
+});
+
+describe("deleting a project", () => {
+	useEmptyStorage();
+
+	it("asks first, naming the project and what goes with it", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies, "yomydev", "yomydev app");
+		await app.post("/to/maker-1/yomydev", noteFields());
+
+		const { status, text } = await app.get("/projects/yomydev/delete", cookies);
+
+		expect(status).toBe(200);
+		expect(headingOf(text)).toBe(COPY.deleteProject.heading("yomydev app"));
+		expect(text).toContain(COPY.deleteProject.line(1));
+		expect(text).toMatch(
+			/<form method="post" action="\/projects\/yomydev\/delete">/u,
+		);
+		expect(text).toContain(COPY.deleteProject.confirm);
+		expect(text).toContain(
+			`<a href="/projects/yomydev">${COPY.deleteProject.keep}</a>`,
+		);
+	});
+
+	it("deletes the project, its notes, and its link after the confirming post", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies);
+		await registered(app, cookies, "kept", "Kept");
+		await app.post("/to/maker-1/yomydev", noteFields());
+
+		const reply = await app.post("/projects/yomydev/delete", {}, { cookies });
+
+		expect(reply.status).toBe(303);
+		expect(reply.response.headers.get("location")).toBe("/projects");
+		expect(await rows("SELECT slug FROM projects")).toEqual([{ slug: "kept" }]);
+		expect(await rows("SELECT 1 FROM notes")).toEqual([]);
+		expect((await app.get("/projects/yomydev", cookies)).status).toBe(404);
+		expect((await app.get("/to/maker-1/yomydev")).status).toBe(404);
+	});
+
+	it.each(["missing", "Not%20A%20Slug"])(
+		"answers the unknown project %s with the not-found page",
+		async (slug) => {
+			const app = harness();
+			const cookies = await app.signInAs(1);
+			await registered(app, cookies);
+
+			expect((await app.get(`/projects/${slug}/delete`, cookies)).status).toBe(
+				404,
+			);
+			expect(
+				(await app.post(`/projects/${slug}/delete`, {}, { cookies })).status,
+			).toBe(404);
+			expect(await rows("SELECT 1 FROM projects")).toHaveLength(1);
+		},
+	);
+});
+
+describe("the account", () => {
+	useEmptyStorage();
+
+	it("names the signed-in maker and holds the one way to sign out", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1, "octocat");
+		await registered(app, cookies);
+
+		const account = await app.get("/account", cookies);
+
+		expect(account.status).toBe(200);
+		expect(headingOf(account.text)).toBe(COPY.account.heading);
+		expect(account.text).toContain(COPY.account.signedInAs("octocat"));
+		expect(count(account.text, /action="\/sign-out"/gu)).toBe(1);
+		expect(account.text).toContain(
+			`<a href="/account/delete">${COPY.account.delete}</a>`,
+		);
+		for (const path of ["/", "/projects", "/projects/yomydev"]) {
+			expect((await app.get(path, cookies)).text).not.toContain("/sign-out");
+		}
+	});
+
+	it("asks before deleting the account, counting what goes with it", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies);
+		await registered(app, cookies, "second", "Second");
+
+		const { status, text } = await app.get("/account/delete", cookies);
+
+		expect(status).toBe(200);
+		expect(headingOf(text)).toBe(COPY.deleteAccount.heading);
+		expect(text).toContain(COPY.deleteAccount.line(2));
+		expect(text).toMatch(/<form method="post" action="\/account\/delete">/u);
+		expect(text).toContain(COPY.deleteAccount.confirm);
+		expect(text).toContain(`<a href="/account">${COPY.deleteAccount.keep}</a>`);
+	});
+
+	it("deletes the maker with every project, note, and session, and signs out", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		const other = await app.signInAs(2);
+		await registered(app, cookies);
+		await registered(app, other);
+		await app.post("/to/maker-1/yomydev", noteFields());
+
+		const reply = await app.post("/account/delete", {}, { cookies });
+
+		expect(reply.status).toBe(303);
+		expect(reply.response.headers.get("location")).toBe("/account-deleted");
+		expect(reply.setCookie("session")).toContain("Max-Age=0");
+		expect(await rows("SELECT github_login FROM makers")).toEqual([
+			{ github_login: "maker-2" },
+		]);
+		expect(await rows("SELECT 1 FROM projects")).toHaveLength(1);
+		expect(await rows("SELECT 1 FROM notes")).toEqual([]);
+		expect(await rows("SELECT 1 FROM sessions")).toHaveLength(1);
+		expect((await app.get("/projects", cookies)).status).toBe(303);
+		expect((await app.get("/to/maker-1/yomydev")).status).toBe(404);
+		expect((await app.get("/projects", other)).status).toBe(200);
+	});
+
+	it("confirms the deletion on a page anyone can read", async () => {
+		const { status, text } = await harness().get("/account-deleted");
+
+		expect(status).toBe(200);
+		expect(headingOf(text)).toBe(COPY.accountDeleted.heading);
+		expect(text).toContain(COPY.accountDeleted.line);
+	});
+});
+
+describe("the navigation", () => {
+	useEmptyStorage();
+
+	it("shows a signed-in maker one way to the projects and the account on every page", async () => {
+		const app = harness();
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies);
+
+		for (const path of [
+			"/",
+			"/projects",
+			"/register-project",
+			"/projects/yomydev",
+			"/projects/yomydev/delete",
+			"/account",
+			"/account/delete",
+			"/to/maker-1/yomydev",
+			"/nowhere",
+		]) {
+			const { text } = await app.get(path, cookies);
+			const nav =
+				new RegExp(
+					`<nav aria-label="${COPY.nav.label}">(.*?)</nav>`,
+					"su",
+				).exec(text)?.[1] ?? "";
+			expect(count(text, /<nav/gu)).toBe(1);
+			expect(nav).toBe(
+				`<a href="/projects">${COPY.nav.projects}</a><a href="/account">${COPY.nav.account}</a>`,
+			);
+		}
+	});
+
+	it.each(["/", "/to/maker-1/yomydev", "/nowhere", "/account-deleted"])(
+		"shows a visitor without a session no navigation on %s",
+		async (path) => {
+			const app = harness();
+			await registered(app, await app.signInAs(1));
+
+			expect((await app.get(path)).text).not.toContain("<nav");
+		},
+	);
 });
 
 describe("erasing a note", () => {

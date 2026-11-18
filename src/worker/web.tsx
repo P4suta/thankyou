@@ -15,7 +15,6 @@ import {
 import { type NoteText, noteText, senderName } from "../core/note-text.ts";
 import { projectName } from "../core/project-name.ts";
 import { type ProjectSlug, projectSlug } from "../core/project-slug.ts";
-import { type MakerAction, statusAfter } from "../core/project-status.ts";
 import { isLive, sessionExpiry } from "../core/session.ts";
 import {
 	decideCallback,
@@ -38,8 +37,9 @@ import { type Config, cookieNames, readConfig } from "./env.ts";
 import { authorizeUrl } from "./github.ts";
 import { type Ports, productionPorts } from "./ports.ts";
 import {
-	changeStatus,
 	closeSession,
+	deleteMaker,
+	deleteProject,
 	eraseNote,
 	type Maker,
 	noteOf,
@@ -56,18 +56,23 @@ import {
 	storeNote,
 } from "./repository.ts";
 import {
+	AccountDeletedPage,
+	AccountPage,
 	ClosedPage,
+	DeleteAccountPage,
+	DeleteProjectPage,
 	ErasePage,
+	FrameContext,
 	IntroPage,
 	NO_REGISTRATION_ERRORS,
 	NotFoundPage,
 	ProjectPage,
 	ProjectsPage,
+	RegisterPage,
 	type RegistrationErrors,
 	SendPage,
 	SentPage,
 	SignInFailedPage,
-	SuspendedPage,
 	sendPath,
 } from "./views.tsx";
 
@@ -118,8 +123,12 @@ function generated<T>(value: T | null, what: string): T {
 	return value;
 }
 
+/** Answers with one page, framed for whoever asked: a signed-in maker gets the navigation, and anyone else gets none. */
 function page(c: AppContext, node: Child, status: ContentfulStatusCode = 200) {
-	return c.html(html`<!DOCTYPE html>${node}`, status);
+	return c.html(
+		html`<!DOCTYPE html>${<FrameContext.Provider value={{ signedIn: c.get("maker") !== null }}>{node}</FrameContext.Provider>}`,
+		status,
+	);
 }
 
 const notFound = (c: AppContext) => page(c, <NotFoundPage />, 404);
@@ -219,9 +228,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 
 	app.notFound(notFound);
 
-	app.get("/", (c) =>
-		page(c, <IntroPage signedIn={c.get("maker") !== null} />),
-	);
+	app.get("/", (c) => page(c, <IntroPage />));
 
 	app.get("/sign-in", async (c) => {
 		const config = c.get("config");
@@ -437,25 +444,27 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 			: page(c, <SentPage project={project} />);
 	});
 
-	// Everything under /projects belongs to a signed-in maker; a visitor without a session starts at the introduction.
-	app.use("/projects/*", async (c, next) =>
-		c.get("maker") === null ? c.redirect("/", 303) : next(),
-	);
-	app.use("/projects", async (c, next) =>
-		c.get("maker") === null ? c.redirect("/", 303) : next(),
-	);
+	app.get("/account-deleted", (c) => page(c, <AccountDeletedPage />));
 
-	/** The signed-in maker, whom the guard above already required. */
+	// These pages belong to a signed-in maker; a visitor without a session starts at the introduction.
+	for (const path of [
+		"/projects",
+		"/projects/*",
+		"/register-project",
+		"/account",
+		"/account/*",
+	]) {
+		app.use(path, async (c, next) =>
+			c.get("maker") === null ? c.redirect("/", 303) : next(),
+		);
+	}
+
+	/** The signed-in maker, whom the guard before these routes already required. */
 	function signedIn(c: AppContext): Maker {
 		return generated(c.get("maker"), "maker for a guarded route");
 	}
 
-	async function projectsPage(
-		c: AppContext,
-		form: { readonly name: string; readonly slug: string },
-		errors: RegistrationErrors,
-		status: ContentfulStatusCode,
-	) {
+	app.get("/projects", async (c) => {
 		const maker = signedIn(c);
 		return page(
 			c,
@@ -463,6 +472,21 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 				login={maker.githubLogin}
 				origin={c.get("config").PUBLIC_ORIGIN}
 				projects={await projectsOf(c.env.DB, maker.id)}
+			/>,
+		);
+	});
+
+	function registerPage(
+		c: AppContext,
+		form: { readonly name: string; readonly slug: string },
+		errors: RegistrationErrors,
+		status: ContentfulStatusCode,
+	) {
+		return page(
+			c,
+			<RegisterPage
+				login={signedIn(c).githubLogin}
+				origin={c.get("config").PUBLIC_ORIGIN}
 				form={form}
 				errors={errors}
 			/>,
@@ -470,11 +494,11 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		);
 	}
 
-	app.get("/projects", (c) =>
-		projectsPage(c, { name: "", slug: "" }, NO_REGISTRATION_ERRORS, 200),
+	app.get("/register-project", (c) =>
+		registerPage(c, { name: "", slug: "" }, NO_REGISTRATION_ERRORS, 200),
 	);
 
-	app.post("/projects", async (c) => {
+	app.post("/register-project", async (c) => {
 		const maker = signedIn(c);
 		const ports = c.get("ports");
 		const body = await c.req.parseBody();
@@ -482,7 +506,7 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		const name = projectName(form.name);
 		const slug = projectSlug(form.slug);
 		const refuse = (errors: Partial<RegistrationErrors>) =>
-			projectsPage(c, form, { ...NO_REGISTRATION_ERRORS, ...errors }, 422);
+			registerPage(c, form, { ...NO_REGISTRATION_ERRORS, ...errors }, 422);
 		if (!name.ok || slug === null) {
 			const nameError: RegistrationError | null = name.ok
 				? null
@@ -541,27 +565,24 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 		);
 	});
 
-	async function changeByMaker(
-		c: AppContext,
-		action: MakerAction,
-	): Promise<Response> {
+	app.get("/projects/:slug/delete", async (c) => {
 		const maker = signedIn(c);
 		const slug = slugFromPath(c);
-		const project =
-			slug === null ? null : await projectOf(c.env.DB, maker.id, slug);
-		if (slug === null || project === null) {
-			return notFound(c);
-		}
-		const after = statusAfter(project.status, action);
-		if (after === null) {
-			return page(c, <SuspendedPage />, 409);
-		}
-		await changeStatus(c.env.DB, maker.id, slug, after);
-		return c.redirect(`/projects/${slug}`, 303);
-	}
+		const project = (await projectsOf(c.env.DB, maker.id)).find(
+			(held) => held.slug === slug,
+		);
+		return project === undefined
+			? notFound(c)
+			: page(c, <DeleteProjectPage project={project} />);
+	});
 
-	app.post("/projects/:slug/pause", (c) => changeByMaker(c, "pause"));
-	app.post("/projects/:slug/resume", (c) => changeByMaker(c, "resume"));
+	app.post("/projects/:slug/delete", async (c) => {
+		const maker = signedIn(c);
+		const slug = slugFromPath(c);
+		const deleted =
+			slug !== null && (await deleteProject(c.env.DB, maker.id, slug));
+		return deleted ? c.redirect("/projects", 303) : notFound(c);
+	});
 
 	app.get("/projects/:slug/notes/:id/erase", async (c) => {
 		const maker = signedIn(c);
@@ -585,6 +606,25 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 			id !== null &&
 			(await eraseNote(c.env.DB, maker.id, slug, id, c.get("ports").now()));
 		return erased ? c.redirect(`/projects/${slug}`, 303) : notFound(c);
+	});
+
+	app.get("/account", (c) =>
+		page(c, <AccountPage login={signedIn(c).githubLogin} />),
+	);
+
+	app.get("/account/delete", async (c) =>
+		page(
+			c,
+			<DeleteAccountPage
+				projectCount={(await projectsOf(c.env.DB, signedIn(c).id)).length}
+			/>,
+		),
+	);
+
+	app.post("/account/delete", async (c) => {
+		await deleteMaker(c.env.DB, signedIn(c).id);
+		forgetCookie(c, cookieNames(c.get("config")).session);
+		return c.redirect("/account-deleted", 303);
 	});
 
 	return app;

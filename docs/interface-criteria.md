@@ -3,26 +3,35 @@
 ## Scope and evidence
 
 The contract covers the introduction, the send form and its results, and the not-found page.
-It also covers a maker's project list, one project's notes, the erase confirmation, and the sign-in results.
+It also covers a maker's project list, the registration page, one project's notes, the account page, and the sign-in results.
+Erasing a note, deleting a project, and deleting the account each have a confirmation page inside the contract.
 The source review occurred on November 18, 2026.
 The success criteria of the Web Content Accessibility Guidelines (WCAG) 2.2 and the requirements of the HTML Standard are normative.
 Tutorials, Understanding documents, and design-system guidance are informative, and project policy makes the applicable ones completion criteria.
 GitHub's sign-in pages and the inside of the Turnstile widget belong to their providers, so no test of this service establishes their conformance.
 Text that a sender or a maker writes counts as uncontrolled content under [partial conformance](https://www.w3.org/TR/WCAG22/#conformance-partial), and the service doesn't mark its language.
 Nobody exercised a screen reader for this contract.
+A project's link stays unlisted on purpose, and a maker reaches a project's page from the project list alone.
+For that reason the contract claims nothing for [success criterion 2.4.5](https://www.w3.org/TR/WCAG22/#multiple-ways).
 
 ## Tasks and states
 
 A sender writes one note for a named project and learns that the maker has it.
-A maker signs in, registers a project, copies its link, reads notes, erases a note, and pauses or resumes a project.
-The send page has seven states: the form, a validation error, a failed bot check, too many notes for now, the sent confirmation, a paused project, and an unknown project.
-The project list has three states: no project yet, one or more projects, and a registration error.
-A project's page has three states: no note yet, notes, and a paused project.
+A maker signs in, registers a project, copies its link, reads notes, and erases a note.
+A maker also deletes a project, signs out, and deletes the account.
+The send page has seven states.
+The states are the form, a validation error, a failed bot check, too many notes for now, the sent confirmation, a stopped project, and an unknown project.
+The project list has two states: no project yet, and one or more projects.
+The registration page has two states: the form and a registration error.
+A project's page has three states: no note yet, notes, and a project the operator stopped.
+A project takes notes until its maker deletes it, and no maker action pauses one.
 Sign-in has three results: signed in, refused by the maker at GitHub, and no answer from GitHub.
 Each state keeps the facts for its decision on the page.
 The send form names the project and the GitHub login that receives the note before the first field.
 The introduction says that sign-in reads only the public GitHub profile and that notes appear only to their maker.
 An empty state names the next action and shows no sample data.
+The project list shows one link to the registration page, and the link stands out only while the list is empty.
+The account page holds the one way to sign out.
 A note that the screening flags reaches the maker folded behind one line, and the maker opens it by choice.
 No page describes how the service works inside.
 
@@ -35,8 +44,16 @@ Headings describe their content, as [success criterion 2.4.6](https://www.w3.org
 A heading level never rises by more than one, as the [HTML Standard](https://html.spec.whatwg.org/multipage/sections.html#headings-and-outlines-2) requires.
 Each page has one `h1` that names the task or the content without repeating the service name, which is project policy.
 
+## Navigation
+
+A signed-in maker gets one navigation with two links: one to the project list and one to the account.
+The two links keep one order on every page, as [success criterion 3.2.3](https://www.w3.org/TR/WCAG22/#consistent-navigation) requires.
+A visitor without a session gets no navigation.
+The navigation sits in a `nav` element inside the `header`, and the content sits in `main`.
+
 ## Forms
 
+The registration page says what a project is before its form, as the [instructions tutorial](https://www.w3.org/WAI/tutorials/forms/instructions/) places instructions for a whole form.
 Every field has a visible `label` element, following [success criterion 3.3.2](https://www.w3.org/TR/WCAG22/#labels-or-instructions) and the [labeling tutorial](https://www.w3.org/WAI/tutorials/forms/labels/#associating-labels-explicitly).
 A required field says `(required)` in its label and carries the `required` attribute, as the [validation tutorial](https://www.w3.org/WAI/tutorials/forms/validation/#validating-required-input) shows.
 An optional field says `(optional)` in its label, which is a judgment the [instructions tutorial](https://www.w3.org/WAI/tutorials/forms/instructions/) leaves open.
@@ -53,11 +70,14 @@ A response for too many notes has status 429, says that nothing reached the make
 
 ## Actions
 
-Erasing, pausing, resuming, and signing out are `button` elements in forms that post.
+Erasing a note, deleting a project, deleting the account, and signing out are `button` elements in forms that post.
 A safe request changes nothing, as [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#safe.methods) requires.
-Erasing deletes stored data, so [success criterion 3.3.4](https://www.w3.org/TR/WCAG22/#error-prevention-legal-financial-data) applies.
-A confirmation page shows the note and offers one button to erase it and one link to keep it.
-Pausing is reversible and needs no confirmation.
+Each of the three deletions removes stored data, so [success criterion 3.3.4](https://www.w3.org/TR/WCAG22/#error-prevention-legal-financial-data) applies.
+Each has a confirmation page that says what goes with the deletion and offers one button to delete and one link to keep.
+The page for a note shows the note, the page for a project counts its notes, and the page for the account counts its projects.
+A note that the screening didn't flag shows no erase link until its maker opens the note's own `details` element.
+The [HTML Standard](https://html.spec.whatwg.org/multipage/interactive-elements.html#the-details-element) defines that element as a disclosure widget for more information or controls.
+A flagged note keeps its erase link in view and outside its fold, so a maker can erase it unread.
 Sign-in is one control named `Sign in with GitHub`, and no page of the service asks for a password or a code.
 [Success criterion 3.3.8](https://www.w3.org/TR/WCAG22/#accessible-authentication-minimum) accepts that delegation.
 A `noscript` element says that a note needs JavaScript.
@@ -97,9 +117,8 @@ A note, a name, or a link without spaces wraps inside the column.
 A link in running text keeps an underline in every state, so color is never its only cue, for [success criterion 1.4.1](https://www.w3.org/TR/WCAG22/#use-of-color).
 The text of each link states its destination within its sentence or list item, for [success criterion 2.4.4](https://www.w3.org/TR/WCAG22/#link-purpose-in-context).
 Projects and notes are items of one list each, and the notes run from the most recent.
-Every button and standalone link carries an icon and a visible label in one target.
-Assistive technology doesn't announce the icon.
-Each project in a list has a type icon beside its name.
+Every button and link carries a visible text label.
+A small heart is the one ornament, and assistive technology doesn't announce it.
 Every date is a `time` element with a machine-readable `datetime`.
 Every page declares `lang="en"`, for [success criterion 3.1.1](https://www.w3.org/TR/WCAG22/#language-of-page).
 

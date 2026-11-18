@@ -21,7 +21,7 @@ CREATE TABLE projects (
   maker_id TEXT NOT NULL REFERENCES makers(id) ON DELETE CASCADE,
   slug TEXT NOT NULL,
   name TEXT NOT NULL,
-  status TEXT NOT NULL CHECK (status IN ('accepting', 'paused', 'suspended')),
+  status TEXT NOT NULL CHECK (status IN ('accepting', 'suspended')),
   created_at INTEGER NOT NULL,
   UNIQUE (id, maker_id),
   UNIQUE (maker_id, slug)

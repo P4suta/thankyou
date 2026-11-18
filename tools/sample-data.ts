@@ -11,7 +11,7 @@ export type SampleProject = {
 	readonly makerId: string;
 	readonly slug: string;
 	readonly name: string;
-	readonly status: "accepting" | "paused";
+	readonly status: "accepting" | "suspended";
 	readonly createdAt: number;
 };
 
@@ -57,7 +57,7 @@ const MAKERS = [
 	{ githubUserId: 1002, githubLogin: "maker-two" },
 ] as const;
 
-/** One project per state a list can take: many pages, a few pages, one page and one more, a handful, one, none, and paused. */
+/** One project per state a list can take: many pages, a few pages, one page and one more, a handful, one, none, and stopped by the operator. */
 const PROJECTS = [
 	{ maker: 0, slug: "pocket-planner", name: "Pocket Planner", notes: 137 },
 	{ maker: 0, slug: "tide-cli", name: "tide-cli", notes: 42 },
@@ -65,7 +65,13 @@ const PROJECTS = [
 	{ maker: 0, slug: "mdfmt", name: "mdfmt", notes: 8 },
 	{ maker: 0, slug: "quiet-timer", name: "Quiet Timer", notes: 1 },
 	{ maker: 0, slug: "paper-kite", name: "Paper Kite", notes: 0 },
-	{ maker: 0, slug: "bento-grid", name: "bento-grid", notes: 5, paused: true },
+	{
+		maker: 0,
+		slug: "bento-grid",
+		name: "bento-grid",
+		notes: 5,
+		suspended: true,
+	},
 	{ maker: 1, slug: "harbor-notes", name: "Harbor Notes", notes: 12 },
 	// The slug the first maker also holds: each maker's link names the maker first.
 	{ maker: 1, slug: "lantern", name: "Lantern", notes: 6 },
@@ -217,7 +223,7 @@ export function sampleData(now: number): SampleData {
 			makerId: maker.id,
 			slug: spec.slug,
 			name: spec.name,
-			status: "paused" in spec ? "paused" : "accepting",
+			status: "suspended" in spec ? "suspended" : "accepting",
 			createdAt: now - (PROJECT_AGE_DAYS - index) * DAY_MS,
 		};
 		projects.push(project);

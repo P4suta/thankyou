@@ -124,7 +124,7 @@ describe("projects", () => {
 		expect(await count("projects")).toBe(2);
 	});
 
-	it.each(["accepting", "paused", "suspended"])(
+	it.each(["accepting", "suspended"])(
 		"accepts the status %s",
 		async (status) => {
 			await insertMaker("maker-a", 1);
@@ -135,11 +135,11 @@ describe("projects", () => {
 		},
 	);
 
-	it("refuses an unknown status", async () => {
+	it.each(["closed", "paused"])("refuses the status %s", async (status) => {
 		await insertMaker("maker-a", 1);
 
 		await expect(
-			insertProject("project-a", "maker-a", "yomydev", "closed"),
+			insertProject("project-a", "maker-a", "yomydev", status),
 		).rejects.toThrow(/CHECK/u);
 	});
 

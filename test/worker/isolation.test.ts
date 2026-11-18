@@ -4,7 +4,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { MakerId, NoteId, ProjectId } from "../../src/core/types.ts";
 import {
-	changeStatus,
+	deleteProject,
 	eraseNote,
 	noteOf,
 	notesOf,
@@ -38,12 +38,7 @@ const MAX_OPERATIONS = 25;
 type Operation =
 	| { readonly kind: "register"; readonly maker: 0 | 1; readonly slug: number }
 	| { readonly kind: "send"; readonly maker: 0 | 1; readonly slug: number }
-	| {
-			readonly kind: "status";
-			readonly maker: 0 | 1;
-			readonly slug: number;
-			readonly status: "paused" | "accepting";
-	  }
+	| { readonly kind: "delete"; readonly maker: 0 | 1; readonly slug: number }
 	| {
 			readonly kind: "erase";
 			readonly maker: 0 | 1;
@@ -65,10 +60,9 @@ const operation: fc.Arbitrary<Operation> = fc.oneof(
 		slug: slugIndex,
 	}),
 	fc.record({
-		kind: fc.constant("status" as const),
+		kind: fc.constant("delete" as const),
 		maker: makerIndex,
 		slug: slugIndex,
-		status: fc.constantFrom("paused" as const, "accepting" as const),
 	}),
 	fc.record({
 		kind: fc.constant("erase" as const),
@@ -78,14 +72,12 @@ const operation: fc.Arbitrary<Operation> = fc.oneof(
 	}),
 );
 
-type ModelProject = {
-	readonly id: ProjectId;
-	status: "paused" | "accepting";
-};
+type ModelProject = { readonly id: ProjectId };
 type ModelNote = {
 	readonly id: NoteId;
 	/** The key of the project the note went to. */
 	readonly project: string;
+	/** Erased by its maker, or deleted with its project; either way no maker reads it again. */
 	erased: boolean;
 };
 
@@ -148,7 +140,7 @@ async function apply(
 		});
 		expect(outcome).toBe(held === undefined ? "registered" : "slug-taken");
 		if (held === undefined) {
-			model.projects.set(key, { id, status: "accepting" });
+			model.projects.set(key, { id });
 		}
 		return;
 	}
@@ -170,16 +162,12 @@ async function apply(
 		return;
 	}
 	const owns = held !== undefined;
-	if (step.kind === "status") {
-		const changed = await changeStatus(
-			env.DB,
-			makers[step.maker],
-			slug,
-			step.status,
-		);
-		expect(changed).toBe(owns);
-		if (owns && held !== undefined) {
-			held.status = step.status;
+	if (step.kind === "delete") {
+		const deleted = await deleteProject(env.DB, makers[step.maker], slug);
+		expect(deleted).toBe(owns);
+		model.projects.delete(key);
+		for (const note of model.notes) {
+			note.erased ||= note.project === key;
 		}
 		return;
 	}
@@ -216,7 +204,6 @@ async function expectIsolation(
 			const held = model.projects.get(keyOf(maker, index));
 			const seen = await projectOf(env.DB, makers[maker], aSlug(name));
 			expect(seen?.id ?? null).toBe(held?.id ?? null);
-			expect(seen?.status).toBe(held?.status);
 			if (held !== undefined) {
 				const page = await notesOf(env.DB, makers[maker], held.id, null);
 				expect(page.notes.map((note) => note.id)).toEqual(

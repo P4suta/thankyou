@@ -9,7 +9,7 @@ import {
 	signIn,
 } from "./journey.ts";
 
-test("a maker registers a project, a sender thanks them without an account, and the maker reads, erases, and pauses", async ({
+test("a maker registers a project, a sender thanks them without an account, and the maker reads, erases, and deletes", async ({
 	page,
 	browser,
 	baseURL,
@@ -34,7 +34,9 @@ test("a maker registers a project, a sender thanks them without an account, and 
 			name: COPY.send.heading("Loop project"),
 		}),
 	).toBeVisible();
-	await expect(sender.getByText(COPY.send.receiver(login))).toBeVisible();
+	await expect(
+		sender.getByText(COPY.send.receiver(login, "Loop project")),
+	).toBeVisible();
 	await sendNote(
 		sender,
 		login,
@@ -53,6 +55,10 @@ test("a maker registers a project, a sender thanks them without an account, and 
 	await expect(note).toContainText("Thank you for the loop!");
 	await expect(note).toContainText("Aiko");
 
+	await expect(
+		note.getByRole("link", { name: COPY.project.erase }),
+	).toHaveCount(0);
+	await note.getByText(COPY.project.options).click();
 	await note.getByRole("link", { name: COPY.project.erase }).click();
 	await expect(
 		page.getByRole("heading", { level: 1, name: COPY.erase.heading }),
@@ -63,18 +69,59 @@ test("a maker registers a project, a sender thanks them without an account, and 
 	await expect(page.getByText("It helped.")).toHaveCount(0);
 	await expect(page.getByText(COPY.project.empty)).toBeVisible();
 
-	await page.getByRole("button", { name: COPY.project.pause }).click();
-	await expect(page.getByText(COPY.project.paused)).toBeVisible();
-	await sender.goto(`/to/${login}/${slug}`);
+	await page.getByRole("link", { name: COPY.project.delete }).click();
 	await expect(
-		sender.getByRole("heading", {
+		page.getByRole("heading", {
 			level: 1,
-			name: COPY.closed.heading("Loop project"),
+			name: COPY.deleteProject.heading("Loop project"),
 		}),
 	).toBeVisible();
-	await expect(sender.getByRole("textbox")).toHaveCount(0);
+	await page.getByRole("button", { name: COPY.deleteProject.confirm }).click();
+	await expect(page).toHaveURL(/\/projects$/u);
+	await expect(page.getByText("Loop project")).toHaveCount(0);
+	await sender.goto(`/to/${login}/${slug}`);
+	await expect(
+		sender.getByRole("heading", { level: 1, name: COPY.notFound.heading }),
+	).toBeVisible();
+});
 
-	await page.getByRole("button", { name: COPY.project.resume }).click();
+test("a maker signs out from the account page, and deletes the account from there", async ({
+	page,
+	browser,
+}) => {
+	const slug = freshSlug();
+	const login = await signIn(page);
+	await registerProject(page, "Leaving project", slug);
+
+	await page.getByRole("link", { name: COPY.nav.account }).click();
+	await page.getByRole("button", { name: COPY.account.signOut }).click();
+	await expect(
+		page.getByRole("heading", { level: 1, name: COPY.intro.heading }),
+	).toBeVisible();
+	await page.goto("/projects");
+	await expect(page).toHaveURL(/\/$/u);
+
+	const again = await senderPage(browser);
+	const leavingSlug = freshSlug();
+	const leavingLogin = await signIn(again);
+	await registerProject(again, "Gone project", leavingSlug);
+	await again.getByRole("link", { name: COPY.nav.account }).click();
+	await again.getByRole("link", { name: COPY.account.delete }).click();
+	await again.getByRole("button", { name: COPY.deleteAccount.confirm }).click();
+	await expect(
+		again.getByRole("heading", {
+			level: 1,
+			name: COPY.accountDeleted.heading,
+		}),
+	).toBeVisible();
+	await again.goto("/projects");
+	await expect(again).toHaveURL(/\/$/u);
+
+	const sender = await senderPage(browser);
+	await sender.goto(`/to/${leavingLogin}/${leavingSlug}`);
+	await expect(
+		sender.getByRole("heading", { level: 1, name: COPY.notFound.heading }),
+	).toBeVisible();
 	await sender.goto(`/to/${login}/${slug}`);
 	await expect(sender.getByLabel(COPY.send.textLabel)).toBeVisible();
 });

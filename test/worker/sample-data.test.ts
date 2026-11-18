@@ -84,7 +84,7 @@ describe("sampleData", () => {
 				ok: true,
 				name: project.name,
 			});
-			expect(["accepting", "paused"]).toContain(project.status);
+			expect(["accepting", "suspended"]).toContain(project.status);
 		}
 		for (const note of data.notes) {
 			expect(noteId(note.id)).toBe(note.id);
@@ -149,7 +149,7 @@ describe("sampleData", () => {
 		expect(
 			data.projects.some(
 				(project) =>
-					project.makerId === first?.id && project.status === "paused",
+					project.makerId === first?.id && project.status === "suspended",
 			),
 		).toBe(true);
 		expect(data.projects.some((project) => project.makerId !== first?.id)).toBe(
