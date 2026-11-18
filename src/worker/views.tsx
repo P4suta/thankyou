@@ -47,6 +47,7 @@ export type Frame = {
 /** The route sets the frame once for the page it answers with, so no page passes it along. */
 export const FrameContext = createContext<Frame>({
 	signedIn: false,
+	// Stryker disable next-line BooleanLiteral: the link to the administration pages stands inside the navigation, which a page without a maker never shows.
 	operator: false,
 	contact: null,
 	nonce: null,
@@ -298,8 +299,10 @@ export const SendPage = ({
 	/** The value this response's policy names, so the widget's script runs and no other script does. */
 	readonly nonce: string;
 }) => {
+	// Stryker disable ConditionalExpression: a list of refusals holds no absent refusal, so each list answers the same for a form that nobody refused.
 	const textInvalid = error !== null && TEXT_ERRORS.includes(error);
 	const nameInvalid = error !== null && NAME_ERRORS.includes(error);
+	// Stryker restore ConditionalExpression
 	const formError = error !== null && !textInvalid && !nameInvalid;
 	return (
 		<Page

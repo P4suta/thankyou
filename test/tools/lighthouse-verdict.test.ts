@@ -6,7 +6,7 @@ import {
 	PERFORMANCE_FLOOR,
 	type Report,
 } from "../../tools/lighthouse-verdict.ts";
-import { sampleData } from "../../tools/sample-data.ts";
+import { sampleData, sampleProjectId } from "../../tools/sample-data.ts";
 
 const send: AuditedPage = {
 	name: "send",
@@ -190,9 +190,88 @@ describe("findings", () => {
 			),
 		).toEqual([]);
 	});
+
+	it("accepts that no page is cached, which every page decides for itself", () => {
+		expect(
+			findings(
+				intro,
+				report(
+					{},
+					{
+						"cache-insight": failed(
+							"Use efficient cache lifetimes",
+							"metricSavings",
+						),
+					},
+				),
+			),
+		).toEqual([]);
+	});
+});
+
+describe("findings in a report that leaves something out", () => {
+	it("names a category that the report doesn't carry at all", () => {
+		const { seo: _, ...rest } = report().categories;
+
+		expect(findings(intro, { categories: rest, audits: {} })).toEqual([
+			"introduction: seo has no score",
+		]);
+		// A page kept out of search engines owes no search score, so the same report passes for it.
+		expect(findings(send, { categories: rest, audits: {} })).toEqual([]);
+	});
+
+	it("passes over an audit that informs with a low score, and one that passes or fails without a score", () => {
+		expect(
+			findings(
+				send,
+				report(
+					{},
+					{
+						"network-requests": {
+							score: 0,
+							scoreDisplayMode: "informative",
+							title: "Network requests",
+						},
+						"errors-in-console": {
+							score: null,
+							scoreDisplayMode: "binary",
+							title: "Browser errors were logged to the console",
+						},
+					},
+				),
+			),
+		).toEqual([]);
+	});
 });
 
 describe("the audited pages", () => {
+	it("are these ten, each with the account that opens it", () => {
+		expect(
+			PAGES.map(({ name, path, indexed, account }) => [
+				name,
+				path.replace(/[0-9a-f-]{36}$/u, "<a read note>"),
+				indexed,
+				account,
+			]),
+		).toEqual([
+			["introduction", "/", true, null],
+			["terms", "/terms", true, null],
+			["privacy", "/privacy", true, null],
+			["send form", "/to/maker-one/pocket-planner", false, null],
+			["sent", "/to/maker-one/pocket-planner/sent", false, null],
+			["projects", "/projects", false, "maker-one"],
+			["notes", "/projects/moss-garden", false, "maker-one"],
+			[
+				"note",
+				"/projects/pocket-planner/notes/<a read note>",
+				false,
+				"maker-one",
+			],
+			["registration", "/register-project", false, "maker-one"],
+			["account", "/account", false, "maker-one"],
+		]);
+	});
+
 	it("cover what a stranger opens and what a maker opens, each under a name of its own", () => {
 		expect(
 			PAGES.filter((page) => page.indexed).map((page) => page.path),
@@ -207,17 +286,20 @@ describe("the audited pages", () => {
 
 	it("include one note that the sample's maker opened, which is the page that unfolds", () => {
 		const data = sampleData(0);
-		const read = new Set(
-			data.notes.filter((note) => note.readAt !== null).map((note) => note.id),
-		);
 		const note = PAGES.find((page) => page.name === "note");
 		const [, id] =
 			/^\/projects\/pocket-planner\/notes\/([0-9a-f-]{36})$/u.exec(
 				note?.path ?? "",
 			) ?? [];
+		const audited = data.notes.find((sample) => sample.id === id);
 
 		expect(note?.account).toBe("maker-one");
-		expect(read.has(id ?? "")).toBe(true);
+		// The note is one of the project the address names, and one its maker opened.
+		expect(audited?.projectId).toBe(
+			sampleProjectId("maker-one", "pocket-planner"),
+		);
+		expect(audited?.readAt).not.toBeNull();
+		expect(audited?.readAt).toBeDefined();
 		expect(PAGES).toHaveLength(10);
 	});
 });

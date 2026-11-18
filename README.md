@@ -17,7 +17,7 @@ mise x -- just preview
 # Open http://localhost:5199 and sign in as maker-one on the stand-in for GitHub that runs on your machine.
 # A preview whose schema changed since its data was made starts over with an empty database.
 # Every start fills maker-one, maker-two, and operator with sample projects and thousands of notes; `--no-seed` leaves them out.
-# Sign in as operator to stop a project or block an account; the two makers get no operator pages.
+# Sign in as operator to suspend a project or an account; the two makers get no administration pages.
 # Open a project's link in a private window and leave a note of your own.
 # `just check` runs the fast gate, and `just release-gate` adds the mutation campaign and a Lighthouse audit.
 # `just --list` shows the other recipes.

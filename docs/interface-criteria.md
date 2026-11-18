@@ -282,6 +282,12 @@ Keyboard tests read a note by keys alone, and find the focus on the first older 
 Browser tests walk from a note to its neighbors, count the notes on a project's mailbox, and read the tiles in the order of their names.
 They refuse a maker's own note from a form opened before signing in, and leave the link to older notes in place when its fetch fails.
 `just lighthouse` audits ten pages with Lighthouse at the release gate.
+Route tests show each refusal at the field that caused it, and a refusal that no field caused above the fields.
+They read every page's states: a suspended project, a flagged note, the notes beside a note, and each state of the administration pages.
+Route tests count the statements a request costs, so a malformed address and a visitor without a session ask the database nothing.
+`just mutation` changes the core, the adapters, and the branches of the markup one place at a time at the release gate, and a change that no test notices fails it.
+A place where a different line reaches the same answer carries its reason beside it in the source.
+That campaign leaves out the wording, the class names, and the page scripts, which the route tests read back and the browser tests run.
 It requires the full score for accessibility and best practices on every page, and for search on the three indexed pages.
 It holds performance to 95, and it fails on any other audit that `tools/lighthouse-verdict.ts` doesn't accept with a reason.
 The audit runs against the local server, so it establishes nothing about the deployed service's network.
