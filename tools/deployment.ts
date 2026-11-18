@@ -36,6 +36,7 @@ export type Variables = Readonly<
 		| "TURNSTILE_SITE_KEY"
 		| "TURNSTILE_VERIFY_URL"
 		| "TURNSTILE_SCRIPT_URL"
+		| "SCREENING"
 		| "SCREENING_ENDPOINT"
 		| "SCREENING_MODEL"
 		| "TRANSLATION"
@@ -166,6 +167,8 @@ export function deployment(
 				: TURNSTILE_TEST_SITE_KEY,
 		TURNSTILE_VERIFY_URL: `${turnstileOrigin}/turnstile/v0/siteverify`,
 		TURNSTILE_SCRIPT_URL: `${turnstileOrigin}/turnstile/v0/api.js`,
+		// A deploy keeps a stored key, so the live service stops screening by this variable and never by leaving the key out.
+		SCREENING: live ? facts.screening : "on",
 		SCREENING_ENDPOINT: standIn
 			? `${standInAt}/v1/systemone`
 			: "https://api.typesafe.ai/v1/systemone",

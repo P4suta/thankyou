@@ -55,6 +55,11 @@ const ConfigSchema = z
 		TURNSTILE_SCRIPT_URL: z.url(),
 		SCREENING_ENDPOINT: z.url(),
 		SCREENING_MODEL: z.string().min(1),
+		/**
+		 * Whether notes go to the screening model.
+		 * A deploy keeps a stored key until someone deletes it, so "off" stops the calls whatever key the deployment still holds.
+		 */
+		SCREENING: z.enum(["on", "off"]).default("on"),
 		/** Without the key no note is screened, and every note reads as an ordinary one. */
 		TYPESAFE_API_KEY: z.string().min(1).optional(),
 		/**
@@ -133,6 +138,14 @@ export function configRefusals(env: unknown): readonly string[] {
 				// Stryker disable next-line StringLiteral: every rule names one variable, so no path holds a second part to join.
 				(issue) => `${issue.path.join(".")}: ${issue.message}`,
 			);
+}
+
+/**
+ * The key that screens notes, or nothing where no note reaches the screening model.
+ * The adapter and the privacy notice both ask here, so the notice names the model's provider exactly while notes reach it.
+ */
+export function screeningKey(config: Config): string | null {
+	return config.SCREENING === "on" ? (config.TYPESAFE_API_KEY ?? null) : null;
 }
 
 export type CookieNames = {

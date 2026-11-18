@@ -4,6 +4,7 @@ import {
 	configRefusals,
 	cookieNames,
 	readConfig,
+	screeningKey,
 } from "../../src/worker/env.ts";
 import { configWith, LIVE_VARIABLES, LOCAL_VARIABLES } from "./config.ts";
 
@@ -189,6 +190,36 @@ describe("a refused configuration", () => {
 		]);
 		expect(configRefusals(null)).toHaveLength(1);
 	});
+});
+
+describe("the switch for screening", () => {
+	it("is on unless a deployment turns it off, and then a key alone screens nothing", () => {
+		expect(configWith().SCREENING).toBe("on");
+		expect(screeningKey(configWith())).toBe("screening-key");
+		expect(screeningKey(configWith({ SCREENING: "off" }))).toBeNull();
+	});
+
+	it("screens nothing without a key, whatever the switch says", () => {
+		expect(
+			screeningKey(configWith({ TYPESAFE_API_KEY: undefined })),
+		).toBeNull();
+		expect(
+			screeningKey(
+				configWith({ TYPESAFE_API_KEY: undefined, SCREENING: "on" }),
+			),
+		).toBeNull();
+	});
+
+	it.each(["yes", "OFF", "false", ""])(
+		"refuses %j for the switch, and names the switch",
+		(value) => {
+			expect(
+				refusal({ ...LOCAL_VARIABLES, SCREENING: value }).map(
+					(issue) => issue.name,
+				),
+			).toEqual(["SCREENING"]);
+		},
+	);
 });
 
 describe("the switch for translation", () => {

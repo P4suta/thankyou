@@ -62,7 +62,7 @@ This contract stays stricter, so no prefetch and no scanner opens a note.
 A sealed envelope carries a heart as its seal and the word `New`, and an open one shows its flap raised.
 The word and the count say what the shapes show, so no reader depends on the icon or on a color.
 [Success criterion 1.4.1](https://www.w3.org/TR/WCAG22/#use-of-color) forbids color as the only visual means of telling one element from another.
-The screening may have flagged a signature as much as the words.
+The screening reads the signature with the words, so it may have flagged a signature as much as the words.
 A flagged note's envelope therefore shows a warning in the signature's place, and its page folds the words and the signature.
 A note's page leads to the notes beside it: by a link to a read one, and by a post to a sealed one.
 Those two ways stand between the heading and the note, the newer one at the start of the line and the older one at its end.
@@ -150,6 +150,7 @@ The contact keeps one place on every page, as [success criterion 3.2.6](https://
 The terms and the privacy notice state what the code does in a few short lines under plain headings.
 The privacy notice opens with whether the service tracks a sender, answers with one word, and then names the one count that uses a network for a minute.
 It names every outside party that processes data.
+It names a model's provider only while notes reach that model: the variables that turn screening and translation on decide those lines.
 A short line still has to be true, so a route test pins the lines about the network address, the tab's mark, and the screening.
 A fault answers with a page that says the service failed and shows nothing of the fault.
 Search engines may index the introduction, the terms, and the privacy notice.

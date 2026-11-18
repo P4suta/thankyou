@@ -11,6 +11,7 @@ import type { Language, Translation } from "../core/translation.ts";
 import { LANGUAGE_TAGS, namedSource } from "../core/translation.ts";
 import {
 	COPY,
+	type NoteProcessing,
 	privacyNotice,
 	type RegistrationError,
 	type SendError,
@@ -1264,10 +1265,11 @@ const DocumentPage = ({
 
 export const TermsPage = () => <DocumentPage {...COPY.terms} />;
 export const PrivacyPage = ({
-	translating,
+	processing,
 }: {
-	readonly translating: boolean;
-}) => <DocumentPage {...COPY.privacy} sections={privacyNotice(translating)} />;
+	/** Which models a note reaches in this deployment, which the notice names and no others. */
+	readonly processing: NoteProcessing;
+}) => <DocumentPage {...COPY.privacy} sections={privacyNotice(processing)} />;
 
 /** What an account reads when the operator stopped it and it tries to sign in. */
 export const BlockedPage = () => (

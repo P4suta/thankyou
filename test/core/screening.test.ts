@@ -1,11 +1,13 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { noteText, senderName } from "../../src/core/note-text.ts";
 import {
 	FLAG_AT,
 	probabilitiesFrom,
 	SCREENING_QUESTION_IDS,
 	SCREENING_QUESTIONS,
 	SCREENINGS,
+	screenedWords,
 	screeningFrom,
 	screeningFromText,
 } from "../../src/core/screening.ts";
@@ -20,6 +22,29 @@ function answers(
 		...change,
 	};
 }
+
+describe("screenedWords", () => {
+	const words = (text: string, name: string) => {
+		const read = noteText(text);
+		const signed = senderName(name);
+		if (!read.ok || !signed.ok) {
+			throw new Error("invalid fixture: note");
+		}
+		return screenedWords(read.text, signed.name);
+	};
+
+	it("reads the words alone of a note that nobody signed", () => {
+		expect(words("Thank you!", "")).toBe("Thank you!");
+	});
+
+	it("reads the signature under the words, apart from them and named as one", () => {
+		// A maker sees the signature on a sealed envelope, so the screening has to have read it.
+		expect(words("Thank you!", "Aiko")).toBe("Thank you!\n\nSigned: Aiko");
+		expect(words("Line one\nLine two", "A little title")).toBe(
+			"Line one\nLine two\n\nSigned: A little title",
+		);
+	});
+});
 
 describe("screening questions", () => {
 	it("asks about selling, harassment, sexual content, exposure, illegal acts, and spam", () => {

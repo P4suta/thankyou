@@ -562,7 +562,8 @@ describe("storeNote", () => {
 	it("stores nothing for a project that does not exist", async () => {
 		await maker(1);
 
-		expect(await note(1, aProjectId(9))).toBe("project-full");
+		// A project that went away is no full project: its sender has nothing to come back to in an hour.
+		expect(await note(1, aProjectId(9))).toBe("project-gone");
 	});
 
 	it("never exceeds the hourly cap when many notes arrive at once", async () => {

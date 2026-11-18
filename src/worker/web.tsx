@@ -44,7 +44,7 @@ import {
 } from "../core/types.ts";
 import { COPY, type RegistrationError, type SendError } from "./copy.ts";
 import { pkceChallenge, sha256Hex } from "./crypto.ts";
-import { type Config, cookieNames, readConfig } from "./env.ts";
+import { type Config, cookieNames, readConfig, screeningKey } from "./env.ts";
 import { faultOf, NamedFault } from "./fault.ts";
 import { authorizeUrl } from "./github.ts";
 import { type Ports, productionPorts } from "./ports.ts";
@@ -397,10 +397,9 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 
 	// The origin check below covers form posts only, so any other body is refused before it.
 	app.use(async (c, next) => {
-		if (
-			c.req.method === "POST" &&
-			!named(c.req.header("content-type")).startsWith(FORM_TYPE)
-		) {
+		// The type stands before any parameter, and it has to be a form's own: a longer name would pass the check of the origin unread.
+		const [type = ""] = named(c.req.header("content-type")).split(";");
+		if (c.req.method === "POST" && type.trim() !== FORM_TYPE) {
 			return c.text("Unsupported Media Type", 415);
 		}
 		return next();
@@ -436,7 +435,15 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 	);
 	app.get("/terms", (c) => page(c, <TermsPage />));
 	app.get("/privacy", (c) =>
-		page(c, <PrivacyPage translating={translates(c)} />),
+		page(
+			c,
+			<PrivacyPage
+				processing={{
+					screening: screeningKey(c.get("config")) !== null,
+					translating: translates(c),
+				}}
+			/>,
+		),
 	);
 
 	app.get("/sign-in", async (c) => {
@@ -572,18 +579,19 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 					break;
 				case "store": {
 					const id = generated(noteId(ports.generateId()), "note id");
-					const { text } = step;
+					const { text, name } = step;
 					const outcome = await storeNote(c.env.DB, {
 						id,
 						projectId: project.id,
 						text,
-						senderName: step.name,
+						senderName: name,
 						submission: step.submission,
 						now: ports.now(),
 					});
 					facts = { ...facts, stored: outcome };
 					screenings.push(async () => {
-						const found = await ports.screen(text);
+						// The screening reads the signature with the words, since a maker sees both on the envelope.
+						const found = await ports.screen(text, name);
 						await recordScreening(c.env.DB, id, found);
 						await translateStored(c, project, id, text, found);
 					});
@@ -598,6 +606,9 @@ export function createApp(portsFor: PortsFor = productionPorts) {
 						}
 					}
 					return c.redirect(`${sendPath(project)}/sent`, 303);
+				case "gone":
+					// The project's maker deleted it while the note arrived, so its address names nothing now.
+					return notFound(c);
 				case "refused": {
 					if (step.reason === "not-accepting") {
 						return page(c, <ClosedPage project={project} />, 409);

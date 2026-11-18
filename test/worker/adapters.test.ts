@@ -258,6 +258,19 @@ describe("screenWithJev", () => {
 		expect(calls).toHaveLength(0);
 	});
 
+	it("leaves a note unscreened while the switch is off, and asks nobody even with a key", async () => {
+		const { calls, fetch } = recordingFetch([]);
+
+		expect(
+			await screenWithJev(
+				configWith({ SCREENING: "off" }),
+				aText("Thank you!"),
+				fetch,
+			),
+		).toBe("unscreened");
+		expect(calls).toHaveLength(0);
+	});
+
 	it.each([
 		["the model is down", json({}, 503)],
 		["the model is unreachable", new Error("network")],

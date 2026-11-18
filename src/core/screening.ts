@@ -1,3 +1,5 @@
+import type { NoteText, SenderName } from "./note-text.ts";
+
 /**
  * What the screening found: `unscreened` covers a note no model has judged, which a maker reads like a clean one.
  * A flagged note still reaches its maker, folded until the maker opens it.
@@ -26,6 +28,14 @@ export const SCREENING_QUESTION_IDS = Object.keys(
 
 /** A yes at least this likely, to any question, flags the note. */
 export const FLAG_AT = 0.5;
+
+/**
+ * What the screening reads of a note: its words, and under them the signature where the sender left one.
+ * A maker sees the signature on a sealed envelope, so a signature that the screening never read would reach the maker unfolded.
+ */
+export function screenedWords(text: NoteText, name: SenderName | null): string {
+	return name === null ? text : `${text}\n\nSigned: ${name}`;
+}
 
 export function screeningFromText(raw: string): Screening | null {
 	return SCREENINGS.find((screening) => screening === raw) ?? null;

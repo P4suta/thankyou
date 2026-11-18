@@ -21,6 +21,17 @@ const INTRO_GLAD = "You made something, and somewhere people are glad you did.";
 const INTRO_ALONE =
 	"Writing to you takes no account, and the notes appear to you alone.";
 
+// The lines of the privacy notice that stand in more than one of its forms, since the notice names a model's provider only while notes reach that model.
+const READ_BY_MAKER = "No page shows a note to anyone but its maker.";
+const SCREENED =
+	"TypeSafe's model reads the text and the name for spam and abuse, and the answer is stored.";
+const TRANSLATED =
+	"Anthropic's model reads the text to translate it for its maker, and that is stored too.";
+const RUN_BY_CLOUDFLARE = [
+	"Cloudflare runs the service and its database, and its network sees your IP address.",
+	"Cloudflare also runs the check under the send form.",
+] as const;
+
 /**
  * Every sentence a visitor reads, in one place, so tests and screens share one wording.
  * The voice is glad that someone came: it speaks to one person, plainly, and it never scolds.
@@ -351,10 +362,7 @@ export const COPY = {
 			},
 			{
 				heading: "Who reads a note",
-				lines: [
-					"No page shows a note to anyone but its maker.",
-					"TypeSafe's model reads the text to judge spam and abuse, and the answer is stored.",
-				],
+				lines: [READ_BY_MAKER, SCREENED],
 			},
 			{
 				heading: "What signing in stores",
@@ -366,8 +374,7 @@ export const COPY = {
 			{
 				heading: "Who else processes data",
 				lines: [
-					"Cloudflare runs the service and its database, and its network sees your IP address.",
-					"Cloudflare also runs the check under the send form.",
+					...RUN_BY_CLOUDFLARE,
 					"GitHub handles sign-in, and TypeSafe screens notes.",
 				],
 			},
@@ -438,31 +445,47 @@ type Section = {
 	readonly lines: readonly string[];
 };
 
-/** What the privacy notice says differently while notes get translated, under the heading of the section it belongs to. */
-const WHILE_TRANSLATING: Partial<
-	Record<NoticeSection["heading"], readonly string[]>
-> = {
-	"Who reads a note": [
-		"No page shows a note to anyone but its maker.",
-		"TypeSafe's model reads the text to judge spam and abuse, and the answer is stored.",
-		"Anthropic's model reads the text to translate it for its maker, and that is stored too.",
-	],
-	"Who else processes data": [
-		"Cloudflare runs the service and its database, and its network sees your IP address.",
-		"Cloudflare also runs the check under the send form.",
-		"GitHub handles sign-in, TypeSafe screens notes, and Anthropic translates them.",
-	],
+/** Which models a note reaches in one deployment: the one that screens it, and the one that translates it. */
+export type NoteProcessing = {
+	readonly screening: boolean;
+	readonly translating: boolean;
 };
 
-/**
- * The sections of the privacy notice for a service that translates notes, or for one that doesn't.
- * The switch that turns translation on decides which, so the notice names the model's provider whenever a note reaches it.
- */
-export function privacyNotice(translating: boolean): readonly Section[] {
+/** The line that names GitHub and each model's provider that a note reaches. */
+function otherParties({ screening, translating }: NoteProcessing): string {
+	if (screening) {
+		return translating
+			? "GitHub handles sign-in, TypeSafe screens notes, and Anthropic translates them."
+			: "GitHub handles sign-in, and TypeSafe screens notes.";
+	}
 	return translating
-		? COPY.privacy.sections.map((section) => {
-				const lines = WHILE_TRANSLATING[section.heading];
-				return lines === undefined ? section : { ...section, lines };
-			})
-		: COPY.privacy.sections;
+		? "GitHub handles sign-in, and Anthropic translates notes."
+		: "GitHub handles sign-in.";
+}
+
+/**
+ * The sections of the privacy notice for one deployment.
+ * The same switches that send a note to a model decide what the notice says, so it names a model's provider exactly while notes reach that model.
+ * The notice of the copy itself is the one for a service that screens notes and translates none.
+ */
+export function privacyNotice(processing: NoteProcessing): readonly Section[] {
+	if (processing.screening && !processing.translating) {
+		return COPY.privacy.sections;
+	}
+	const changed: Partial<Record<NoticeSection["heading"], readonly string[]>> =
+		{
+			"Who reads a note": [
+				READ_BY_MAKER,
+				...(processing.screening ? [SCREENED] : []),
+				...(processing.translating ? [TRANSLATED] : []),
+			],
+			"Who else processes data": [
+				...RUN_BY_CLOUDFLARE,
+				otherParties(processing),
+			],
+		};
+	return COPY.privacy.sections.map((section) => {
+		const lines = changed[section.heading];
+		return lines === undefined ? section : { ...section, lines };
+	});
 }

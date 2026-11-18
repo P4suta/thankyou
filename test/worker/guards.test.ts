@@ -92,6 +92,15 @@ describe("what a post has to be", () => {
 		["a body of another type", { "content-type": "application/json" }],
 		["a body that names no type", {}],
 		["a type that only ends as a form's does", { "content-type": `x-${FORM}` }],
+		// The cross-site check reads no type but a form's own, so a longer name would pass it unread.
+		[
+			"a type that only starts as a form's does",
+			{ "content-type": `${FORM}x` },
+		],
+		[
+			"a longer type before its parameters",
+			{ "content-type": `${FORM}-other; charset=UTF-8` },
+		],
 	])(
 		"refuses %s in plain words, before any route reads it",
 		async (_, type) => {
@@ -763,6 +772,35 @@ describe("the administration pages", () => {
 				"/operator/makers?login=maker-1",
 			);
 		}
+	});
+
+	it("reads the session of a suspended account as no session, however the session outlived the suspension", async () => {
+		const app = harness({ OPERATOR_GITHUB_USER_IDS: String(OPERATOR) });
+		const cookies = await app.signInAs(1);
+		await registered(app, cookies);
+		// A sign-in that finishes while the operator suspends the account leaves a session that the suspension never saw.
+		await env.DB.prepare(
+			"INSERT INTO blocked_accounts (github_user_id, created_at) VALUES (?1, ?2)",
+		)
+			.bind(1, 1_700_000_000_000)
+			.run();
+		expect(
+			(await env.DB.prepare("SELECT * FROM sessions").all()).results,
+		).toHaveLength(1);
+
+		const page = await app.get("/projects/yomydev", cookies);
+		const post = await app.post("/projects/yomydev/delete", {}, { cookies });
+
+		for (const reply of [page, post]) {
+			expect(reply.status).toBe(303);
+			expect(reply.response.headers.get("location")).toBe("/");
+		}
+		expect(
+			(await env.DB.prepare("SELECT slug FROM projects").all()).results,
+		).toEqual([{ slug: "yomydev" }]);
+		// The account's session works again once the operator restores the account.
+		await env.DB.prepare("DELETE FROM blocked_accounts").run();
+		expect((await app.get("/projects/yomydev", cookies)).status).toBe(200);
 	});
 
 	it.each(["12abc", "abc12", "1a2", "007", "12%20", "%2012"])(

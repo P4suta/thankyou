@@ -223,7 +223,10 @@ export async function openSession(
 
 const SessionRow = MakerRow.extend({ expires_at: z.number() });
 
-/** The maker a session belongs to with its expiry; the caller decides whether the session is still live. */
+/**
+ * The maker a session belongs to with its expiry; the caller decides whether the session is still live.
+ * A suspended account has no session here, even one that a sign-in opened while the suspension went in.
+ */
 export async function sessionMaker(
 	db: D1Database,
 	idHash: string,
@@ -232,7 +235,8 @@ export async function sessionMaker(
 		.prepare(
 			`SELECT m.id, m.github_user_id, m.github_login, s.expires_at
 			FROM sessions s JOIN makers m ON m.id = s.maker_id
-			WHERE s.id_hash = ?1`,
+			WHERE s.id_hash = ?1
+				AND NOT EXISTS (SELECT 1 FROM blocked_accounts b WHERE b.github_user_id = m.github_user_id)`,
 		)
 		.bind(idHash)
 		.first();
@@ -575,6 +579,12 @@ export async function blockedAccounts(
 	}));
 }
 
+/** Why an insert stored nothing: whether the same form arrived before, and whether the project still stands. */
+const NothingStored = z.object({
+	earlier: z.union([z.literal(0), z.literal(1)]),
+	project: z.union([z.literal(0), z.literal(1)]),
+});
+
 /**
  * Stores a note only while its project holds fewer notes from the last hour than the cap.
  * The count and the insert are one statement, so notes that arrive together can't pass a count they both read.
@@ -614,11 +624,21 @@ export async function storeNote(
 	if (result.meta.changes === 1) {
 		return "stored";
 	}
-	const earlier = await db
-		.prepare("SELECT 1 FROM notes WHERE submission = ?1")
-		.bind(input.submission)
-		.first();
-	return earlier === null ? "project-full" : "duplicate";
+	// Nothing went in: the same form arrived before, the project went away meanwhile, or the project holds its hourly cap.
+	const found = NothingStored.parse(
+		await db
+			.prepare(
+				`SELECT
+					EXISTS (SELECT 1 FROM notes WHERE submission = ?1) AS earlier,
+					EXISTS (SELECT 1 FROM projects WHERE id = ?2) AS project`,
+			)
+			.bind(input.submission, input.projectId)
+			.first(),
+	);
+	if (found.earlier === 1) {
+		return "duplicate";
+	}
+	return found.project === 1 ? "project-full" : "project-gone";
 }
 
 export async function recordScreening(

@@ -75,28 +75,34 @@ export async function translateWithClaude(
 	if (config.ANTHROPIC_API_KEY === undefined) {
 		return null;
 	}
+	// The client's own limit ends once the answer's headers arrive, so this one covers the whole answer.
+	const limit = new AbortController();
+	const timer = setTimeout(() => limit.abort(), TRANSLATION_TIMEOUT_MS);
 	try {
 		const client = new Anthropic({
 			apiKey: config.ANTHROPIC_API_KEY,
 			// Named here, so no variable of the process decides where a note goes.
 			baseURL: config.ANTHROPIC_API_ORIGIN,
-			fetch: fetchImpl,
-			timeout: TRANSLATION_TIMEOUT_MS,
+			// A redirect is never followed, so the key and the note reach the configured host alone.
+			fetch: (input, init) => fetchImpl(input, { ...init, redirect: "manual" }),
 			maxRetries: 0,
 		});
-		const message = await client.beta.messages.create({
-			model: config.TRANSLATION_MODEL,
-			max_tokens: MAX_OUTPUT_TOKENS,
-			betas: [FALLBACK_BETA],
-			// A model that declines a note hands it to the provider's default substitute, and a model without one answers alone.
-			fallbacks: "default",
-			system: instructions(target),
-			messages: [{ role: "user", content: text }],
-			output_config: {
-				effort: "low",
-				format: betaZodOutputFormat(AnswerSchema),
+		const message = await client.beta.messages.create(
+			{
+				model: config.TRANSLATION_MODEL,
+				max_tokens: MAX_OUTPUT_TOKENS,
+				betas: [FALLBACK_BETA],
+				// A model that declines a note hands it to the provider's default substitute, and a model without one answers alone.
+				fallbacks: "default",
+				system: instructions(target),
+				messages: [{ role: "user", content: text }],
+				output_config: {
+					effort: "low",
+					format: betaZodOutputFormat(AnswerSchema),
+				},
 			},
-		});
+			{ signal: limit.signal },
+		);
 		if (message.stop_reason !== "end_turn") {
 			throw new NamedFault(
 				`the translating model stopped at ${message.stop_reason}`,
@@ -111,5 +117,7 @@ export async function translateWithClaude(
 	} catch (error) {
 		console.warn("translation is unavailable", failureOf(error));
 		return null;
+	} finally {
+		clearTimeout(timer);
 	}
 }

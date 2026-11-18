@@ -5,8 +5,8 @@ import {
 import { env } from "cloudflare:workers";
 import type { BurstKey } from "../../src/core/burst-key.ts";
 import type { BotCheck, Burst } from "../../src/core/note-intake.ts";
-import type { NoteText } from "../../src/core/note-text.ts";
-import type { Screening } from "../../src/core/screening.ts";
+import type { NoteText, SenderName } from "../../src/core/note-text.ts";
+import { type Screening, screenedWords } from "../../src/core/screening.ts";
 import type { Language } from "../../src/core/translation.ts";
 import type { Instant } from "../../src/core/types.ts";
 import type { GithubIdentity } from "../../src/worker/github.ts";
@@ -33,7 +33,8 @@ export class FakePorts implements Ports {
 	readonly identified: { code: string; verifier: string }[] = [];
 	readonly botChecked: string[] = [];
 	readonly burstKeys: BurstKey[] = [];
-	readonly screened: NoteText[] = [];
+	/** What each screening read: a note's words with its signature under them. */
+	readonly screened: string[] = [];
 	translationAnswer: ModelAnswer | null = {
 		source: "fr",
 		text: "Thank you!",
@@ -73,8 +74,8 @@ export class FakePorts implements Ports {
 		this.translated.push({ text, target });
 		return Promise.resolve(this.translationAnswer);
 	};
-	screen = (text: NoteText) => {
-		this.screened.push(text);
+	screen = (text: NoteText, name: SenderName | null) => {
+		this.screened.push(screenedWords(text, name));
 		return Promise.resolve(this.screeningAnswer);
 	};
 }
@@ -103,6 +104,7 @@ export function harness(
 			Record<
 				| keyof typeof LOCAL_VARIABLES
 				| "OPERATOR_GITHUB_USER_IDS"
+				| "SCREENING"
 				| "TRANSLATION"
 				| "TRANSLATION_MODEL"
 				| "ANTHROPIC_API_KEY",

@@ -182,7 +182,7 @@ test("the privacy notice names the model's provider while the service translates
 }) => {
 	await page.goto("/privacy");
 
-	for (const section of privacyNotice(true)) {
+	for (const section of privacyNotice({ screening: true, translating: true })) {
 		for (const line of section.lines) {
 			await expect(page.getByText(line, { exact: true })).toBeVisible();
 		}

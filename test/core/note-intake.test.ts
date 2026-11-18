@@ -187,6 +187,12 @@ describe("nextIntakeStep", () => {
 		});
 	});
 
+	it("answers that the project went away when storage found none to hold the note", () => {
+		expect(nextIntakeStep({ ...READY, stored: "project-gone" })).toEqual({
+			kind: "gone",
+		});
+	});
+
 	it("refuses a project the operator stopped before asking for anything", () => {
 		expect(
 			nextIntakeStep({
@@ -262,6 +268,7 @@ describe("nextIntakeStep", () => {
 						"stored",
 						"duplicate",
 						"project-full",
+						"project-gone",
 					] as const) {
 						let facts: IntakeFacts = start;
 						let step: IntakeStep = nextIntakeStep(facts);
@@ -278,7 +285,7 @@ describe("nextIntakeStep", () => {
 							step = nextIntakeStep(facts);
 							steps += 1;
 						}
-						expect(["accepted", "refused"]).toContain(step.kind);
+						expect(["accepted", "refused", "gone"]).toContain(step.kind);
 					}
 				}
 			}

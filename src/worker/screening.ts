@@ -1,5 +1,4 @@
 import { z } from "zod";
-import type { NoteText } from "../core/note-text.ts";
 import {
 	probabilitiesFrom,
 	SCREENING_QUESTION_IDS,
@@ -7,7 +6,7 @@ import {
 	type Screening,
 	screeningFrom,
 } from "../core/screening.ts";
-import type { Config } from "./env.ts";
+import { type Config, screeningKey } from "./env.ts";
 import { faultOf } from "./fault.ts";
 import {
 	answered,
@@ -24,10 +23,10 @@ const AnswersSchema = z.object({
 });
 
 /** The request body TypeSafe's Jev accepts: one yes/no question per screening rule, answered with a probability. */
-function jevRequest(model: string, text: NoteText): Record<string, unknown> {
+function jevRequest(model: string, words: string): Record<string, unknown> {
 	return {
 		model,
-		state: text,
+		state: words,
 		questions: Object.fromEntries(
 			SCREENING_QUESTION_IDS.map((id) => [
 				id,
@@ -39,14 +38,16 @@ function jevRequest(model: string, text: NoteText): Record<string, unknown> {
 
 /**
  * One HTTPS call to a Jev-compatible endpoint, which returns probabilities instead of text.
- * Without a key, during an outage, or after an unexpected answer the note stays unscreened, and its maker reads it like any other.
+ * The words are a note's text and its signature, as `screenedWords` puts them together.
+ * With the switch off, without a key, during an outage, or after an unexpected answer the note stays unscreened, and its maker reads it like any other.
  */
 export async function screenWithJev(
 	config: Config,
-	text: NoteText,
+	words: string,
 	fetchImpl: Fetch = fetch,
 ): Promise<Screening> {
-	if (config.TYPESAFE_API_KEY === undefined) {
+	const key = screeningKey(config);
+	if (key === null) {
 		return "unscreened";
 	}
 	try {
@@ -55,10 +56,10 @@ export async function screenWithJev(
 			upstreamInit({
 				method: "POST",
 				headers: {
-					Authorization: `Bearer ${config.TYPESAFE_API_KEY}`,
+					Authorization: `Bearer ${key}`,
 					"Content-Type": "application/json",
 				},
-				body: JSON.stringify(jevRequest(config.SCREENING_MODEL, text)),
+				body: JSON.stringify(jevRequest(config.SCREENING_MODEL, words)),
 			}),
 		);
 		const { answers } = AnswersSchema.parse(

@@ -1,7 +1,7 @@
 import type { BurstKey } from "../core/burst-key.ts";
 import type { BotCheck, Burst } from "../core/note-intake.ts";
-import type { NoteText } from "../core/note-text.ts";
-import type { Screening } from "../core/screening.ts";
+import type { NoteText, SenderName } from "../core/note-text.ts";
+import { type Screening, screenedWords } from "../core/screening.ts";
 import type { Language } from "../core/translation.ts";
 import { type Instant, instant } from "../core/types.ts";
 import { randomToken } from "./crypto.ts";
@@ -23,7 +23,11 @@ export type Ports = {
 	) => Promise<GithubIdentity | null>;
 	readonly botCheck: (token: string) => Promise<BotCheck>;
 	readonly burst: (key: BurstKey) => Promise<Burst>;
-	readonly screen: (text: NoteText) => Promise<Screening>;
+	/** What the screening finds in a note's words and its signature together. */
+	readonly screen: (
+		text: NoteText,
+		name: SenderName | null,
+	) => Promise<Screening>;
 	/** What a model answers when asked to translate a note, or nothing when it gave no usable answer. */
 	readonly translate: (
 		text: NoteText,
@@ -49,7 +53,7 @@ export function productionPorts(env: Env, config: Config): Ports {
 		botCheck: (token) => checkWithTurnstile(config, token),
 		burst: async (key) =>
 			(await env.BURST_LIMITER.limit({ key })).success ? "within" : "exceeded",
-		screen: (text) => screenWithJev(config, text),
+		screen: (text, name) => screenWithJev(config, screenedWords(text, name)),
 		translate: (text, target) => translateWithClaude(config, text, target),
 	};
 }

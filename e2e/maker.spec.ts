@@ -426,7 +426,10 @@ test("the service as it ships translates nothing: the account offers no language
 	await expect(page.getByText(COPY.account.languageHeading)).toHaveCount(0);
 
 	await page.goto("/privacy");
-	for (const section of privacyNotice(false)) {
+	for (const section of privacyNotice({
+		screening: true,
+		translating: false,
+	})) {
 		for (const line of section.lines) {
 			await expect(page.getByText(line, { exact: true })).toBeVisible();
 		}

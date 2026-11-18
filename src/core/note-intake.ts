@@ -20,8 +20,15 @@ export function submission(raw: string): Submission | null {
 /** Whether one client stayed within its allowance of posts to one project. */
 export type Burst = "within" | "exceeded";
 export type BotCheck = "passed" | "failed" | "unavailable";
-/** What the conditional insert did: `project-full` means the project already holds its hourly cap. */
-export type StoreOutcome = "stored" | "duplicate" | "project-full";
+/**
+ * What the conditional insert did.
+ * `project-full` means the project already holds its hourly cap, and `project-gone` that its maker deleted it while the note arrived.
+ */
+export type StoreOutcome =
+	| "stored"
+	| "duplicate"
+	| "project-full"
+	| "project-gone";
 
 /** What is known about one post so far; `null` marks a fact nobody has gathered yet. */
 export type IntakeFacts = {
@@ -60,7 +67,9 @@ export type IntakeStep =
 			readonly kind: "accepted";
 			readonly screening: "needed" | "not-needed";
 	  }
-	| { readonly kind: "refused"; readonly reason: IntakeRefusal };
+	| { readonly kind: "refused"; readonly reason: IntakeRefusal }
+	/** The project went away while its note arrived, so the sender has no form to return to. */
+	| { readonly kind: "gone" };
 
 function refused(reason: IntakeRefusal): IntakeStep {
 	return { kind: "refused", reason };
@@ -119,6 +128,9 @@ export function nextIntakeStep(facts: IntakeFacts): IntakeStep {
 	}
 	if (facts.stored === "project-full") {
 		return refused("project-full");
+	}
+	if (facts.stored === "project-gone") {
+		return { kind: "gone" };
 	}
 	return {
 		kind: "accepted",

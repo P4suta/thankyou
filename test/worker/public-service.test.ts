@@ -6,7 +6,7 @@ import {
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { NOTE_WINDOW_MS } from "../../src/core/caps.ts";
-import { COPY } from "../../src/worker/copy.ts";
+import { COPY, privacyNotice } from "../../src/worker/copy.ts";
 import worker from "../../src/worker/index.ts";
 import {
 	eraseNote,
@@ -119,12 +119,35 @@ describe("the terms and the privacy notice", () => {
 		// The short notice still says what the service does with a network address and with each note's text.
 		expect(text).toMatch(/counted for a minute/u);
 		expect(text).toMatch(/its network sees your IP address/u);
-		expect(text).toMatch(/reads the text to judge spam and abuse/u);
+		expect(text).toMatch(/reads the text and the name for spam and abuse/u);
 		// It promises what the code holds: no page shows a note to anyone but its maker, and whoever runs the service still keeps the database.
 		expect(text).toMatch(/No page shows a note to anyone but its maker\./u);
 		expect(text).not.toMatch(/no other person/u);
 		expect(text).toMatch(/We manage the database that holds the notes/u);
 		expect(text).toMatch(/No page shows a note to us\./u);
+	});
+
+	it("names no screening model on a service that screens nothing, and sends that model no note", async () => {
+		const app = harness({ SCREENING: "off" });
+		await app.post(
+			"/register-project",
+			{ name: "yomydev", slug: "yomydev" },
+			{ cookies: await app.signInAs(1) },
+		);
+
+		const { text } = await app.get("/privacy");
+
+		expect(text).not.toContain("TypeSafe");
+		expect(text).toContain("GitHub handles sign-in.");
+		for (const section of privacyNotice({
+			screening: false,
+			translating: false,
+		})) {
+			expect(text).toContain(`<h2>${section.heading}</h2>`);
+			for (const line of section.lines) {
+				expect(text).toContain(line);
+			}
+		}
 	});
 
 	it("says each thing in a few plain words, under a heading that asks what the lines answer", () => {

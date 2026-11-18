@@ -241,6 +241,65 @@ describe("translateWithClaude", () => {
 		vi.useRealTimers();
 	});
 
+	it("ends at the same limit when the provider sends its headers and then never finishes the answer", async () => {
+		vi.useFakeTimers();
+		const logged = warnings();
+		// The headers arrive at once, and the body stays open until the client gives up on the whole call.
+		const fetchImpl: typeof fetch = (_input, init = {}) =>
+			Promise.resolve(
+				new Response(
+					new ReadableStream({
+						start(controller) {
+							init.signal?.addEventListener("abort", () =>
+								controller.error(new DOMException("aborted", "AbortError")),
+							);
+						},
+					}),
+					{ status: 200, headers: { "content-type": "application/json" } },
+				),
+			);
+		let ended = false;
+
+		const pending = translateWithClaude(config, NOTE, "en", fetchImpl).finally(
+			() => {
+				ended = true;
+			},
+		);
+		await vi.advanceTimersByTimeAsync(TRANSLATION_TIMEOUT_MS - 1);
+		expect(ended).toBe(false);
+		await vi.advanceTimersByTimeAsync(1);
+
+		expect(await pending).toBeNull();
+		expect(logged.mock.calls).toHaveLength(1);
+	});
+
+	it("follows no redirect, so the key and the note reach the configured host alone", async () => {
+		const logged = warnings();
+		const { calls, fetchImpl } = provider([
+			new Response(null, {
+				status: 302,
+				headers: { location: "https://elsewhere.test/v1/messages" },
+			}),
+			answer("fr", "Thank you!"),
+		]);
+
+		expect(await translateWithClaude(config, NOTE, "en", fetchImpl)).toBeNull();
+		expect(calls).toHaveLength(1);
+		expect(calls[0]?.init.redirect).toBe("manual");
+		expect(logged.mock.calls).toEqual([
+			["translation is unavailable", "the translating model answered 302"],
+		]);
+	});
+
+	it("leaves no timer behind once the model answered", async () => {
+		vi.useFakeTimers();
+		const { fetchImpl } = provider([answer("fr", "Thank you!")]);
+
+		await translateWithClaude(config, NOTE, "en", fetchImpl);
+
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
 	it("takes another model by its configured name", async () => {
 		const { calls, fetchImpl } = provider([answer("fr", "Thank you!")]);
 

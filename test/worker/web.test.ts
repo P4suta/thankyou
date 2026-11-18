@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { NOTES_PER_WINDOW } from "../../src/core/caps.ts";
 import { NOTES_PER_PAGE } from "../../src/core/note-cursor.ts";
+import { screenedWords } from "../../src/core/screening.ts";
 import { SESSION_LIFETIME_MS } from "../../src/core/session.ts";
 import { SIGN_IN_LIFETIME_MS } from "../../src/core/sign-in.ts";
 import { COPY } from "../../src/worker/copy.ts";
@@ -18,6 +19,8 @@ import {
 	styleHash,
 	titleOf,
 } from "./harness.ts";
+
+import { aSender, aText } from "./support.ts";
 
 const SUBMISSION = "5".repeat(64);
 const MARKUP = `<script>alert(1)</script>"><img src=x onerror=alert(1)>`;
@@ -1288,7 +1291,10 @@ describe("sending a note", () => {
 		const reply = await app.post("/to/maker-1/yomydev", noteFields());
 
 		expect(reply.status).toBe(303);
-		expect(app.ports.screened).toEqual(["Thank you!"]);
+		// The screening reads the signature with the words, since a maker sees both on the envelope.
+		expect(app.ports.screened).toEqual([
+			screenedWords(aText("Thank you!"), aSender("Aiko")),
+		]);
 		expect(await rows("SELECT screening FROM notes")).toEqual([
 			{ screening: "flagged" },
 		]);
@@ -1382,6 +1388,26 @@ describe("sending a note", () => {
 		expect(fieldValue(reply.text, "text")).toBe("Thank you!");
 		expect(app.ports.botChecked).toEqual([]);
 		expect(await rows("SELECT 1 FROM notes")).toEqual([]);
+	});
+
+	it("answers a note for a project that its maker deleted meanwhile with the not-found page, and asks nobody to come back", async () => {
+		const app = harness();
+		await registered(app, await app.signInAs(1));
+		const check = app.ports.botCheck;
+		// The project goes away after the form's checks began and before the note reaches storage.
+		app.ports.botCheck = async (token) => {
+			await env.DB.prepare("DELETE FROM projects").run();
+			return check(token);
+		};
+
+		const reply = await app.post("/to/maker-1/yomydev", noteFields());
+
+		expect(reply.status).toBe(404);
+		expect(headingOf(reply.text)).toBe(COPY.notFound.heading);
+		expect(reply.response.headers.get("retry-after")).toBeNull();
+		expect(reply.text).not.toContain(COPY.send.errors["project-full"]);
+		expect(await rows("SELECT 1 FROM notes")).toEqual([]);
+		expect(app.ports.screened).toEqual([]);
 	});
 
 	it("tells a sender to return later once the project holds its hourly cap", async () => {

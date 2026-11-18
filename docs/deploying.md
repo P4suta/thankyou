@@ -117,6 +117,24 @@ The build weighs 1,640 KiB, or 349 KiB compressed.
 Observability is off in `cloudflare.config.ts`, so nobody learns of a fault in the live service.
 The Worker's own log lines name a fault without a note's text, an address, or a token.
 Turning logs on without invocation logs would show those lines and no request.
-The privacy notice says that TypeSafe screens notes, even while `screening` says `off`.
-Either keep screening on, or change the notice before a deploy without it.
 The terms and the privacy notice are drafts until whoever runs the service reviews them.
+
+## Turning screening or translation off
+
+`screening` and `translation` in `tools/live.ts` reach the Worker as variables, and the Worker sends no note to a model that its variable turns off.
+The privacy notice follows the same variables, so it names a model's provider only while notes reach that model.
+A key that an earlier deploy stored stays at Cloudflare, and `cf workers secrets delete` removes it.
+
+## What a review left open
+
+An independent reading of the code on November 19, 2026 found these points, and none of them has a fix yet.
+Each needs a decision about the design before any code.
+
+Cloudflare's documentation says that a Worker's own request carries the sender's address only when the Worker forwards the sender's headers, and this Worker forwards none.
+Nobody has read the headers that the screening provider receives, so check them once after the first deploy.
+A GitHub login that its holder gave up can go to another account, and that account can register the same link and receive the notes meant for the first.
+One network can fill a project's sixty notes an hour by sending one a minute, and the maker has no way to stop that sender.
+Nothing caps the notes of one maker or of the whole service, so a flood could spend the database's daily writes and the models' calls.
+A maker can delete a suspended project and register its link again, which lifts the suspension.
+A translation goes to its maker without a screening of its own.
+The privacy notice doesn't name the maker's chosen language among what signing in stores, and it gives no time for which the database could restore an erased note.

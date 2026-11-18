@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { readConfig } from "../../src/worker/env.ts";
+import { readConfig, screeningKey } from "../../src/worker/env.ts";
 import {
 	type Deployment,
 	deployment,
@@ -113,6 +113,31 @@ describe("the production deployment", () => {
 		expect(live.variables.TRANSLATION).toBe("off");
 		expect(on.variables.TRANSLATION).toBe("on");
 		expect(started(on).TRANSLATION).toBe("on");
+	});
+
+	it("stops the screening by a variable the Worker reads, since a deploy keeps a key that was stored before", () => {
+		const off = deployment("production", { ...FACTS, screening: "off" }, {});
+
+		expect(live.variables.SCREENING).toBe("on");
+		expect(off.variables.SCREENING).toBe("off");
+		// A key that an earlier deploy stored still reaches the Worker, and the Worker screens nothing with it.
+		expect(
+			screeningKey(
+				readConfig({
+					...off.variables,
+					GITHUB_CLIENT_SECRET: "a-secret",
+					TURNSTILE_SECRET_KEY: "a-secret",
+					TYPESAFE_API_KEY: "a-key-left-behind",
+				}),
+			),
+		).toBeNull();
+		expect(screeningKey(started(live))).toBe("a-secret");
+		// Every other mode screens, where the stand-in or a key of the developer's own answers.
+		expect(deployment("e2e", FACTS, {}).variables.SCREENING).toBe("on");
+		expect(
+			deployment(undefined, { ...FACTS, screening: "off" }, {}).variables
+				.SCREENING,
+		).toBe("on");
 	});
 
 	it("takes nothing from the launcher of a preview", () => {

@@ -1,13 +1,17 @@
 import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SCREENING_QUESTION_IDS } from "../../src/core/screening.ts";
+import { z } from "zod";
+import {
+	SCREENING_QUESTION_IDS,
+	screenedWords,
+} from "../../src/core/screening.ts";
 import { makerId } from "../../src/core/types.ts";
 import { NamedFault } from "../../src/worker/fault.ts";
 import worker from "../../src/worker/index.ts";
 import { instantOf, productionPorts } from "../../src/worker/ports.ts";
 import { configWith, json } from "./config.ts";
-import { aText } from "./support.ts";
+import { aSender, aText } from "./support.ts";
 
 const config = configWith();
 
@@ -105,8 +109,38 @@ describe("the ports a deployed Worker runs with", () => {
 			login: "octocat",
 		});
 		expect(await botCheck("token-1")).toBe("passed");
-		expect(await screen(aText("Thank you!"))).toBe("clean");
+		expect(await screen(aText("Thank you!"), null)).toBe("clean");
 		expect(asked).toEqual(Object.keys(answers));
+	});
+
+	it("hand the screening a note's words and its signature together, since a maker sees both", async () => {
+		const read: unknown[] = [];
+		vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+			read.push(
+				z.object({ state: z.string() }).parse(JSON.parse(String(init.body)))
+					.state,
+			);
+			return Promise.resolve(
+				json({
+					answers: Object.fromEntries(
+						SCREENING_QUESTION_IDS.map((id) => [
+							id,
+							{ type: "noul", noul: 0.05 },
+						]),
+					),
+				}),
+			);
+		});
+		const { screen } = ports();
+
+		await screen(aText("Thank you!"), aSender("Aiko"));
+		await screen(aText("Thank you!"), null);
+
+		expect(read).toEqual([
+			screenedWords(aText("Thank you!"), aSender("Aiko")),
+			"Thank you!",
+		]);
+		expect(read[0]).toContain("Aiko");
 	});
 });
 

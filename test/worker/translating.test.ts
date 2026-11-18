@@ -112,7 +112,9 @@ describe("translation while the switch is off", () => {
 			}
 		}
 		expect(text).not.toContain("Anthropic");
-		expect(privacyNotice(false)).toBe(COPY.privacy.sections);
+		expect(privacyNotice({ screening: true, translating: false })).toBe(
+			COPY.privacy.sections,
+		);
 	});
 
 	it("stays off with a key alone", async () => {
@@ -517,7 +519,7 @@ describe("the privacy notice with the switch on", () => {
 
 	it("names the model's provider where it says who reads a note and who processes data", async () => {
 		const { text } = await harness(ON).get("/privacy");
-		const sections = privacyNotice(true);
+		const sections = privacyNotice({ screening: true, translating: true });
 		const lines = (heading: string) =>
 			sections.find((section) => section.heading === heading)?.lines ?? [];
 
@@ -534,8 +536,8 @@ describe("the privacy notice with the switch on", () => {
 	});
 
 	it("stays as short as the notice without it, and changes no other section", () => {
-		const on = privacyNotice(true);
-		const off = privacyNotice(false);
+		const on = privacyNotice({ screening: true, translating: true });
+		const off = privacyNotice({ screening: true, translating: false });
 
 		expect(on.map((section) => section.heading)).toEqual(
 			off.map((section) => section.heading),
