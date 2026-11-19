@@ -117,7 +117,7 @@ The build weighs 1,648 KiB, or 351 KiB compressed.
 
 The service collects no logs, traces, or metrics of its own, and a test holds each switch for them off in every mode.
 [Store nothing about a sender](adr/store-nothing-about-a-sender.md) records the decision.
-So nobody learns of a fault in the live service until a person meets it.
+Nobody learns of a fault in the live service until a person meets it.
 The Worker's own log lines name a fault without a note's text, an address, or a token, and no place keeps them.
 
 Cloudflare counts some things whatever the service decides, and no setting here turns them off.
