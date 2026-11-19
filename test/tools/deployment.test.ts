@@ -226,6 +226,23 @@ describe("a production deployment without its facts", () => {
 		}
 	});
 
+	it("collects no log, trace, or issue in any mode, and hides a query wherever an address would show", () => {
+		// The service keeps nothing about a visit, so each switch that collects stays off for the live service and for a preview alike.
+		for (const answer of [
+			deployment("production", FACTS, {}),
+			deployment("e2e", EMPTY, {}),
+			deployment(undefined, EMPTY, {}),
+		]) {
+			expect(answer.observability).toEqual({
+				enabled: false,
+				redactQueryString: true,
+				issues: { enabled: false },
+				logs: { enabled: false, invocationLogs: false, persist: false },
+				traces: { enabled: false },
+			});
+		}
+	});
+
 	it("holds recorded facts that are either still incomplete or fit to start with", () => {
 		// The file ships with empty facts; from the day someone fills them in, this test holds them to the Worker's rules.
 		const verdict =

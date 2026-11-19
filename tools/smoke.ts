@@ -18,11 +18,17 @@ const ON_EVERY_PAGE: Readonly<Record<string, string>> = {
 /** The three pages a search engine may index; every other answer says `noindex`. */
 const INDEXED = ["/", "/terms", "/privacy"] as const;
 const UNKNOWN_BYTES = 6;
+/**
+ * What Cloudflare's proxy writes into a page it changes: the address of its analytics beacon, and its own addresses on the host.
+ * The Worker writes neither, so either one on a page says that a setting of the host's zone changes pages.
+ */
+const ADDED_BY_THE_PROXY = ["cloudflareinsights.com", "/cdn-cgi/"] as const;
 
 type Read = {
 	readonly path: string;
 	readonly status: number;
 	readonly headers: Headers;
+	readonly body: string;
 };
 
 async function read(
@@ -31,18 +37,25 @@ async function read(
 	fetchImpl: Fetch,
 ): Promise<Read> {
 	const response = await fetchImpl(`${origin}${path}`, { redirect: "manual" });
-	// The body is of no interest here, and an unread body would keep its connection.
-	await response.body?.cancel();
-	return { path, status: response.status, headers: response.headers };
+	// A page's body shows what the proxy added on the way, and a body read to its end frees its connection.
+	const body = await response.text();
+	return { path, status: response.status, headers: response.headers, body };
 }
 
-/** What a page lacks of the headers every page carries. */
+/** What a page lacks of the headers every page carries, and what it carries that the service never wrote. */
 function pageFindings(page: Read, encrypted: boolean): string[] {
 	const findings = Object.entries(ON_EVERY_PAGE).flatMap(([name, value]) =>
 		page.headers.get(name) === value
 			? []
 			: [`${page.path} lacks ${name}: ${value}`],
 	);
+	for (const mark of ADDED_BY_THE_PROXY) {
+		if (page.body.includes(mark)) {
+			findings.push(
+				`${page.path} carries ${mark}, which the service never writes`,
+			);
+		}
+	}
 	const policy = page.headers.get("content-security-policy") ?? "";
 	if (!policy.includes("default-src 'none'")) {
 		findings.push(

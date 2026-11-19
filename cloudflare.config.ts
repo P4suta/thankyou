@@ -17,15 +17,12 @@ const { THANKYOU_DEV_PORT, THANKYOU_STAND_IN_PORT, THANKYOU_TRANSLATION } =
  * The production mode takes the facts in `tools/live.ts` and refuses to build while one is missing or wrong.
  */
 export default defineConfig(({ mode }) => {
-	const { variables, secrets, database, domains, workersDev } = deployment(
-		mode,
-		LIVE,
-		{
+	const { variables, secrets, database, domains, workersDev, observability } =
+		deployment(mode, LIVE, {
 			devPort: THANKYOU_DEV_PORT,
 			standInPort: THANKYOU_STAND_IN_PORT,
 			translation: THANKYOU_TRANSLATION,
-		},
-	);
+		});
 	return {
 		worker: {
 			name: "thankyou",
@@ -38,13 +35,7 @@ export default defineConfig(({ mode }) => {
 			workersDev,
 			// Once a day the cleanup removes the sessions that ended and the erased notes that the hourly cap no longer counts.
 			triggers: [triggers.scheduled({ schedule: CLEANUP_SCHEDULE })],
-			observability: {
-				enabled: false,
-				redactQueryString: true,
-				issues: { enabled: false },
-				logs: { enabled: false, invocationLogs: false, persist: false },
-				traces: { enabled: false },
-			},
+			observability,
 			env: {
 				...Object.fromEntries(
 					Object.entries(variables).map(([name, value]) => [

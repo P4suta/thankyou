@@ -57,8 +57,20 @@ export type Deployment = {
 	/** The hosts the Worker serves besides its workers.dev address. */
 	readonly domains: readonly string[];
 	readonly workersDev: boolean;
+	readonly observability: typeof NOTHING_COLLECTED;
 };
 
+/**
+ * The service collects no log, trace, or issue of its own in any mode, which the record of storing nothing about a sender decided.
+ * A query stays hidden wherever Cloudflare would show an address.
+ */
+const NOTHING_COLLECTED = {
+	enabled: false,
+	redactQueryString: true,
+	issues: { enabled: false },
+	logs: { enabled: false, invocationLogs: false, persist: false },
+	traces: { enabled: false },
+} as const;
 const DATABASE_NAME = "thankyou";
 const LOCAL_ORIGIN = "http://localhost:5173";
 // A contact that reaches nobody, for every mode that serves one machine.
@@ -200,5 +212,6 @@ export function deployment(
 			id: live ? facts.databaseId : LOCAL_DATABASE_ID,
 		},
 		...(live ? served(facts.origin) : LOCAL_SERVING),
+		observability: NOTHING_COLLECTED,
 	};
 }

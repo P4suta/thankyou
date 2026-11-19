@@ -7,6 +7,7 @@ const PREVIEW = "http://localhost:5199";
 type Answer = {
 	readonly status: number;
 	readonly headers: Readonly<Record<string, string>>;
+	readonly body?: string;
 };
 type Service = (path: string, origin: string) => Answer;
 
@@ -72,8 +73,8 @@ async function findingsOn(
 		const request = new Request(url, init);
 		asked.push(request);
 		const { pathname } = new URL(url);
-		const { status, headers } = change(pathname, sound(pathname, origin));
-		return Promise.resolve(new Response(null, { status, headers }));
+		const { status, headers, body } = change(pathname, sound(pathname, origin));
+		return Promise.resolve(new Response(body ?? null, { status, headers }));
 	});
 	return { findings, asked };
 }
@@ -163,6 +164,38 @@ describe("the smoke check", () => {
 			"/ lacks a policy that starts from default-src 'none'",
 		]);
 	});
+
+	it.each([
+		[
+			"the analytics beacon",
+			`<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"a-token"}'></script>`,
+			"cloudflareinsights.com",
+		],
+		[
+			"an address of the proxy's own",
+			'<a href="/cdn-cgi/l/email-protection#1a2b">[email&#160;protected]</a>',
+			"/cdn-cgi/",
+		],
+	])(
+		"names a page that carries %s, which Cloudflare's proxy adds and the service never writes",
+		async (_addition, markup, mark) => {
+			const written = await findingsOn(ORIGIN, (_path, answer) => ({
+				...answer,
+				body: "<main><h1>Say thanks</h1></main>",
+			}));
+			const added = await findingsOn(ORIGIN, (path, answer) =>
+				path === "/privacy" || path === "/operator"
+					? { ...answer, body: `<main>${markup}</main>` }
+					: answer,
+			);
+
+			expect(written.findings).toEqual([]);
+			expect(added.findings).toEqual([
+				`/privacy carries ${mark}, which the service never writes`,
+				`/operator carries ${mark}, which the service never writes`,
+			]);
+		},
+	);
 
 	it("asks an encrypted origin for its strict transport line, and a preview for none", async () => {
 		const live = await findingsOn(ORIGIN, (path, answer) =>

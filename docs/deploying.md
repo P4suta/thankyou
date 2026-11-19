@@ -79,7 +79,7 @@ mise x -- just deploy --secrets-file ~/thankyou.secrets.env
 
 ### Check the result
 
-The first command reads the public pages and names each wrong status or missing header.
+The first command reads the public pages and names each wrong status, each missing header, and anything that Cloudflare's proxy wrote into a page.
 Then walk the loop once by hand: sign in, register a project, send a note from a private window, open the note, and erase it.
 
 ```sh
@@ -108,15 +108,33 @@ This page names no way to restore the database, because nobody has tried one.
 
 The Free plan gives a request 10 ms of CPU time and 50 subrequests.
 It gives D1 5 million rows read and 100,000 rows written a day.
-Nobody has measured the Worker's CPU time at Cloudflare, so watch the first day for requests that exceed it.
+Nobody has measured the Worker's CPU time at Cloudflare.
+A request over the limit gets Cloudflare's error 1102 in place of a page.
 The burst limit counts in each Cloudflare location apart, so it's approximate by design.
 The build weighs 1,648 KiB, or 351 KiB compressed.
 
+## What the service collects
+
+The service collects no logs, traces, or metrics of its own, and a test holds each switch for them off in every mode.
+[Store nothing about a sender](adr/store-nothing-about-a-sender.md) records the decision.
+So nobody learns of a fault in the live service until a person meets it.
+The Worker's own log lines name a fault without a note's text, an address, or a token, and no place keeps them.
+
+Cloudflare counts some things whatever the service decides, and no setting here turns them off.
+Its dashboard shows a Worker's requests, errors, and CPU time, and a database's query volume, latency, and size.
+D1 keeps the text of each query without the values bound to it.
+Turnstile's page there shows the widget's checks by country, browser, user agent, and source address.
+
+A host of your own adds one thing to turn off.
+Cloudflare's documentation says that a zone on the Free plan has Web Analytics on from the start, except for visitors in the EU.
+The proxy then writes a beacon script into each HTML page, and the script reports each page view and its timings to Cloudflare.
+In the dashboard, open `Web Analytics`, choose `Manage site` for the host, and choose `Disable`.
+The documentation doesn't say whether the beacon reaches a page that a Worker built, or a `workers.dev` address.
+`just smoke` names a page that carries the beacon.
+The check reads from one place, so a clean answer from inside the EU proves nothing.
+
 ## Open decisions
 
-Observability is off in `cloudflare.config.ts`, so nobody learns of a fault in the live service.
-The Worker's own log lines name a fault without a note's text, an address, or a token.
-Turning logs on without invocation logs would show those lines and no request.
 The terms and the privacy notice are drafts until whoever runs the service reviews them.
 
 ## Turning screening or translation off
