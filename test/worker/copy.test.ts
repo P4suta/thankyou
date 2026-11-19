@@ -119,7 +119,28 @@ describe("the privacy notice", () => {
 	});
 
 	it.each(EVERY_CASE)(
-		"stays short and whole in every case, and changes no other section: %j",
+		"says that what a maker erased or deleted leaves Cloudflare's backups within 30 days: %j",
+		(processing) => {
+			// D1 restores a database to a moment of the past 30 days, so "at once" holds for the service and not for its backups.
+			expect(linesUnder(processing, "How long data stays")).toContain(
+				"Erasing or deleting takes effect at once, and in Cloudflare's backups within 30 days.",
+			);
+		},
+	);
+
+	it.each(EVERY_CASE)(
+		"names the language a maker chooses among what signing in stores, exactly while the service translates: %j",
+		(processing) => {
+			expect(
+				linesUnder(processing, "What signing in stores").includes(
+					"The language you choose to read notes in.",
+				),
+			).toBe(processing.translating);
+		},
+	);
+
+	it.each(EVERY_CASE)(
+		"stays short and whole in every case, and changes no section that follows no switch: %j",
 		(processing) => {
 			const sections = privacyNotice(processing);
 
@@ -133,7 +154,11 @@ describe("the privacy notice", () => {
 					expect(line.length, line).toBeLessThanOrEqual(90);
 					expect(line).toMatch(/^[A-Z].*\.$/u);
 				}
-				if (!/reads a note|processes data/u.test(section.heading)) {
+				const followsASwitch =
+					/reads a note|processes data/u.test(section.heading) ||
+					(processing.translating &&
+						section.heading === "What signing in stores");
+				if (!followsASwitch) {
 					expect(section).toBe(COPY.privacy.sections[index]);
 				}
 			}

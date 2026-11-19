@@ -151,7 +151,10 @@ The terms and the privacy notice state what the code does in a few short lines u
 The privacy notice opens with whether the service tracks a sender, answers with one word, and then names the one count that uses a network for a minute.
 It names every outside party that processes data.
 It names a model's provider only while notes reach that model: the variables that turn screening and translation on decide those lines.
-A short line still has to be true, so a route test pins the lines about the network address, the tab's mark, and the screening.
+It names the language a maker chooses only while the service translates, since no maker chooses one before then.
+It says that erasing and deleting take effect at once, and in Cloudflare's backups within 30 days.
+[D1's Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) restores a database to a moment of the past 30 days, or 7 on the Free plan.
+A short line still has to be true, so tests pin the lines about the network address, the tab's mark, the screening, the backups, and the language.
 A fault answers with a page that says the service failed and shows nothing of the fault.
 Search engines may index the introduction, the terms, and the privacy notice.
 Those three pages and the send form each carry a `meta` description, which a search result or a link preview shows.

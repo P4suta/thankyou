@@ -27,6 +27,11 @@ const SCREENED =
 	"TypeSafe's model reads the text and the name for spam and abuse, and the answer is stored.";
 const TRANSLATED =
 	"Anthropic's model reads the text to translate it for its maker, and that is stored too.";
+const SIGN_IN_STORES = [
+	"Your GitHub account id and login, both public, and the time of sign-in.",
+	"Two cookies: one for the sign-in, one that keeps you signed in up to 30 days.",
+] as const;
+const LANGUAGE_STORED = "The language you choose to read notes in.";
 const RUN_BY_CLOUDFLARE = [
 	"Cloudflare runs the service and its database, and its network sees your IP address.",
 	"Cloudflare also runs the check under the send form.",
@@ -366,10 +371,7 @@ export const COPY = {
 			},
 			{
 				heading: "What signing in stores",
-				lines: [
-					"Your GitHub account id and login, both public, and the time of sign-in.",
-					"Two cookies: one for the sign-in, one that keeps you signed in up to 30 days.",
-				],
+				lines: SIGN_IN_STORES,
 			},
 			{
 				heading: "Who else processes data",
@@ -382,7 +384,8 @@ export const COPY = {
 				heading: "How long data stays",
 				lines: [
 					"A note stays until its maker erases it or deletes the project or the account.",
-					"Erasing removes the text and the name at once.",
+					// D1 restores a database to a moment of the past 30 days, or 7 on the Free plan, so the backups keep what the service removed.
+					"Erasing or deleting takes effect at once, and in Cloudflare's backups within 30 days.",
 					"An account stays until deleted, and a suspended account's id while it stays suspended.",
 				],
 			},
@@ -483,6 +486,10 @@ export function privacyNotice(processing: NoteProcessing): readonly Section[] {
 				...RUN_BY_CLOUDFLARE,
 				otherParties(processing),
 			],
+			// A maker chooses a language only while the service translates, so the notice names it only then.
+			...(processing.translating
+				? { "What signing in stores": [...SIGN_IN_STORES, LANGUAGE_STORED] }
+				: {}),
 		};
 	return COPY.privacy.sections.map((section) => {
 		const lines = changed[section.heading];

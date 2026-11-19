@@ -527,6 +527,9 @@ describe("the privacy notice with the switch on", () => {
 			/Anthropic's model reads the text to translate it/u,
 		);
 		expect(lines("Who else processes data").join(" ")).toMatch(/Anthropic/u);
+		expect(lines("What signing in stores")).toContain(
+			"The language you choose to read notes in.",
+		);
 		for (const section of sections) {
 			expect(text).toContain(`<h2>${section.heading}</h2>`);
 			for (const line of section.lines) {
@@ -547,7 +550,7 @@ describe("the privacy notice with the switch on", () => {
 			for (const line of section.lines) {
 				expect(line.length, line).toBeLessThanOrEqual(90);
 			}
-			if (!/reads a note|processes data/u.test(section.heading)) {
+			if (!/reads a note|processes data|signing in/u.test(section.heading)) {
 				expect(section).toBe(off[index]);
 			}
 		}

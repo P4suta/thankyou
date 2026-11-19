@@ -143,16 +143,31 @@ The terms and the privacy notice are drafts until whoever runs the service revie
 The privacy notice follows the same variables, so it names a model's provider only while notes reach that model.
 A key that an earlier deploy stored stays at Cloudflare, and `cf workers secrets delete` removes it.
 
-## What a review left open
+## What a review found, and what stands
 
-An independent reading of the code on November 19, 2026 found these points, and none of them has a fix yet.
-Each needs a decision about the design before any code.
+An independent reading of the code on November 19, 2026 left seven points open.
+The user delegated their decisions on the same day, and each point now has one.
 
+One point waits for a first deploy.
 Cloudflare's documentation says that a Worker's own request carries the sender's address only when the Worker forwards the sender's headers, and this Worker forwards none.
 Nobody has read the headers that the screening provider receives, so check them once after the first deploy.
-A GitHub login that its holder gave up can go to another account, and that account can register the same link and receive the notes meant for the first.
-One network can fill a project's sixty notes an hour by sending one a minute, and the maker has no way to stop that sender.
-Nothing caps the notes of one maker or of the whole service, so a flood could spend the database's daily writes and the models' calls.
-A maker can delete a suspended project and register its link again, which lifts the suspension.
-A translation goes to its maker without a screening of its own.
-The privacy notice doesn't name the maker's chosen language among what signing in stores, and it gives no time for which the database could restore an erased note.
+
+One point was a fault in the privacy notice, and the notice now carries the fix.
+D1 can restore a database to a moment of the past 30 days, so the notice says that Cloudflare's backups keep erased words that long.
+The notice also names the language a maker chooses while the service translates.
+
+The service accepts the other five as limits.
+A GitHub login that its holder gave up can go to another account, and that account can then register the same link.
+[The record of the maker's login](adr/address-a-project-under-its-makers-github-login.md) accepts that, since GitHub's own profile links behave the same.
+The point reopens when a maker loses links to a rename.
+One network can fill a project's sixty notes an hour by sending one a minute, and the maker can't stop that sender.
+[Storing nothing about a sender](adr/store-nothing-about-a-sender.md) rules out a block of one sender, and the point reopens when abuse needs one.
+Nothing caps the notes of one maker or of the whole service.
+The caps in place hold one account to 20 projects of 1,440 notes a day each.
+A flood through one account stops at 28,800 screening calls a day.
+Cloudflare emails the account when the Free plan's daily rows run out, and the database refuses queries until midnight UTC.
+Add a cap for each maker once a screening call has a known price or a first flood arrives.
+A maker can delete a suspended project and register its link again.
+The block of the account answers that maker, and the block outlives a deleted account.
+A translation goes to its maker without a screening of its own, and the service ships with translation off.
+Screen translations before the switch goes on for more than a trial.
