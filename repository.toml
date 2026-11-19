@@ -1,8 +1,9 @@
 name = "`thankyou`"
-summary = "Give each thing you make one link where anyone can thank you for it without an account"
+summary = "A Cloudflare Worker, hosted by nobody, that gives each thing you make one link where anyone can thank you without an account"
 install = "mise install\nmise x -- just install\nmise x -- just e2e-install"
 usage = '''
 mise x -- just preview
+# Nobody hosts the service, so this preview on your machine is the way to see it.
 # Open http://localhost:5199 and sign in as maker-one on the stand-in for GitHub that runs on your machine.
 # A preview whose schema changed since its data was made starts over with an empty database.
 # Every start fills maker-one, maker-two, and operator with sample projects and thousands of notes; `--no-seed` leaves them out.
