@@ -163,8 +163,9 @@ The point reopens when a maker loses links to a rename.
 One network can fill a project's sixty notes an hour by sending one a minute, and the maker can't stop that sender.
 [Storing nothing about a sender](adr/store-nothing-about-a-sender.md) rules out a block of one sender, and the point reopens when abuse needs one.
 Nothing caps the notes of one maker or of the whole service.
-The caps in place hold one account to 20 projects of 1,440 notes a day each.
-A flood through one account stops at 28,800 screening calls a day.
+The caps in place hold an account that keeps its projects to 20 projects of 1,440 notes a day each.
+Deleting a project and registering it again starts a new count, and nothing limits how often an account does so.
+No figure bounds the screening calls that one account can cause.
 Cloudflare emails the account when the Free plan's daily rows run out, and the database refuses queries until midnight UTC.
 Add a cap for each maker once a screening call has a known price or a first flood arrives.
 A maker can delete a suspended project and register its link again.
