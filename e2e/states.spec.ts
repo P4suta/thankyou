@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { expect } from "@playwright/test";
 import { COPY } from "../src/worker/copy.ts";
 import { FLAG_MARKER } from "../tools/stand-in.ts";
@@ -13,6 +14,23 @@ import {
 
 /** One more post than the burst limiter admits within a minute. */
 const POSTS_PAST_THE_BURST = 6;
+/** The limiter's period, as `cloudflare.config.ts` sets it. */
+const BURST_PERIOD_MS = 60_000;
+/** Many times what the posts of one burst take, which is under a second on a quiet machine. */
+const BURST_ROOM_MS = 10_000;
+/** A timer may fire a moment early, so the wait ends this far past the turn of a window. */
+const PAST_THE_TURN_MS = 100;
+
+/**
+ * Waits until the limiter's present window has room for a whole burst.
+ * The local limiter counts in windows aligned to the wall clock, so it never refuses a burst that crosses the turn of a window.
+ */
+async function roomForABurst(): Promise<void> {
+	const left = BURST_PERIOD_MS - (Date.now() % BURST_PERIOD_MS);
+	if (left < BURST_ROOM_MS) {
+		await sleep(left + PAST_THE_TURN_MS);
+	}
+}
 
 test("every state a reader can meet satisfies the interface criteria", async ({
 	page,
@@ -412,6 +430,7 @@ test("the burst limiter refuses a client that keeps posting to one project", asy
 	const login = await signIn(page);
 	await registerProject(page, "Burst project", slug);
 	const sender = await senderPage(browser);
+	await roomForABurst();
 
 	for (let post = 1; post < POSTS_PAST_THE_BURST; post += 1) {
 		await sendNote(sender, login, slug, `Note ${post}`);
