@@ -1,12 +1,14 @@
 ---
 date: 2026-11-18
-status: accepted
+status: superseded
 ---
 # Address thanks to a project at a maker-chosen slug
 
+Superseded by [the login record](address-a-project-under-its-makers-github-login.md).
+
 ## Context
 
-A maker wants thanks for a specific app, site, or library, which may have no source repository.
+A maker wants thanks for a specific app, site, or library, which may have no repository.
 A sender knows its name, not its maker's account.
 
 ## Decision
@@ -14,14 +16,14 @@ A sender knows its name, not its maker's account.
 The unit of thanks is a project: a name and one URL, `/to/<slug>`, that its maker registers.
 A maker can register more than one.
 A slug holds 3 to 40 lowercase ASCII letters, digits, and inner hyphens.
-The send page shows the project name and the maker's GitHub login from sign-in.
+The send page shows the project name and the maker's GitHub login.
 Anyone with the URL sends a note without an account.
 
 ## Alternatives
 
 `/to/<login>` gives one inbox per person, but neither side can tell which work a note concerns.
 `/to/<login>/<slug>` prevents squatting but ties the URL to one identity provider.
-Without the service, a maker relies on an issue tracker or on reviews.
+Without the service, a maker relies on an issue tracker or reviews.
 
 ## Consequences
 

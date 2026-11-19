@@ -1,6 +1,6 @@
 ---
 date: 2026-11-18
-status: proposed
+status: accepted
 ---
 # Refuse links at intake and bound stacked marks
 
@@ -31,4 +31,5 @@ An address written without a scheme passes and reaches the screening.
 ## Confirmation
 
 The user chose to refuse links on 2026-11-18.
+Accepted unreviewed by delegation on 2026-11-19.
 Property tests cover the rule, and route tests cover a stored link.

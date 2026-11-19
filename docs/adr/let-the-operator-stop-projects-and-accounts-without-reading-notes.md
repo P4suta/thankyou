@@ -1,6 +1,6 @@
 ---
 date: 2026-11-18
-status: proposed
+status: accepted
 ---
 # Let the operator stop projects and accounts without reading notes
 
@@ -33,4 +33,4 @@ A complaint reaches the operator outside the service.
 ## Confirmation
 
 Route tests cover every operator route for a visitor and for another maker.
-The record stays proposed until a review.
+Accepted unreviewed by delegation on 2026-11-19.

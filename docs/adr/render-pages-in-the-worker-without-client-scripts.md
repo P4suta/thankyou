@@ -4,6 +4,8 @@ status: accepted
 ---
 # Render pages in the Worker without client scripts
 
+Changed in part by [the record of small scripts](carry-small-scripts-for-the-clipboard-and-the-way-back.md).
+
 ## Context
 
 Every screen is a form or a list of text.

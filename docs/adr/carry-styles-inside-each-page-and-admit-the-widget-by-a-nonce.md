@@ -7,7 +7,7 @@ status: proposed
 ## Context
 
 A sender opens one page once, and Lighthouse measured the separate style sheet as a render-blocking request.
-The policy of the [record against client scripts](render-pages-in-the-worker-without-client-scripts.md) named the widget's host on every page.
+The policy of the [record of no client scripts](render-pages-in-the-worker-without-client-scripts.md) named the widget's host on every page.
 Lighthouse rates a host list as easy to bypass.
 
 ## Decision

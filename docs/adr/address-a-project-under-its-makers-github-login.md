@@ -1,6 +1,6 @@
 ---
 date: 2026-11-18
-status: proposed
+status: accepted
 ---
 # Address a project under its maker's GitHub login
 
@@ -29,5 +29,6 @@ A link never delivers to one maker while its page names another.
 ## Confirmation
 
 The user chose the maker before the project on 2026-11-18.
+Accepted unreviewed by delegation on 2026-11-19.
 Tests on D1 cover the handover of a login.
 Reconsider when a maker loses links to a rename, and redirect former logins then.

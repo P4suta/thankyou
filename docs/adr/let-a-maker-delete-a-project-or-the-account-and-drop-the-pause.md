@@ -1,6 +1,6 @@
 ---
 date: 2026-11-18
-status: proposed
+status: accepted
 ---
 # Let a maker delete a project or the account, and drop the pause
 
@@ -17,7 +17,7 @@ Deleting a project removes its notes and frees its link.
 Deleting the account removes every project, note, and session of the maker.
 Each deletion asks once on a page that says what goes with it.
 The one remaining stop is the operator's suspension.
-An ordinary note shows its erase link only after the maker opens the note's own disclosure.
+An ordinary note shows its erase link only after the maker opens the note's disclosure.
 
 ## Alternatives
 
@@ -32,5 +32,6 @@ Deletion is final.
 ## Confirmation
 
 The user chose to drop the idea of stopping on 2026-11-18.
+Accepted unreviewed by delegation on 2026-11-19.
 Tests on D1 and browser tests cover both deletions.
 Reconsider when makers ask for a reversible stop.

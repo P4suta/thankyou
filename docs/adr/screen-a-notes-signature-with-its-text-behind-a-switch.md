@@ -1,6 +1,6 @@
 ---
 date: 2026-11-19
-status: proposed
+status: accepted
 ---
 # Screen a note's signature with its text, behind a switch
 
@@ -30,4 +30,5 @@ A sender's typed name leaves the service with the text.
 
 Adapter tests read the words the model receives, and find no call while the switch is off.
 A route test reads the notice without the provider.
+Accepted unreviewed by delegation on 2026-11-19.
 Reconsider if signatures arrive flagged without cause.

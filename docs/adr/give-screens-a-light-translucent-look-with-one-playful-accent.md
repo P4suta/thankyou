@@ -1,8 +1,10 @@
 ---
 date: 2026-11-18
-status: accepted
+status: superseded
 ---
 # Give screens a light translucent look with one playful accent
+
+Superseded by [the depth record](give-screens-depth-on-a-tinted-base-with-an-icon-on-every-control.md).
 
 ## Context
 
@@ -19,8 +21,8 @@ Serve one style sheet and no web font.
 
 ## Alternatives
 
-Black and white needs no contrast checks but reads as austere for this purpose.
-An illustration set would add assets to draw and maintain.
+Black and white needs no contrast checks but reads as austere here.
+An illustration set would add assets to maintain.
 
 ## Consequences
 
