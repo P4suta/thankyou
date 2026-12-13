@@ -18,11 +18,11 @@
 	"devEngines": {
 		"packageManager": {
 			"name": "pnpm",
-			"version": "12.26.0",
+			"version": "12.29.0",
 			"onFail": "download"
 		}
 	},
-	"packageManager": "pnpm@12.26.0",
+	"packageManager": "pnpm@12.29.0",
 	"dependencies": {
 		"@anthropic-ai/sdk": "^1.9.0",
 		"hono": "^4.13.19",
@@ -37,9 +37,9 @@
 		"@stryker-mutator/core": "^10.1.1",
 		"@stryker-mutator/vitest-runner": "^10.1.1",
 		"@types/node": "^26.6.6",
-		"cf": "1.0.0-rc.7",
+		"cf": "1.0.0",
 		"fast-check": "^4.10.2",
-		"lighthouse": "13.7.0",
+		"lighthouse": "13.8.0",
 		"typescript": "^7.0.2",
 		"vite": "^8.3.8",
 		"vitest": "^5.1.0"
